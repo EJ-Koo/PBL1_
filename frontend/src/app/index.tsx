@@ -28,7 +28,7 @@ import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo
 import { AppState, Modal, Platform, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 
 import { CreateGroupDialog } from '@/components/ui/create-group-dialog';
-import { getMemberStars, groupDayKey } from '@/lib/group-attendance';
+import { diaryWritingStreak, getMemberStars, groupDayKey } from '@/lib/group-attendance';
 import { DiaryComposer } from '@/components/diary-composer';
 import { SearchScreen } from '@/components/search-screen';
 import { PopupWindow } from '@/components/ui/popup-window';
@@ -63,7 +63,6 @@ import {
 } from '@/lib/api';
 import { reduceHomeOverlay } from '@/lib/home-overlay';
 import { homeTabFromParams, homeTabHref } from '@/lib/home-route';
-import { localDateKey } from '@/lib/journal';
 import type { DiaryTopic } from '@/lib/special-planet';
 import { getRotateSensitivity, loadSettings, setRotateSensitivity } from '@/lib/settings';
 import { useDiary } from '@/store/diary-context';
@@ -360,9 +359,9 @@ export default function HomeScreen() {
 
   const { orbitInput, nativeHandlers } = useOrbitInput(isFocused && isLoggedIn && screen === 'home'
     && !homeOverlay && !activeGroupId && !tutorialVisible && !rewardEvent && !createGroupVisible && !joinVisible);
+  const checkCount = useMemo(() => diaryWritingStreak(entries, today), [entries, today]);
   if (isRestoring || !isLoggedIn) return <View style={styles.container} />;
 
-  const checkCount = new Set(entries.map((e) => localDateKey(new Date(e.createdAt)))).size;
   const groupEntries = (diaryIds: string[]) => entries.filter((e) => diaryIds.includes(e.id));
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? null;
 

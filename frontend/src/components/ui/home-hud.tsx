@@ -1,6 +1,7 @@
 import { useLanguage } from '@/lib/language';
 import { Text } from '@/components/app-text';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { HomeHudFrame, HudIcon, QuestFrame } from './design-decoration';
 import { HomeMenuPanel } from './home-menu-panel';
@@ -9,9 +10,26 @@ import type { HomeHudProps as Props } from './home-hud.types';
 import { DesignFonts, DesignPaint } from '@/constants/ui-design';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 
+const statHints = {
+  star: '현재까지 작성한 일기 수입니다.',
+  check: '현재 연속 일기 작성 일수입니다.',
+};
+type HintKind = keyof typeof statHints;
+
 export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount, onStats, onQuest, menuVisible, onToggleMenu, onCloseMenu, menuProps, highlight }: Props) {
   const { t } = useLanguage();
   const { chromeLeft, chromeWidth, headerTop, wide, hudScale: scale } = useResponsiveLayout();
+  const [hovered, setHovered] = useState<HintKind | null>(null);
+  const [focused, setFocused] = useState<HintKind | null>(null);
+  const hint = hovered ?? focused;
+  useEffect(() => {
+    if (!hint || Platform.OS !== 'web') return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setHovered(null); setFocused(null); }
+    };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [hint]);
   const showLabels = wide && chromeWidth >= 700 * scale;
   const statsWidth = (wide ? 272 : 190) * scale;
   const stats = wide ? [
@@ -23,6 +41,9 @@ export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount,
     { kind: 'coin' as const, value: coinCount, x: 67, textX: 92, width: 39 },
     { kind: 'check' as const, value: checkCount, x: 134, textX: 157, width: 33 },
   ];
+  const activeStat = stats.find(stat => stat.kind === hint);
+  const hintWidth = Math.min(264, chromeWidth);
+  const anchorX = (chromeWidth - statsWidth) / 2 + ((activeStat?.x ?? 0) + 12) * scale;
   return (
     <>
       <View
@@ -42,14 +63,28 @@ export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount,
         <View
           style={[styles.button, { left: (chromeWidth - statsWidth) / 2, top: 16 * scale, width: statsWidth, height: 27 * scale }]}>
           {stats.map(({ kind, value, x, textX, width }) => (
-            <View key={kind} style={StyleSheet.absoluteFill} pointerEvents="none">
-              <View style={[styles.button, { left: x * scale, top: scale }]}>
+            <View key={kind} style={[styles.button, { left: x * scale, width: (textX - x + width) * scale, height: '100%' }]}
+              pointerEvents={kind === 'coin' ? 'none' : 'box-only'}
+              {...(kind !== 'coin' && {
+                testID: `home-stat-${kind}`,
+                tabIndex: 0,
+                accessible: true,
+                accessibilityLabel: `${value.toLocaleString()}. ${t(statHints[kind])}`,
+                onPointerEnter: (event) => { if (event.nativeEvent.pointerType === 'mouse') setHovered(kind); },
+                onPointerLeave: () => setHovered(previous => previous === kind ? null : previous),
+                onFocus: () => {
+                  if (Platform.OS !== 'web' || document.activeElement?.matches(':focus-visible')) setFocused(kind);
+                },
+                onBlur: () => setFocused(previous => previous === kind ? null : previous),
+              })}
+            >
+              <View style={[styles.button, { left: 0, top: scale }]}>
                 <HudIcon kind={kind} scale={scale} />
               </View>
               <Text
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                style={[styles.count, { left: textX * scale, top: 3 * scale, width: width * scale, fontSize: 16 * scale, lineHeight: 22 * scale }]}>
+                style={[styles.count, { left: (textX - x) * scale, top: 3 * scale, width: width * scale, fontSize: 16 * scale, lineHeight: 22 * scale }]}>
                 {value.toLocaleString()}
               </Text>
             </View>
@@ -68,6 +103,16 @@ export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount,
           <QuestFrame scale={scale} highlighted={highlight==='quest'} />
           <Text style={[styles.quest, { top: 8 * scale, width: 77 * scale, fontSize: 16 * scale, lineHeight: 22 * scale }]}>Quest</Text>
         </TouchableOpacity>
+        {hint && (
+          <View pointerEvents="none" style={[styles.hintAnchor, {
+            top: 53 * scale, width: hintWidth,
+            left: Math.max(0, Math.min(anchorX - hintWidth / 2, chromeWidth - hintWidth)),
+          }]}>
+            <View role="tooltip" style={styles.hintBubble}>
+              <Text style={styles.hintText}>{t(statHints[hint])}</Text>
+            </View>
+          </View>
+        )}
       </View>
       {menuVisible && <HomeMenuPanel {...menuProps} scale={contentScale} onClose={onCloseMenu} />}
     </>
@@ -77,6 +122,9 @@ export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount,
 const styles = StyleSheet.create({
   container: { position: 'absolute', zIndex: 10 },
   button: { position: 'absolute' },
+  hintAnchor: { position: 'absolute', alignItems: 'center' },
+  hintBubble: { maxWidth: '100%', borderRadius: 5, borderWidth: 1, borderColor: '#505563', backgroundColor: '#14171e', paddingHorizontal: 10, paddingVertical: 5 },
+  hintText: { color: DesignPaint.ink, fontSize: 12, lineHeight: 18, textAlign: 'center' },
   count: { position: 'absolute', color: DesignPaint.ink, fontFamily: DesignFonts.regular, includeFontPadding: false },
   brand: { position: 'absolute', color: DesignPaint.ink, fontFamily: DesignFonts.bold, includeFontPadding: false },
   quest: { position: 'absolute', color: DesignPaint.ink, fontFamily: DesignFonts.bold, textAlign: 'center', includeFontPadding: false },

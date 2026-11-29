@@ -1,7 +1,24 @@
 export type MemberStar = { id: string; name: string; color: string; completed: boolean; known: boolean };
 type Entry = { id: string; authorId: string; createdAt: number; color: string };
 type Group = { diary_ids: string[]; members: { user_id: string; nickname: string | null; shared_day?: string | null; shared_today?: boolean | null; shared_color?: string | null }[] };
-export const groupDayKey = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const seoulDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const groupDayKey = (timestamp = Date.now()) => seoulDay.format(timestamp);
+
+export function diaryWritingStreak(entries: readonly { createdAt: number }[], today: string): number {
+  const writtenDays = new Set<string>();
+  for (const { createdAt } of entries) {
+    if (Number.isFinite(createdAt)) writtenDays.add(groupDayKey(createdAt));
+  }
+  // Step through calendar dates in UTC after assigning each diary to its Seoul date.
+  const cursor = new Date(today + 'T00:00:00Z');
+  if (!writtenDays.has(today)) cursor.setUTCDate(cursor.getUTCDate() - 1);
+  let streak = 0;
+  while (writtenDays.has(cursor.toISOString().slice(0, 10))) {
+    streak++;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  return streak;
+}
 
 // Only shared diaries returned by the authorized API are available. Absence is
 // unknown, not proof that another member has not written today.
