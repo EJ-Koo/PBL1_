@@ -68,6 +68,7 @@ function fixture(width=1440,oldServer=false){
 for(const width of [390,1440])test(`member diaries, constellation, read-all and returning to the group remain scoped at ${width}px`,async()=>{
   const f=fixture(width);
   assert.equal(f.find('DiaryUniverse').props.entries.length,30);
+  assert.equal(f.find('DiaryUniverse').props.floatStars,true);
   f.find('GroupUniverseHeader').props.onMembers();
   f.find('GroupMembersPanel').props.onReadMember({user_id:'a',nickname:'same'});
   let universe=f.find('DiaryUniverse');
@@ -77,12 +78,14 @@ for(const width of [390,1440])test(`member diaries, constellation, read-all and 
   assert.equal(f.find('GroupMemberRecordsPanel').props.entries.length,15);
   assert.equal(f.reads.length,0,'Opening a member filter never marks a diary read');
   f.find('ConstellationModeToggle').props.onChange(true);
+  assert.equal(f.find('DiaryUniverse').props.floatStars,false);
   const panel=f.find('ConstellationPanel');
   assert.equal(panel.props.statuses.find(item=>item.topic==='travel').count,15);
   panel.props.onSelectTemplate(panel.props.statuses.find(item=>item.topic==='travel').levels[0].template);
   universe=f.find('DiaryUniverse');assert.equal(universe.props.constellation.memberIds.length,5);
   assert.ok(universe.props.constellation.memberIds.every(id=>Number(id)<15));
   f.find('ConstellationModeToggle').props.onChange(false);
+  assert.equal(f.find('DiaryUniverse').props.floatStars,true);
   f.find('GroupMemberRecordsPanel').props.onOpen('1');
   assert.equal(f.find('DiaryUniverse').props.popupAnchorMode,'center');
   assert.ok(!f.find('GroupMemberRecordsPanel'),'The list closes while a diary is open');
