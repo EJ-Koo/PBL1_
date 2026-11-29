@@ -1,5 +1,27 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import { controlsFor, limitDiaryZoom, rotateView, zoomView } from '../src/lib/universe-controls.ts';
+import { controlsFor, idleOrbitYaw, limitDiaryZoom, rotateView, zoomView } from '../src/lib/universe-controls.ts';
+
+test('an idle home camera orbits right once every 150 seconds at different frame rates', () => {
+  const input = { pointers: new Set(), lastInputMs: 0 };
+  for (const fps of [15, 30, 60, 120]) {
+    let yaw = 0;
+    for (let frame = 1; frame <= 150 * fps; frame++) {
+      yaw += idleOrbitYaw(input, 1200 + frame * 1000 / fps, 1 / fps);
+    }
+    assert.ok(Math.abs(yaw + 2 * Math.PI) < 1e-9);
+  }
+});
+
+test('the orbit pauses while held, waits after input, and skips suspended frames', () => {
+  const input = { pointers: new Set([1, 2]), lastInputMs: 2000 };
+  assert.ok(idleOrbitYaw(input, 9000, 1 / 60) === 0);
+  input.pointers.delete(1);
+  assert.ok(idleOrbitYaw(input, 9000, 1 / 60) === 0);
+  input.pointers.clear();
+  assert.ok(idleOrbitYaw(input, 3199, 1 / 60) === 0);
+  assert.ok(idleOrbitYaw(input, 3205, 1 / 60) < 0);
+  assert.ok(idleOrbitYaw(input, 60000, 50) === 0);
+});
 test('home and all groups share angle and zoom within one login, while accounts stay isolated',()=>{
  const home=controlsFor('test:home'),a=controlsFor('test:group:a'),b=controlsFor('test:group:b');
  assert.equal(home,a);assert.equal(home,b);

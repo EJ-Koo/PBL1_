@@ -8,6 +8,7 @@ import { NEW_STAR_HIGHLIGHT_MS, type NewStarHighlight } from '@/lib/new-star-hig
 import { authSession } from '@/lib/auth-session';
 import { useGroupPreviews } from '@/hooks/use-group-previews';
 import { useGroupUniverse } from '@/hooks/use-group-universe';
+import { useOrbitInput } from '@/hooks/use-orbit-input';
 import { useQuest } from '@/store/quest-context';
 import { QuestRewardAnimation } from '@/components/quest-reward-animation';
 import { Text } from '@/components/app-text';
@@ -23,7 +24,7 @@ import { Text } from '@/components/app-text';
 //  - [ADDED 2026-11-15] Level 4 나만의 별자리: 같은 주제 일기 30개 이상이면 동의 후 서버(LLM)가 만든다.
 //    만든 결과는 서버에 저장되고, 볼 때는 저장된 좌표만 불러와 기존 별자리 애니메이션으로 그린다.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { AppState, Modal, Platform, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 
 import { CreateGroupDialog } from '@/components/ui/create-group-dialog';
@@ -74,6 +75,8 @@ let pendingHomeHighlight: { id: string; revision: number } | null = null;
 
 export default function HomeScreen() {
   const [tutorialRequest,setTutorialRequest] = useState(0);
+  const [tutorialVisible, setTutorialVisible] = useState(false);
+  const isFocused = useIsFocused();
   const { isLoggedIn, isRestoring, dataLoading, loadError, retryLoad, accessToken, entries, groups, createGroup, joinGroup, leaveGroup, logout, refreshGroups } = useDiary();
   const { coins, activeEffects, refresh: refreshShop } = useShop();
   const { frameWidth } = useDesignFrame();
@@ -355,6 +358,8 @@ export default function HomeScreen() {
     return () => clearTimeout(timer);
   }, [newStar]);
 
+  const { orbitInput, nativeHandlers } = useOrbitInput(isFocused && isLoggedIn && screen === 'home'
+    && !homeOverlay && !activeGroupId && !tutorialVisible && !rewardEvent && !createGroupVisible && !joinVisible);
   if (isRestoring || !isLoggedIn) return <View style={styles.container} />;
 
   const checkCount = new Set(entries.map((e) => localDateKey(new Date(e.createdAt)))).size;
@@ -439,7 +444,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} {...nativeHandlers}>
       {/* ===== 가운데: 나의 우주 ===== */}
       {screen === 'home' && (
         // [MODIFIED 2026-11-12] 배경 사진(night-sky.png) 제거 → 단색 배경 + 3D 우주의 배경 별만 사용
@@ -450,6 +455,7 @@ export default function HomeScreen() {
           <DiaryUniverse
             sceneKey={`${authSession.getRevision()}:home`}
             floatStars={!constellationOn}
+            orbitInput={orbitInput}
             selection={{id:homeOverlay?.kind==='diary'?homeOverlay.id:null,onChange:id=>dispatchHomeOverlay({type:'select-diary',id})}}
             entries={entries}
             newStar={newStar ?? undefined}
@@ -609,7 +615,7 @@ export default function HomeScreen() {
       {rewardEvent && <QuestRewardAnimation key={rewardEvent.id} event={rewardEvent} onDone={clearReward} />}
       <TutorialHost key={authSession.getRevision()} userId={authSession.getSnapshot().session?.user_id ?? null} ready={!isRestoring && isLoggedIn}
         autoEligible={!dataLoading && screen === 'home' && !routeGroupId && !routeTab && !homeOverlay && !createGroupVisible && !joinVisible && !rewardEvent}
-        request={tutorialRequest} />
+        request={tutorialRequest} onVisibilityChange={setTutorialVisible} />
       <UniverseBottomNav
         activeScreen={screen}
         onDiary={() => navigateTab('diary')}

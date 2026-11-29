@@ -9,8 +9,9 @@ import { TutorialChapterPicker } from './tutorial-chapter-picker';
 // practice diaries, images and messages live exclusively in the mounted modal.
 const seenThisSession = new Set<string>();
 let runSequence = 0;
-export function TutorialHost({ userId, ready, autoEligible, request }: {
+export function TutorialHost({ userId, ready, autoEligible, request, onVisibilityChange }: {
   userId: string | null; ready: boolean; autoEligible: boolean; request: number;
+  onVisibilityChange?: (visible: boolean) => void;
 }) {
   const [run, setRun] = useState<{owner:string;id:number;chapter:TutorialChapter|'choose'} | null>(null);
   const handledRequest = useRef(request);
@@ -38,6 +39,7 @@ export function TutorialHost({ userId, ready, autoEligible, request }: {
     setRun(null);
   };
   const visible = !!run && run.owner === userId && ready;
+  useEffect(() => { onVisibilityChange?.(visible); }, [visible, onVisibilityChange]);
   return <Modal visible={visible} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => close()}>
     {visible && (run.chapter==='choose'
       ? <TutorialChapterPicker onChoose={start} onExit={()=>close()} />

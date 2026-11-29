@@ -1,6 +1,6 @@
 import { useFontScale } from '@/hooks/use-font-scale';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { PlanetDecorator } from '@/components/planet-decorator';
 import { StarDiaryPopup } from '@/components/ui/star-diary-popup';
@@ -9,14 +9,16 @@ import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { apiReadDiary, type ApiDiary } from '@/lib/api';
 import { authSession } from '@/lib/auth-session';
 import type { NewStarHighlight } from '@/lib/new-star-highlight';
+import type { OrbitInput } from '@/lib/universe-controls';
 import { getStarPopupLayout, starPopupMinimumHeight, starPopupWidth, type StarPopupAnchor } from '@/lib/star-popup-layout';
 import { useDiary, toEntry, type DiaryEntry } from '@/store/diary-context';
 
 /** fffju's anchored UI, test's exact-ID permission checks, and a shared camera per login. */
-export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, onNewStarFound, backgroundStarScale = 1, floatStars, constellation, frontViewRequest, popupInsets, unreadIds, onDiaryRead, topicFilter, authorFilter, popupAnchorMode='planet' }: {
+export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, onNewStarFound, backgroundStarScale = 1, floatStars, orbitInput, constellation, frontViewRequest, popupInsets, unreadIds, onDiaryRead, topicFilter, authorFilter, popupAnchorMode='planet' }: {
   unreadIds?: readonly string[]; onDiaryRead?: (id:string)=>Promise<void>;
   entries: DiaryEntry[]; sceneKey: string; groupId?: string;
   floatStars?: boolean;
+  orbitInput?: RefObject<OrbitInput>;
   selection?: { id: string | null; onChange: (id: string | null) => void };
   newStar?: NewStarHighlight; onNewStarFound?: () => void; backgroundStarScale?: number;
   /** [2026-11-15] 별자리 보기(홈 우주에서만). 없으면 예전과 같다. */
@@ -82,6 +84,7 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
   const owned = !!entry && isOwnEntry(entry.id);
   return <View style={styles.fill} onLayout={event => setSize(event.nativeEvent.layout)}>
     <UniverseCanvas entries={entries} sceneKey={sceneKey} onStarPress={select} newStar={newStar} floatStars={floatStars}
+      orbitInput={orbitInput}
       selectedEntryId={entry?.id} onStarPositionChange={setAnchor} onBackgroundPress={close} backgroundStarScale={backgroundStarScale} unreadIds={unreadIds}
       constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
     {resolved && popupAnchor?.id === resolved.id && <StarDiaryPopup key={resolved.id} entry={resolved} anchor={popupAnchor}

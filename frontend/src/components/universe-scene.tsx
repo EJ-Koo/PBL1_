@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { groupPreviewLayout } from '@/lib/group-preview-layout';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber/native';
-import { AccessibilityInfo, Platform, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, View, useWindowDimensions } from 'react-native';
 import {
   AddEquation,
   BackSide,
@@ -68,7 +68,7 @@ import {
   layoutConstellation,
   type ConstellationTemplate,
 } from '@/lib/constellation';
-import { controlsFor, frontView, limitDiaryZoom, rotateView, setView, zoomView, type UniverseControls } from '@/lib/universe-controls';
+import { controlsFor, frontView, idleOrbitYaw, limitDiaryZoom, rotateView, setView, zoomView, type OrbitInput, type UniverseControls } from '@/lib/universe-controls';
 import { getRotateSensitivity, loadSettings } from '@/lib/settings';
 import { newStarGlow, unreadStarGlow, type NewStarHighlight } from '@/lib/new-star-highlight';
 import { starFocusIds } from '@/lib/star-focus';
@@ -981,6 +981,7 @@ export function UniverseScene({
   entries,
   onStarPress,
   floatStars = false,
+  orbitInput,
   sceneKey = 'home',
   constellation = null,
   frontViewRequest = 0,
@@ -992,6 +993,7 @@ export function UniverseScene({
   /** 화면 위치를 기억할 이름 (홈 'home', 그룹 우주는 그룹 id) */
   sceneKey?: string;
   floatStars?: boolean;
+  orbitInput?: RefObject<OrbitInput>;
   /** [2026-11-12] 별자리 보기. 행성의 원래 좌표는 바꾸지 않고 화면 위치만 잠시 옮긴다. */
   constellation?: ConstellationRequest | null;
   topicFilter?: DiaryEntry['topic'];
@@ -1329,6 +1331,11 @@ export function UniverseScene({
     }
     const smoothing = 1 - Math.exp(-delta * 9);
     if (groupRef.current) {
+      if (orbitInput && !reducedMotion && AppState.currentState === 'active') {
+        const turn = idleOrbitYaw(orbitInput.current, performance.now(), delta);
+        controls.current.yaw += turn;
+        groupRef.current.rotation.y += turn;
+      }
       groupRef.current.rotation.y += (controls.current.yaw - groupRef.current.rotation.y) * smoothing;
       groupRef.current.rotation.x += (controls.current.pitch - groupRef.current.rotation.x) * smoothing;
     }
@@ -1425,6 +1432,7 @@ export function UniverseCanvas({
   entries,
   onStarPress,
   floatStars,
+  orbitInput,
   sceneKey,
   constellation,
   frontViewRequest,
@@ -1437,6 +1445,7 @@ export function UniverseCanvas({
   /** [2026-11-12] 별자리 보기(홈 우주에서만 사용). 없으면 예전과 같다. */
   constellation?: ConstellationRequest | null;
   floatStars?: boolean;
+  orbitInput?: RefObject<OrbitInput>;
   topicFilter?: DiaryEntry['topic'];
   authorFilter?: string | null;
   /** [2026-11-13] 바뀔 때마다 별자리를 정면으로 다시 본다 */
@@ -1454,7 +1463,7 @@ export function UniverseCanvas({
     <View style={{ flex: 1 }} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
       {/* 시야각 50도(기본 75도): 화면 가장자리 행성이 타원처럼 늘어나는 왜곡과 가까운 행성만 크게 보이는 차이를 줄인다 */}
       <Canvas style={{ flex: 1 }} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>
-        <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars}
+        <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput}
           selectedEntryId={selectedEntryId} onStarPositionChange={onStarPositionChange} onBackgroundPress={onBackgroundPress} newStar={newStar} unreadIds={unreadIds}
           constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
       </Canvas>
