@@ -1,6 +1,6 @@
 import { useFontScale } from '@/hooks/use-font-scale';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { PlanetDecorator } from '@/components/planet-decorator';
 import { StarDiaryPopup } from '@/components/ui/star-diary-popup';
@@ -9,17 +9,24 @@ import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { apiReadDiary, type ApiDiary } from '@/lib/api';
 import { authSession } from '@/lib/auth-session';
 import type { NewStarHighlight } from '@/lib/new-star-highlight';
+import type { OrbitInput } from '@/lib/universe-controls';
 import { getStarPopupLayout, starPopupMinimumHeight, starPopupWidth, type StarPopupAnchor } from '@/lib/star-popup-layout';
 import { useDiary, toEntry, type DiaryEntry } from '@/store/diary-context';
 
 /** fffju's anchored UI, test's exact-ID permission checks, and a shared camera per login. */
-export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, onNewStarFound, backgroundStarScale = 1, constellation, frontViewRequest, popupInsets, unreadIds, onDiaryRead }: {
+export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, onNewStarFound, backgroundStarScale = 1, floatStars, orbitInput, constellation, frontViewRequest, popupInsets, unreadIds, onDiaryRead, topicFilter, authorFilter, popupAnchorMode='planet' }: {
   unreadIds?: readonly string[]; onDiaryRead?: (id:string)=>Promise<void>;
   entries: DiaryEntry[]; sceneKey: string; groupId?: string;
+  floatStars?: boolean;
+  orbitInput?: RefObject<OrbitInput>;
   selection?: { id: string | null; onChange: (id: string | null) => void };
   newStar?: NewStarHighlight; onNewStarFound?: () => void; backgroundStarScale?: number;
   /** [2026-11-15] 별자리 보기(홈 우주에서만). 없으면 예전과 같다. */
   constellation?: ConstellationRequest | null; frontViewRequest?: number;
+  topicFilter?: DiaryEntry['topic'];
+  authorFilter?: string | null;
+  /** List selection opens the same verified diary popup without moving the camera. */
+  popupAnchorMode?: 'planet' | 'center';
   /** Insets inside this canvas when it sits below a separate page header. */
   popupInsets?: { top: number; bottom: number };
 }) {
@@ -58,7 +65,12 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
     ? verified?.diary ? { ...entry, ...toEntry(verified.diary, 0), planet: entry.planet, effect: entry.effect }
       : { ...entry, text: '', photos: [] }
     : entry;
-  const readable = !!anchor && anchor.id === selectedId && anchor.visible && !!getStarPopupLayout(anchor, {
+  const topInset=popupInsets?.top??headerTop+84*scale;
+  const bottomInset=popupInsets?.bottom??(groupId?20:bottomSpace);
+  const popupAnchor:StarPopupAnchor|null=popupAnchorMode==='center'&&entry
+    ? {id:entry.id,x:size.width/2,y:topInset+Math.max(0,size.height-topInset-bottomInset)/2,radius:0,visible:size.width>0&&size.height>topInset+bottomInset}
+    : anchor;
+  const readable = !!popupAnchor && popupAnchor.id === selectedId && popupAnchor.visible && !!getStarPopupLayout(popupAnchor, {
     ...size, minBodyHeight:starPopupMinimumHeight(starPopupWidth(size.width,groupId?'group':'personal'),!!groupId,!!groupId||!!entry&&isOwnEntry(entry.id),fontScale), topInset: popupInsets?.top ?? headerTop + 84 * scale, bottomInset: popupInsets?.bottom ?? (groupId ? 20 : bottomSpace),
   }, groupId ? 'group' : 'personal');
   useEffect(() => {
@@ -71,10 +83,11 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
   } : undefined;
   const owned = !!entry && isOwnEntry(entry.id);
   return <View style={styles.fill} onLayout={event => setSize(event.nativeEvent.layout)}>
-    <UniverseCanvas entries={entries} sceneKey={sceneKey} onStarPress={select} newStar={newStar}
+    <UniverseCanvas entries={entries} sceneKey={sceneKey} onStarPress={select} newStar={newStar} floatStars={floatStars}
+      orbitInput={orbitInput}
       selectedEntryId={entry?.id} onStarPositionChange={setAnchor} onBackgroundPress={close} backgroundStarScale={backgroundStarScale} unreadIds={unreadIds}
-      constellation={constellation} frontViewRequest={frontViewRequest} />
-    {resolved && anchor?.id === resolved.id && <StarDiaryPopup key={resolved.id} entry={resolved} anchor={anchor}
+      constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
+    {resolved && popupAnchor?.id === resolved.id && <StarDiaryPopup key={resolved.id} entry={resolved} anchor={popupAnchor}
       groupId={groupId} author={author} viewport={{ ...size, topInset: popupInsets?.top ?? headerTop + 84 * scale, bottomInset: popupInsets?.bottom ?? (groupId ? 20 : bottomSpace) }}
       owned={owned} editable={owned && isEditableToday(resolved.id)} loading={!!groupId && !verified} error={verified?.error}
       onRetry={() => setAttempt(value => value + 1)} onClose={close}

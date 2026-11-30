@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getMemberStars } from '../src/lib/group-attendance.ts';
+import { diaryWritingStreak, getMemberStars } from '../src/lib/group-attendance.ts';
+
+test('the current diary streak counts successive Seoul dates once across midnight and New Year', () => {
+  const entries = [
+    '2026-12-31T15:01:00Z', // Jan 1 in Seoul
+    '2026-12-28T12:00:00Z', // Dec 29 was skipped
+    '2026-12-31T14:59:00Z',
+    '2026-12-30T11:00:00Z',
+    '2026-12-31T09:00:00Z',
+  ].map(timestamp => ({ createdAt: Date.parse(timestamp) }));
+  assert.equal(diaryWritingStreak(entries, '2027-01-01'), 3);
+  assert.equal(diaryWritingStreak(entries, '2027-01-02'), 3);
+  assert.equal(diaryWritingStreak(entries, '2027-01-03'), 0);
+  assert.equal(diaryWritingStreak([], '2027-01-01'), 0);
+});
 
 const group = { diary_ids: ['a', 'b', 'c', 'yesterday'], members: [
   { user_id: 'me', nickname: '나' }, { user_id: 'other', nickname: '친구' },

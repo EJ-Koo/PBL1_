@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { GroupCreation } from '@/lib/group-creation';
 import { GroupCache } from '@/lib/group-cache';
+import { groupStarAuthor } from '@/lib/group-member-records';
 import { publishQuest } from '@/lib/quest-events';
 import { authSession, signOut } from '@/lib/auth-session';
 import { apiGetProfile, apiSaveProfile, apiUploadAvatar, type ApiProfile, type ProfileDraft } from '@/lib/profile-api';
@@ -56,6 +57,9 @@ export type DiaryEntry = {
   surface: SurfaceStyle | null;
   /** [2026-11-12] 일기를 쓸 때 고른 주제(선택). 없으면 null. 별자리 해금·표시에만 쓴다(좌표·외형과 무관). */
   topic: DiaryTopic | null;
+  /** False for group stars returned by an older API that omits topic. */
+  topicAvailable?: boolean;
+  authorAvailable?: boolean;
 };
 
 export type LoginResult = { ok: true } | { ok: false; error: string };
@@ -181,7 +185,7 @@ function groupStarToEntry(g: ApiGroupStar): DiaryEntry {
   const planet = g.planet ?? fallbackVisual(g.color);
   return {
     id: g.diary_id,
-    authorId: '',
+    ...groupStarAuthor(g),
     text: g.content,
     photoUri: null,
     photos: [],
@@ -195,6 +199,7 @@ function groupStarToEntry(g: ApiGroupStar): DiaryEntry {
     surface: asSurfaceStyle(g.surface),
     // Keep each author's saved topic; never guess it from the viewer or diary text.
     topic: asDiaryTopic(g.topic),
+    topicAvailable: Object.prototype.hasOwnProperty.call(g, 'topic'),
   };
 }
 

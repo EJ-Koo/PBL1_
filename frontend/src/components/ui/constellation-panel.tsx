@@ -50,18 +50,20 @@ export function ConstellationModeToggle({
   active,
   onChange,
   universeLabel = '나의 우주',
+  highlightConstellation = false,
 }: {
   scale: number;
   active: boolean;
   onChange: (active: boolean) => void;
   universeLabel?: string;
+  highlightConstellation?: boolean;
 }) {
   const items = [
     { on: false, label: universeLabel },
     { on: true, label: '별자리 보기' },
   ];
   return (
-    <View style={[styles.toggle, { height: 32 * scale, borderRadius: 16 * scale }]} accessibilityRole="tablist">
+    <View style={[styles.toggle, { height: 32 * scale, borderRadius: 16 * scale }, highlightConstellation&&{borderColor:'#f6d879'}]} accessibilityRole="tablist">
       {items.map((item) => {
         const selected = item.on === active;
         return (
@@ -78,6 +80,7 @@ export function ConstellationModeToggle({
                 styles.toggleText,
                 { fontSize: 13 * scale, lineHeight: 18 * scale },
                 selected && { fontFamily: DesignFonts.bold, color: DesignPaint.menuText },
+                item.on&&highlightConstellation&&{color:'#f6d879'},
               ]}>
               {item.label}
             </Text>
@@ -281,7 +284,9 @@ function PersonalBox({
 export type ConstellationMember = { id: string; createdAt: number; color: string };
 
 type PanelProps = {
+  countsAvailable?: boolean;
   intro?: string;
+  emptyTopicText?: string;
   scale: number;
   statuses: TopicStatus[];
   topic: DiaryTopic | null;
@@ -310,6 +315,7 @@ function formatDate(ms: number) {
 
 /** 아래쪽 별자리 정보 패널 */
 export function ConstellationPanel({
+  countsAvailable = true,
   scale,
   statuses,
   topic,
@@ -323,6 +329,7 @@ export function ConstellationPanel({
   onFrontView,
   onLayout,
   intro,
+  emptyTopicText = '아직 이 주제의 일기가 없어요',
   personal = null,
   personalBusy = false,
   onCreatePersonal,
@@ -342,12 +349,12 @@ export function ConstellationPanel({
     !!personal && (personalOpen || personal.state === 'pending' || (isPersonalCurrent && personal.state === 'ready'));
   const personalPreview = personal?.template ?? null;
 
-  const subtitle = current
+  const subtitle = !countsAvailable ? emptyTopicText : current
     ? `${current.name} · Level ${current.level}`
     : status
       ? status.count > 0
         ? `첫 별자리까지 ${status.next?.remaining ?? 0}개`
-        : '아직 이 주제의 일기가 없어요'
+        : emptyTopicText
       : '';
 
   return (
@@ -413,7 +420,7 @@ export function ConstellationPanel({
                   onPress={() => onSelectTopic(s.topic)}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  accessibilityLabel={`${s.label} 일기 ${s.count}개`}
+                  accessibilityLabel={countsAvailable ? `${s.label} 일기 ${s.count}개` : `${s.label} 주제 정보 확인 필요`}
                   testID={`constellation-topic-${s.topic}`}
                   style={[
                     styles.chip,
@@ -427,7 +434,7 @@ export function ConstellationPanel({
                       selected && { color: DesignPaint.menuText, fontFamily: DesignFonts.bold },
                       !selected && s.count === 0 && { color: whiteAlpha(0.45) },
                     ]}>
-                    {s.label} {s.count}
+                    {s.label} {countsAvailable ? s.count : '—'}
                   </Text>
                 </TouchableOpacity>
               );
@@ -435,7 +442,7 @@ export function ConstellationPanel({
           </ScrollView>
 
           {/* 레벨 카드 */}
-          {status && (
+          {status && countsAvailable && (
             <ScrollView horizontal showsHorizontalScrollIndicator testID="constellation-level-scroll" style={{marginTop:f(10),flexGrow:0}} contentContainerStyle={[styles.levelRow,{gap:f(8)}]}>
               {status.levels.map((l) => {
                 const selected = l.unlocked && l.template.id === current?.id;
@@ -571,7 +578,7 @@ export function ConstellationPanel({
           )}
 
           {/* 진행 상황 + 이 별자리의 기록 */}
-          {status && (
+          {status && countsAvailable && (
             <Text style={[styles.progress, { fontSize: f(12), lineHeight: f(17), marginTop: f(8) }]}>
               {status.label} 일기 {status.count}개
               {status.next

@@ -1,10 +1,14 @@
 import { GroupExperience } from '@/components/group-experience';
+import { TutorialHost } from '@/components/tutorial-host';
 import { DiaryUniverse } from '@/components/diary-universe';
+import { MeteorQuestField } from '@/components/meteor-quest-field';
+import { useMeteorQuest } from '@/hooks/use-meteor-quest';
 import { JoinGroupDialog } from '@/components/ui/join-group-dialog';
 import { NEW_STAR_HIGHLIGHT_MS, type NewStarHighlight } from '@/lib/new-star-highlight';
 import { authSession } from '@/lib/auth-session';
 import { useGroupPreviews } from '@/hooks/use-group-previews';
 import { useGroupUniverse } from '@/hooks/use-group-universe';
+import { useOrbitInput } from '@/hooks/use-orbit-input';
 import { useQuest } from '@/store/quest-context';
 import { QuestRewardAnimation } from '@/components/quest-reward-animation';
 import { Text } from '@/components/app-text';
@@ -20,11 +24,11 @@ import { Text } from '@/components/app-text';
 //  - [ADDED 2026-11-15] Level 4 나만의 별자리: 같은 주제 일기 30개 이상이면 동의 후 서버(LLM)가 만든다.
 //    만든 결과는 서버에 저장되고, 볼 때는 저장된 좌표만 불러와 기존 별자리 애니메이션으로 그린다.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { AppState, Modal, Platform, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 
 import { CreateGroupDialog } from '@/components/ui/create-group-dialog';
-import { getMemberStars, groupDayKey } from '@/lib/group-attendance';
+import { diaryWritingStreak, getMemberStars, groupDayKey } from '@/lib/group-attendance';
 import { DiaryComposer } from '@/components/diary-composer';
 import { SearchScreen } from '@/components/search-screen';
 import { PopupWindow } from '@/components/ui/popup-window';
@@ -59,19 +63,25 @@ import {
 } from '@/lib/api';
 import { reduceHomeOverlay } from '@/lib/home-overlay';
 import { homeTabFromParams, homeTabHref } from '@/lib/home-route';
-import { localDateKey } from '@/lib/journal';
 import type { DiaryTopic } from '@/lib/special-planet';
 import { getRotateSensitivity, loadSettings, setRotateSensitivity } from '@/lib/settings';
 import { useDiary } from '@/store/diary-context';
 import { useShop } from '@/store/shop-context';
 
 type Screen = 'home' | 'diary' | 'group';
+// Web tab replacement can remount this screen before the new planet is rendered.
+let pendingHomeHighlight: { id: string; revision: number } | null = null;
 
 export default function HomeScreen() {
+  const [tutorialRequest,setTutorialRequest] = useState(0);
+  const [tutorialVisible, setTutorialVisible] = useState(false);
+  const isFocused = useIsFocused();
   const { isLoggedIn, isRestoring, dataLoading, loadError, retryLoad, accessToken, entries, groups, createGroup, joinGroup, leaveGroup, logout, refreshGroups } = useDiary();
   const { coins, activeEffects, refresh: refreshShop } = useShop();
   const { frameWidth } = useDesignFrame();
-  const { refresh: refreshQuest, rewardEvent, clearReward } = useQuest();
+  const { quest: diaryQuest, refresh: refreshQuest, rewardEvent, clearReward } = useQuest();
+  const { quest: meteorQuest, busy: meteorBusy, error: meteorError, request: requestMeteors } = useMeteorQuest(accessToken);
+  const [confirmedQuests, setConfirmedQuests] = useState<Partial<Record<'diary' | 'meteor', string>>>({});
   // fffju 반응형 레이아웃: 전체 뷰포트로 그리는 화면(홈 HUD·하단바·그룹)은 이 scale을 쓴다.
   // 상점은 별도의 최대 프레임 폭을 사용한다.
   const responsive = useResponsiveLayout();
@@ -88,13 +98,25 @@ export default function HomeScreen() {
   const [newStar, setNewStar] = useState<NewStarHighlight | null>(null);
   const [homeOverlay, dispatchHomeOverlay] = useReducer(reduceHomeOverlay, null);
   const questVisible = homeOverlay?.kind === 'quest';
+  const questDay = diaryQuest?.day;
+  const staleMeteors = !!questDay && !!meteorQuest && questDay > meteorQuest.day;
+  useEffect(() => {
+    if (screen === 'home' || questVisible) void requestMeteors();
+  }, [screen, questVisible, requestMeteors]);
+  useEffect(() => {
+    if (screen === 'home' && staleMeteors && !meteorBusy && !meteorError) void requestMeteors();
+  }, [screen, staleMeteors, meteorBusy, meteorError, requestMeteors]);
   const setQuestVisible = (visible:boolean) => dispatchHomeOverlay(visible?{type:'open',panel:'quest'}:{type:'close',panel:'quest'});
   // [MODIFIED 2026-11-10] 상점은 별도 화면이 아니라 아래에서 올라오는 팝업
   const shopVisible = homeOverlay?.kind === 'shop';
   const setShopVisible = (visible:boolean) => dispatchHomeOverlay(visible?{type:'open',panel:'shop'}:{type:'close',panel:'shop'});
   // [ADDED 2026-11-12] 검색 팝업: null=닫힘, keyword=키워드 검색, calendar=달력으로 열기.
   // 열 때마다 key 를 바꿔 새로 시작하고, 행성 상세에 갔다 와도 닫지 않아 검색어·결과가 남는다.
-  const [searchPopup, setSearchPopup] = useState<{ mode: 'keyword' | 'calendar'; key: number } | null>(null);
+  const [searchPopup, setSearchPopupData] = useState<{ mode: 'keyword' | 'calendar'; key: number } | null>(null);
+  const setSearchPopup = (value: {mode:'keyword'|'calendar';key:number}|null) => {
+    setSearchPopupData(value);
+    dispatchHomeOverlay(value?{type:'open',panel:'search'}:{type:'close',panel:'search'});
+  };
   const [createGroupVisible, setCreateGroupVisible] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
@@ -114,7 +136,10 @@ export default function HomeScreen() {
   const [today, setToday] = useState(groupDayKey);
 
   // ---------------------------------------------------------------- 별자리 보기 [ADDED 2026-11-12]
-  const [constellationOn, setConstellationOn] = useState(false);
+  const constellationOn = homeOverlay?.kind === 'constellation';
+  const setConstellationOn = useCallback((visible:boolean) => {
+    dispatchHomeOverlay(visible?{type:'open',panel:'constellation'}:{type:'close',panel:'constellation'});
+  }, []);
   const [constellationTopic, setConstellationTopic] = useState<DiaryTopic | null>(null);
   const [constellationTemplateId, setConstellationTemplateId] = useState<string | null>(null);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
@@ -242,24 +267,20 @@ export default function HomeScreen() {
   const selectConstellationTopic = useCallback(
     (topic: DiaryTopic) => {
       setConstellationTopic(topic);
-      // 기본 선택은 해금된 가장 높은 단계(나만의 별자리가 완성돼 있으면 Level 4). 이전 단계는 레벨 카드에서 고를 수 있다.
-      const personal = personalStatuses[topic];
-      setConstellationTemplateId(
-        personal.state === 'ready'
-          ? personalTemplateId(topic)
-          : (topicStatuses.find((s) => s.topic === topic)?.highest?.id ?? null)
-      );
+      // Topic selection previews its stars; only a shape card draws connections.
+      setConstellationTemplateId(null);
     },
-    [topicStatuses, personalStatuses]
+    []
   );
   const viewPersonal = useCallback((pc: ApiPersonalConstellation) => {
     setPersonalDone(null);
     setConstellationTopic(pc.topic);
     setConstellationTemplateId(personalTemplateId(pc.topic));
     setConstellationOn(true);
-  }, []);
+  }, [setConstellationOn]);
   const setConstellationMode = useCallback(
     (on: boolean) => {
+      if (on) setConstellationTemplateId(null);
       if (on && !constellationTopic) {
         // 처음 열 때: 가장 높은 단계가 열린 주제(같으면 일기가 많은 주제)
         const best = [...topicStatuses].sort(
@@ -269,7 +290,7 @@ export default function HomeScreen() {
       }
       setConstellationOn(on);
     },
-    [constellationTopic, topicStatuses, selectConstellationTopic]
+    [constellationTopic, topicStatuses, selectConstellationTopic, setConstellationOn]
   );
 
   useEffect(() => {
@@ -315,14 +336,32 @@ export default function HomeScreen() {
   }, [routeGroupId,routeDiaryId,routeTab]));
 
   useEffect(() => {
+    const pending = pendingHomeHighlight;
+    if (screen !== 'home' || homeTabFromParams({ tab: routeTab, groupId: routeGroupId }) !== 'home' || !isLoggedIn || !pending) return;
+    if (pending.revision !== authSession.getRevision()) {
+      pendingHomeHighlight = null;
+      return;
+    }
+    if (!entries.some(entry => entry.id === pending.id)) return;
+    const timer = setTimeout(() => {
+      if (pendingHomeHighlight !== pending || pending.revision !== authSession.getRevision()) return;
+      pendingHomeHighlight = null;
+      setNewStar({ id: pending.id, startedAt: Date.now() });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [screen, routeTab, routeGroupId, isLoggedIn, entries]);
+
+  useEffect(() => {
     if (!newStar) return;
     const timer = setTimeout(() => setNewStar(null), Math.max(0, newStar.startedAt + NEW_STAR_HIGHLIGHT_MS - Date.now()));
     return () => clearTimeout(timer);
   }, [newStar]);
 
+  const { orbitInput, nativeHandlers } = useOrbitInput(isFocused && isLoggedIn && screen === 'home'
+    && !homeOverlay && !activeGroupId && !tutorialVisible && !rewardEvent && !createGroupVisible && !joinVisible);
+  const checkCount = useMemo(() => diaryWritingStreak(entries, today), [entries, today]);
   if (isRestoring || !isLoggedIn) return <View style={styles.container} />;
 
-  const checkCount = new Set(entries.map((e) => localDateKey(new Date(e.createdAt)))).size;
   const groupEntries = (diaryIds: string[]) => entries.filter((e) => diaryIds.includes(e.id));
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? null;
 
@@ -338,6 +377,7 @@ export default function HomeScreen() {
   };
 
   const handleLogout = () => {
+    pendingHomeHighlight = null;
     setNewStar(null);
     logout();
     router.replace('/login');
@@ -403,7 +443,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} {...nativeHandlers}>
       {/* ===== 가운데: 나의 우주 ===== */}
       {screen === 'home' && (
         // [MODIFIED 2026-11-12] 배경 사진(night-sky.png) 제거 → 단색 배경 + 3D 우주의 배경 별만 사용
@@ -413,14 +453,23 @@ export default function HomeScreen() {
           <CometLayer effects={activeEffects} />
           <DiaryUniverse
             sceneKey={`${authSession.getRevision()}:home`}
+            floatStars={!constellationOn}
+            orbitInput={orbitInput}
             selection={{id:homeOverlay?.kind==='diary'?homeOverlay.id:null,onChange:id=>dispatchHomeOverlay({type:'select-diary',id})}}
             entries={entries}
             newStar={newStar ?? undefined}
             onNewStarFound={() => setNewStar(null)}
             constellation={constellationRequest}
+            topicFilter={constellationOn?constellationTopic:null}
             frontViewRequest={frontViewRequest}
             popupInsets={{ top: headerTop + responsive.hudHeight + 9 * rScale, bottom: constellationToggleBottom + constellationToggleHeight + 12 }}
           />
+          {!homeOverlay && !staleMeteors && meteorQuest && meteorQuest.cleared.length < 3 && (
+              <MeteorQuestField quest={meteorQuest} busy={meteorBusy} error={meteorError}
+                top={headerTop + responsive.hudHeight + 12}
+                bottom={constellationToggleBottom + constellationToggleHeight + 12}
+                onHit={meteor => { void requestMeteors({ day: meteorQuest.day, cycle: meteorQuest.cycle, meteor }); }} />
+            )}
 
           {entries.length === 0 && (
             <View style={styles.emptyState} pointerEvents="none">
@@ -447,6 +496,7 @@ export default function HomeScreen() {
               onSearch: () => setSearchPopup({ mode: 'keyword', key: Date.now() }),
               onCalendar: () => setSearchPopup({ mode: 'calendar', key: Date.now() }),
               onLogout: handleLogout,
+              onTutorial: () => { dispatchHomeOverlay({type:'reset'}); setTutorialRequest(value => value + 1); },
               sensitivity,
               onSensitivity: (value) => setSensitivity(setRotateSensitivity(value)),
             }}
@@ -497,7 +547,13 @@ export default function HomeScreen() {
 
       {/* ===== 왼쪽: 일기 작성 — 다른 탭에 갔다 와도 쓰던 내용이 남도록 화면을 숨기기만 한다 ===== */}
       <View style={[styles.fill, screen !== 'diary' && styles.hidden]}>
-        <DiaryComposer onBack={() => navigateTab('home')} onSaved={id => { if (id) setNewStar({ id, startedAt: Date.now() }); navigateTab('home'); }} />
+        <DiaryComposer onBack={() => navigateTab('home')} onSaved={id => {
+          if (id) {
+            if (Platform.OS === 'web') pendingHomeHighlight = { id, revision: authSession.getRevision() };
+            else setNewStar({ id, startedAt: Date.now() });
+          }
+          navigateTab('home');
+        }} />
       </View>
 
       {/* ===== 오른쪽: 그룹 우주 (반응형 그리드 — 전체 뷰포트, useResponsiveLayout 사용) ===== */}
@@ -544,12 +600,21 @@ export default function HomeScreen() {
       {/* ===== 퀘스트 (서버 진행률·보상 기록) ===== */}
       <Modal transparent visible={questVisible} animationType="fade" onRequestClose={() => setQuestVisible(false)}>
         <QuestPanel scale={rScale}
+          confirmedQuests={confirmedQuests}
+          onConfirmQuest={(kind, key) => setConfirmedQuests(current => ({ ...current, [kind]: key }))}
+          meteorQuest={staleMeteors ? null : meteorQuest}
+          meteorBusy={meteorBusy}
+          meteorError={meteorError}
+          onRetryMeteors={() => { void requestMeteors(); }}
           onWriteDiary={() => navigateTab('diary')}
           onClose={() => setQuestVisible(false)} />
       </Modal>
 
       {/* ===== 공통: 하단 네비게이션 (fffju 반응형 — 전체 뷰포트) ===== */}
       {rewardEvent && <QuestRewardAnimation key={rewardEvent.id} event={rewardEvent} onDone={clearReward} />}
+      <TutorialHost key={authSession.getRevision()} userId={authSession.getSnapshot().session?.user_id ?? null} ready={!isRestoring && isLoggedIn}
+        autoEligible={!dataLoading && screen === 'home' && !routeGroupId && !routeTab && !homeOverlay && !createGroupVisible && !joinVisible && !rewardEvent}
+        request={tutorialRequest} onVisibilityChange={setTutorialVisible} />
       <UniverseBottomNav
         activeScreen={screen}
         onDiary={() => navigateTab('diary')}
@@ -564,7 +629,7 @@ export default function HomeScreen() {
 
       {/* ===== 일기 검색 팝업 (메뉴의 검색·달력에서 열림) ===== */}
       <PopupWindow
-        visible={searchPopup !== null}
+        visible={homeOverlay?.kind === 'search' && searchPopup !== null}
         onClose={() => setSearchPopup(null)}
         title="일기 검색"
         appearance="search"

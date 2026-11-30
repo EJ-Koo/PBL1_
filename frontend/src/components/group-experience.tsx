@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text } from '@/components/app-text';
 import { DiaryUniverse } from '@/components/diary-universe';
 import { GroupChatDock } from '@/components/group-chat-dock';
 import { GroupQuestDrawer } from '@/components/group-quest-drawer';
-import { Avatar } from '@/components/ui/group-profile-control';
-import { GroupPanelFrame, GroupReadAllIcon, GroupUniverseHeaderFrame, GroupUniverseIcon } from '@/components/ui/group-universe-decoration';
+import { GroupMembersPanel } from '@/components/ui/group-universe-panels';
+import { GroupMemberRecordsPanel } from '@/components/ui/group-member-records-panel';
+import { groupMemberEntries, memberUnreadIds } from '@/lib/group-member-records';
+import { GroupUniverseHeader } from '@/components/ui/group-universe-header';
+import { groupUniverseLayout } from '@/lib/group-universe-layout';
 import { SpaceButton } from '@/components/ui/space-ui';
-import { DesignFonts } from '@/constants/ui-design';
 import { useGroupSocial } from '@/hooks/use-group-social';
 import { useGroupConstellation } from '@/hooks/use-group-constellation';
+import { groupTopicHealth } from '@/lib/group-topic-health';
 import { ConstellationModeToggle, ConstellationPanel } from '@/components/ui/constellation-panel';
 import { TOPIC_CONCEPTS } from '@/lib/constellation';
 import type { ConstellationRequest } from '@/components/universe-scene';
@@ -46,7 +49,12 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   const { width, height } = useWindowDimensions();
   const layout = useResponsiveLayout();
   const s = layout.scale;
-  const constellation = useGroupConstellation(entries);
+  const [memberFilter,setMemberFilter]=useState<{id:string;name:string}|null>(null);
+  const [centeredDiaryId,setCenteredDiaryId]=useState<string|null>(null);
+  const visibleEntries=useMemo(()=>groupMemberEntries(entries,memberFilter?.id??null),[entries,memberFilter]);
+  const constellation = useGroupConstellation(visibleEntries,memberFilter?'member':'group');
+  const topicHealth = groupTopicHealth(visibleEntries);
+  const authorInfoMissing=entries.some(entry=>entry.authorAvailable===false);
   const [chatExpanded, setChatExpanded] = useState(initialChat);
   const chatOpen=chatExpanded&&!selection.id;
   const [checkingPush,setCheckingPush]=useState(false);
@@ -94,7 +102,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
     }
   }, [accessToken, group.id, revision, forgetUnread, t]);
 
-  const unreadIds = data?.unread_diary_ids ?? [];
+  const unreadIds = memberUnreadIds(visibleEntries,data?.unread_diary_ids??[]);
   const clearHighlights = async () => {
     if (!accessToken || clearHighlightsLock.current || unreadIds.length === 0) return;
     clearHighlightsLock.current = true;
@@ -151,31 +159,16 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
  };
 
   const togglePanel = (next: 'members' | 'quest') => {
-    if (panel !== next) {selection.onChange(null);setChatExpanded(false);constellation.setCollapsed(true);}
+    if (panel !== next) {selection.onChange(null);setChatExpanded(false);constellation.setEnabled(false);}
     setPanel(old => old === next ? null : next);
   };
   const members = data?.members ?? group.members.map(item => ({ user_id: item.user_id, nickname: item.nickname ?? t('멤버'), bio: '', avatar_url: null }));
   const fontScale = useFontScale();
-  const titleFontSize = Math.max(14, 18 * s);
-  const titleWidth = Math.min(layout.chromeWidth - 32 * s, 260 * s);
-  const titleHeight = Math.max(24, 28 * s) * fontScale;
-  const headerHeight = titleHeight + 24 * s;
-  const controlsTop = layout.headerTop + headerHeight + 9 * s;
-  const clearButtonLabel = t('모두 읽음');
-  const panelTop = controlsTop + Math.max(44, 40 * s) + 4 * s;
-  const panelWidth = Math.min(236 * s, layout.chromeWidth - 24 * s);
-  const chatWidth = Math.min(460, layout.chromeWidth - 68 * s);
-  const chatLeft = layout.chromeLeft + (layout.chromeWidth - chatWidth) / 2;
-  const chatBottom = layout.navBottom + 24 * s;
-  const chatHistoryHeight = Math.max(72, Math.min(176 * s, height * 0.24));
-  const panelHeight = Math.max(120, Math.min(488 * s, height - panelTop - chatBottom - 72 * s));
-  const questPanelWidth = Math.min(312 * s, layout.chromeWidth - 68 * s);
-  const toggleBottom = chatBottom + 56 * s + 38 + (chatOpen ? chatHistoryHeight : 0);
-  const infoBottom = toggleBottom + Math.max(44, 32 * s) + 8;
-  const infoWidth = layout.wide ? Math.min(400 * s, layout.chromeWidth * .42) : layout.chromeWidth - 24;
-  const infoLeft = layout.chromeLeft + 12;
+  const geometry = groupUniverseLayout(layout,fontScale,height,chatOpen);
+  const {panelTop,panelWidth,chatWidth,chatLeft,chatBottom,panelHeight,questPanelWidth,toggleBottom,infoBottom,infoWidth,infoLeft}=geometry;
+  const recordsTop=panelTop+(memberFilter?64*s:0);
   const constellationInsets = {
-    top: Math.min(.4, (panelTop + 8) / height),
+    top: Math.min(.4, (recordsTop + 8) / height),
     bottom: Math.min(.6, (layout.wide ? toggleBottom + 44 : infoBottom + constellation.panelHeight + 12) / height),
     left: layout.wide ? Math.min(.5,(infoLeft + infoWidth + 16) / width) : .04,
     right: .04,
@@ -183,89 +176,78 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   const constellationRequest: ConstellationRequest | null = constellation.enabled && constellation.template && constellation.members.length === constellation.template.points.length
     ? { template:constellation.template,memberIds:constellation.members.map(e=>e.id),color:TOPIC_CONCEPTS[constellation.topic].color,insets:constellationInsets } : null;
   const selectDiary = (id: string | null) => {
-    if (id) {setPanel(null);setChatExpanded(false);constellation.setCollapsed(true);}
+    setCenteredDiaryId(null);
+    if (id) {setPanel(null);setChatExpanded(false);constellation.setEnabled(false);}
     selection.onChange(id);
+  };
+  const changeMember=(member:{user_id:string;nickname:string}|null)=>{
+    selection.onChange(null);setCenteredDiaryId(null);setPanel(null);setChatExpanded(false);constellation.setEnabled(false);
+    setMemberFilter(member?{id:member.user_id,name:member.nickname}:null);
+  };
+  const openRecord=(id:string)=>{
+    selection.onChange(id);setCenteredDiaryId(id);setPanel(null);setChatExpanded(false);constellation.setEnabled(false);
+  };
+  const showConstellation=(enabled:boolean)=>{
+    selection.onChange(null);setCenteredDiaryId(null);setPanel(null);setChatExpanded(false);constellation.setEnabled(enabled);
   };
 
 
   return <View style={styles.screen} testID="group-experience">
     {/* [2026-11-19] 홈 우주처럼 배경 사진(night-sky.png)을 빼고 단색(#000)+3D 배경 별 한 겹만 보이게 함 */}
-    <DiaryUniverse groupId={group.id} sceneKey={`${revision}:group-${group.id}`} entries={entries} backgroundStarScale={1}
+    <DiaryUniverse groupId={group.id} sceneKey={`${revision}:group-${group.id}`} entries={entries} authorFilter={memberFilter?.id??null} backgroundStarScale={1}
+      floatStars={!constellation.enabled}
+      popupAnchorMode={centeredDiaryId===selection.id&&centeredDiaryId!==null?'center':'planet'}
       selection={{id:selection.id,onChange:selectDiary}} unreadIds={unreadIds} onDiaryRead={read}
       constellation={constellationRequest} frontViewRequest={constellation.frontViewRequest}
-      popupInsets={{ top: panelTop + 4 * s, bottom: constellation.enabled ? infoBottom + constellation.panelHeight + 12 : chatBottom + 68 * s + (chatOpen ? chatHistoryHeight : 20*s) }} />
-    {(loading || error || entries.length === 0) && <View pointerEvents={error ? 'auto' : 'none'} style={styles.empty}>
+      topicFilter={constellation.enabled && topicHealth.classified > 0 ? constellation.topic : null}
+      popupInsets={{ top: recordsTop + 4 * s, bottom: constellation.enabled ? infoBottom + constellation.panelHeight + 12 : geometry.popupBottom }} />
+    {(loading || error || (!memberFilter&&entries.length === 0)) && <View pointerEvents={error ? 'auto' : 'none'} style={styles.empty}>
       <Text style={styles.text}>{error ?? t(loading ? '그룹의 별을 불러오는 중…' : '아직 이 그룹에 공유된 별이 없어요.')}</Text>
       {error && <SpaceButton label={t('다시 불러오기')} onPress={onReload} />}
     </View>}
 
-    <View pointerEvents="none" style={[styles.titleFrame, { top: layout.headerTop, left: layout.chromeLeft, width: layout.chromeWidth, height: headerHeight }]}>
-      <GroupUniverseHeaderFrame width={layout.chromeWidth} scale={s} titleWidth={titleWidth} titleHeight={titleHeight} />
-      <Text accessibilityRole="header" accessibilityLabel={group.name} numberOfLines={1} ellipsizeMode="tail"
-        style={[styles.groupName, { left: (layout.chromeWidth - titleWidth) / 2 + 8 * s, width: titleWidth - 16 * s, top: 3 * s, fontSize: titleFontSize, lineHeight: Math.max(26, 28 * s) }]}>{group.name}</Text>
-    </View>
-    <View pointerEvents="box-none" style={[styles.controls, { top: controlsTop, left: layout.chromeLeft + 18 * s, width: layout.chromeWidth - 36 * s }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('그룹으로 돌아가기')} onPress={onBack} style={styles.icon}>
-        <GroupUniverseIcon kind="back" size={40 * s} />
+    <GroupUniverseHeader name={group.name} layout={layout} geometry={geometry} onBack={memberFilter?()=>changeMember(null):onBack}
+      onReadAll={()=>void clearHighlights()} onMembers={()=>togglePanel('members')}
+      unread={unreadIds.length} busy={clearingHighlights} membersOpen={panel==='members'}/>
+
+    {memberFilter&&!panel&&<View testID="group-member-filter" style={{position:'absolute',top:panelTop,left:layout.chromeLeft+18*s,width:layout.chromeWidth-36*s,minHeight:52*s,flexDirection:'row',alignItems:'center',gap:8*s}}>
+      <Text numberOfLines={2} style={{flex:1,color:'#fff',fontSize:Math.max(13,14*s),lineHeight:21*s}}>{t('{name}님의 별 · {count}개',{name:memberFilter.name,count:visibleEntries.length})}</Text>
+      <Pressable accessibilityRole="button" onPress={()=>changeMember(null)} style={{minHeight:44,justifyContent:'center',paddingHorizontal:10,borderWidth:1,borderColor:'#ffffff80',borderRadius:6,backgroundColor:'rgba(8,9,16,0.8)'}}>
+        <Text style={{color:'#fff',fontSize:12*s,lineHeight:18*s}}>{t('그룹 전체 보기')}</Text>
       </Pressable>
-      <View pointerEvents="box-none" style={[styles.rightControls, { gap: 8 * s }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={clearButtonLabel}
-          accessibilityState={{ disabled: clearingHighlights || unreadIds.length === 0, busy: clearingHighlights }}
-          aria-busy={clearingHighlights}
-          disabled={clearingHighlights || unreadIds.length === 0} onPress={clearHighlights}
-          style={({ pressed }) => [styles.readAll, { gap: 7 * s, paddingHorizontal: 8 * s, opacity: pressed ? 0.6 : 1 },
-            unreadIds.length === 0 && styles.controlDisabled]}>
-          {clearingHighlights ? <ActivityIndicator size="small" color="#ddd" /> : <GroupReadAllIcon size={24 * s} />}
-          <Text style={[styles.readAllText, { fontSize: 13 * s, lineHeight: 20 * s }]}>{clearButtonLabel}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('그룹 멤버 목록')}
-          accessibilityState={{ expanded: panel === 'members' }} onPress={() => togglePanel('members')} style={styles.icon}>
-          <GroupUniverseIcon kind="members" size={40 * s} />
-        </Pressable>
-      </View>
-    </View>
+    </View>}
 
     <View pointerEvents="box-none" style={{position:'absolute',bottom:toggleBottom,left:layout.chromeLeft,width:layout.chromeWidth,alignItems:'center'}}>
-      <ConstellationModeToggle scale={s} active={constellation.enabled} universeLabel="그룹 우주"
-        onChange={enabled=>{selection.onChange(null);setPanel(null);setChatExpanded(false);constellation.setEnabled(enabled);}} />
+      <ConstellationModeToggle scale={s} active={constellation.enabled} universeLabel={memberFilter?t('멤버의 별'):t('그룹 우주')}
+        onChange={showConstellation} />
     </View>
     {constellation.enabled && !panel && <ScrollView testID="group-constellation-info" showsVerticalScrollIndicator
-      style={{position:'absolute',left:infoLeft,bottom:infoBottom,width:infoWidth,maxHeight:Math.min(height*.43,360*s)}}
+      style={{position:'absolute',left:infoLeft,bottom:infoBottom,width:infoWidth,maxHeight:Math.max(80,Math.min(height*.43,360*s,height-recordsTop-infoBottom-12))}}
       onLayout={event=>constellation.setPanelHeight(event.nativeEvent.layout.height)}>
       <ConstellationPanel scale={s} statuses={constellation.statuses} topic={constellation.topic}
+        countsAvailable={!(topicHealth.missing>0&&topicHealth.classified===0)}
         templateId={constellation.template?.id??null} members={constellation.members}
-        intro="멤버들이 공유한 일기를 작성자가 고른 주제별로 모아요. 각 별자리는 메인보다 3배 많은 별(15·30·60개)로 만들어요."
+        emptyTopicText={topicHealth.emptyText}
+        intro={`${memberFilter?t('{name}님이 이 그룹에 공유한 글만 모았어요.',{name:memberFilter.name}):''} 주제를 고르면 해당 주제의 별만 밝게 보여요. 별자리 모양 카드를 누르면 연결선이 나타나요. ${topicHealth.message}`}
         collapsed={constellation.collapsed} onToggleCollapsed={()=>constellation.setCollapsed(!constellation.collapsed)}
         onSelectTopic={topic=>{selection.onChange(null);constellation.selectTopic(topic);}}
         onSelectTemplate={template=>{selection.onChange(null);constellation.selectTemplate(template.id);}}
         onOpenEntry={selectDiary} onFrontView={constellation.front} />
+      {visibleEntries.length > topicHealth.classified && <SpaceButton label={loading ? '불러오는 중…' : '주제 다시 불러오기'} onPress={onReload} disabled={loading} scale={s} />}
     </ScrollView>}
+    {memberFilter&&!constellation.enabled&&!panel&&!selection.id&&!chatOpen&&!loading&&!error&&<GroupMemberRecordsPanel entries={visibleEntries} name={memberFilter.name}
+      left={infoLeft} bottom={infoBottom} width={infoWidth} maxHeight={Math.max(80,Math.min(height*.43,360*s,height-recordsTop-infoBottom-12))} scale={s}
+      onOpen={openRecord}/>}
 
     {readError && <Text accessibilityRole="alert" style={[styles.readError, { top: panelTop }]}>{readError}</Text>}
     <GroupChatDock key={group.id} groupId={group.id} bottom={chatBottom} left={chatLeft} width={chatWidth} scale={s}
-      unread={data?.chat_unread_count ?? 0} onRead={refresh} initialExpanded={initialChat} expanded={chatOpen} onExpandedChange={expanded=>{if(expanded){selection.onChange(null);setPanel(null);constellation.setCollapsed(true);}setChatExpanded(expanded);}} />
+      unread={data?.chat_unread_count ?? 0} onRead={refresh} initialExpanded={initialChat} expanded={chatOpen} onExpandedChange={expanded=>{if(expanded){selection.onChange(null);setPanel(null);constellation.setEnabled(false);}setChatExpanded(expanded);}} />
 
     {panel === 'members' && <>
       <Pressable style={styles.backdrop} accessibilityRole="button" accessibilityLabel={t('그룹 패널 닫기')} onPress={() => setPanel(null)} />
-      <View accessibilityViewIsModal testID={`group-${panel}-panel`} style={[styles.panel, {
-        left: layout.chromeLeft + layout.chromeWidth - panelWidth - 10 * s,
-        top: panelTop, width: panelWidth, height: panelHeight,
-      }]}>
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}><GroupPanelFrame /></View>
-        <View style={[styles.panelContent, { paddingHorizontal: 20 * s, paddingTop: 18 * s, paddingBottom: 12 * s }]}>
-            <View style={[styles.code, { paddingBottom: 13 * s }]}>
-              <Text selectable accessibilityLabel={t('방 코드')} style={[styles.codeText, { fontSize: 15 * s }]}>{t('코드: {code}', { code: group.invite_code })}</Text>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.memberList} contentContainerStyle={{ paddingBottom: 12 * s }}>
-              {members.map((member, index) => <View key={member.user_id} style={[styles.member, index > 0 && styles.memberDivider, { minHeight: 88 * s, gap: 18 * s }]}>
-                <Avatar uri={member.avatar_url} size={40 * s} />
-                <View style={styles.memberDetails}>
-                  <Text style={[styles.memberName, { fontSize: Math.max(16, 16 * s), lineHeight: Math.max(24, 24 * s) }]}>{member.nickname}</Text>
-                  <Text style={[styles.bio, { fontSize: Math.max(13, 13 * s), lineHeight: Math.max(20, 20 * s) }]}>{member.bio || t('한줄소개')}</Text>
-                </View>
-              </View>)}
-              {socialError && <Pressable accessibilityRole="button" onPress={refresh}><Text style={styles.warning}>{t('추가 정보를 불러오지 못했어요. 다시 시도')}</Text></Pressable>}
-            </ScrollView>
+      <GroupMembersPanel left={layout.chromeLeft+layout.chromeWidth-panelWidth-10*s} top={panelTop}
+        width={panelWidth} height={panelHeight} scale={s} code={group.invite_code} members={members} error={socialError} onRetry={()=>{refresh();onReload();}}
+        onReadMember={changeMember} recordsUnavailable={authorInfoMissing}>
             <View style={styles.panelActions}>
               <SpaceButton label={t(pushBusy ? '연결 중…' : pushEnabled ? '그룹 알림 끄기' : '그룹 알림 받기')}
                 onPress={() => void push()} disabled={pushBusy||checkingPush} scale={s} style={styles.notification} />
@@ -278,8 +260,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
                 <Text style={styles.leaveText}>{t(leaving ? '나가는 중…' : '그룹 나가기')}</Text>
               </Pressable>
             </View>
-        </View>
-      </View>
+      </GroupMembersPanel>
     </>}
     {panel !== 'members' && <GroupQuestDrawer open={panel === 'quest'} scale={s} top={panelTop}
       right={Math.max(0, width - layout.navLeft - layout.navWidth)} width={questPanelWidth} height={panelHeight}
@@ -290,29 +271,10 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000', overflow: 'hidden' },
-  titleFrame: { position: 'absolute' },
-  groupName: { position: 'absolute', color: '#fff', fontFamily: DesignFonts.bold, textAlign: 'center', includeFontPadding: false },
-  controls: { position: 'absolute', zIndex: 7, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  icon: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  rightControls: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
-  controlDisabled: { opacity: 0.45 },
-  readAll: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 44, flexShrink: 1 },
-  readAllText: { color: '#ddd', fontFamily: DesignFonts.regular, flexShrink: 1 },
   empty: { position: 'absolute', top: '38%', left: 28, right: 28, alignItems: 'center', gap: 12 },
   text: { color: '#f4f4fa', fontSize: 13, lineHeight: 20 },
   readError: { position: 'absolute', left: 24, right: 24, color: '#ffd3df', fontSize: 11 },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5 },
-  panel: { position: 'absolute', zIndex: 6 },
-  panelContent: { flex: 1 },
-  code: { alignItems: 'center', borderBottomWidth: 1, borderColor: '#ffffff60' },
-  codeText: { color: '#fff', fontFamily: DesignFonts.regular, textAlign: 'center' },
-  memberList: { flex: 1 },
-  member: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
-  memberDivider: { borderTopWidth: 1, borderColor: '#ffffff60' },
-  memberDetails: { flex: 1, minWidth: 0, gap: 7 },
-  memberName: { color: '#fff' },
-  bio: { color: '#f0f0f4', fontSize: 13, lineHeight: 20 },
-  warning: { color: '#ffe2d5', fontSize: 11, lineHeight: 18, paddingVertical: 8 },
   panelActions: { paddingHorizontal: 4 },
   notification: { borderColor: '#ffffffa0', backgroundColor: '#ffffff0a' },
   leave: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },

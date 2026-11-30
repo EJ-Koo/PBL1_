@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { groupPreviewLayout } from '@/lib/group-preview-layout';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber/native';
-import { AccessibilityInfo, Platform, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, View, useWindowDimensions } from 'react-native';
 import {
   AddEquation,
   BackSide,
@@ -68,9 +68,10 @@ import {
   layoutConstellation,
   type ConstellationTemplate,
 } from '@/lib/constellation';
-import { controlsFor, frontView, limitDiaryZoom, rotateView, setView, zoomView, type UniverseControls } from '@/lib/universe-controls';
+import { controlsFor, frontView, idleOrbitYaw, limitDiaryZoom, rotateView, setView, zoomView, type OrbitInput, type UniverseControls } from '@/lib/universe-controls';
 import { getRotateSensitivity, loadSettings } from '@/lib/settings';
 import { newStarGlow, unreadStarGlow, type NewStarHighlight } from '@/lib/new-star-highlight';
+import { starFocusIds } from '@/lib/star-focus';
 import type { StarPopupAnchor } from '@/lib/star-popup-layout';
 import type { DiaryEntry } from '@/store/diary-context';
 
@@ -137,16 +138,20 @@ function createNewStarHaloTexture() {
 
 const NEW_STAR_HALO_TEXTURE = createNewStarHaloTexture();
 
-function NewStarHalo({ radius, startedAt, persistent = false }: { radius: number; startedAt: number; persistent?: boolean }) {
-  const sprite = useRef<Sprite>(null);
-  const material = useRef<SpriteMaterial>(null);
+function useReducedMotion() {
   const [reducedMotion, setReducedMotion] = useState(true);
   useEffect(() => {
     let alive = true;
     AccessibilityInfo.isReduceMotionEnabled().then((value) => { if (alive) setReducedMotion(value); }).catch(() => {});
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReducedMotion);
-    return () => { alive = false; subscription.remove(); };
+    return () => { alive = false; subscription?.remove(); };
   }, []);
+  return reducedMotion;
+}
+
+function NewStarHalo({ radius, startedAt, persistent = false, reducedMotion }: { radius: number; startedAt: number; persistent?: boolean; reducedMotion: boolean }) {
+  const sprite = useRef<Sprite>(null);
+  const material = useRef<SpriteMaterial>(null);
   useFrame(() => {
     const glow = persistent ? unreadStarGlow(Date.now() - startedAt, reducedMotion) : newStarGlow(Date.now() - startedAt, reducedMotion);
     sprite.current?.scale.setScalar(radius * 5.4 * glow.scale);
@@ -518,6 +523,8 @@ function Planet({
   registerMesh,
   dim = 0,
   runtime,
+  floating = false,
+  reducedMotion = true,
 }: {
   id: string;
   position: [number, number, number];
@@ -554,6 +561,8 @@ function Planet({
   dim?: number;
   /** [2026-11-12] 별자리 보기의 화면 위치. 여기에 이 행성 위치가 있으면 그 자리에 그리고, 없으면 원래 좌표(position). */
   runtime?: RuntimeRef;
+  floating?: boolean;
+  reducedMotion?: boolean;
 }) {
   const bodyRef = useRef<Group>(null);
   const bodyMat = useRef<ShaderMaterial>(null);
@@ -665,11 +674,15 @@ function Planet({
 
   // 매우 느린 자전: 한 바퀴 약 90~210초. 행성마다 속도가 다르다(감정과 무관한 고정 난수).
   const spinSpeed = 0.03 + r4 * 0.04;
+  // 일기별로 한 번 왕복하는 시간과 시작 위상을 달리하고, 밀집한 별 사이의 여백 안에서 움직인다.
+  const floatSpeed = (2 * Math.PI) / (4.5 + 2 * r1);
+  const floatPhase = 2 * Math.PI * r2;
+  const floatAmplitude = Math.min(radius * 0.18, 0.04);
+  const floatStrength = useRef(0);
   // 선택 강조(0~1): 약 0.3초에 걸쳐 서서히 켜지고 꺼진다
   const highlight = useRef(0);
   // 별자리 보기: 어둡게(서서히), 화면 위치(별자리 자리 ↔ 원래 좌표)
   const dimNow = useRef(0);
-  const moved = useRef(false);
   // [2026-11-21] 표면 단계(0~2, 부드럽게)와 표면 시계. 멀리(0)서는 시계를 멈춰 움직임이 없다.
   const surfaceTierNow = useRef(0);
   const surfaceClock = useRef(0);
@@ -689,15 +702,17 @@ function Planet({
     for (const m of [bodyMat.current, ringMat.current, atmoMat.current]) {
       if (m && m.uniforms.uDim) m.uniforms.uDim.value = dimNow.current;
     }
-    const live = runtime?.current.positions.get(id);
-    if (bodyRef.current) {
-      if (live) {
-        bodyRef.current.position.copy(live);
-        moved.current = true;
-      } else if (moved.current) {
-        // 원래 자리로 돌아왔다: 원래 좌표(서버 값) 그대로
-        bodyRef.current.position.set(position[0], position[1], position[2]);
-        moved.current = false;
+    if (runtime && bodyRef.current) {
+      const live = runtime.current.positions.get(id);
+      const center = bodyRef.current.position;
+      if (live) center.copy(live);
+      else center.fromArray(position);
+
+      // 일기를 열거나 별자리로 전환할 때도 현재 위치에서 부드럽게 가라앉는다.
+      const targetStrength = floating && !live ? 1 : 0;
+      floatStrength.current += (targetStrength - floatStrength.current) * Math.min(1, delta * 5);
+      if (!reducedMotion && floatStrength.current > 0.001) {
+        center.y += floatStrength.current * floatAmplitude * Math.sin(runtime.current.now * floatSpeed + floatPhase);
       }
     }
     const target = selected ? 1 : unread ? 0.55 + Math.sin(_.clock.elapsedTime * 2) * 0.18 : 0;
@@ -726,7 +741,7 @@ function Planet({
     // 자전축 기울기는 일기마다 고정된 값(감정과 무관). 북극 쪽을 카메라로 13~20도만 기울여
     // 층은 거의 가로로 흐르고, 고리는 정면에서 얇은 타원으로 보인다.
     <group ref={bodyRef} position={position} rotation={[0.22 + r5 * 0.13, 0, (r4 - 0.5) * 0.5]}>
-      {unread ? <NewStarHalo radius={radius} startedAt={0} persistent /> : newStar && <NewStarHalo radius={radius} startedAt={newStar.startedAt} />}
+      {unread ? <NewStarHalo radius={radius} startedAt={0} persistent reducedMotion={reducedMotion} /> : newStar && <NewStarHalo radius={radius} startedAt={newStar.startedAt} reducedMotion={reducedMotion} />}
       <group ref={spinRef}>
         <mesh
           ref={registerMesh}
@@ -952,7 +967,8 @@ export type ConstellationRequest = {
  * 별자리 보기에 들어가기 직전의 화면 각도·거리. 나올 때 그대로 되돌린다.
  * 화면(컴포넌트)이 다시 만들어져도 남도록 모듈 변수로 둔다(targetRotX 등과 같은 방식).
  */
-let constellationSavedView: UniverseControls | null = null;
+// Keep each universe independent, including a tutorial opened over the real one.
+const constellationSavedViews = new Map<string, UniverseControls>();
 /**
  * 별자리 밖 행성을 어둡게 하는 값(uDim). 셰이더는 선형 색에서 곱한 뒤 sRGB로 바꾸므로,
  * 눈에 보이는 밝기(dimOthers, 0~1)를 선형 값으로 바꿔 준다(0.3 → 약 0.07배).
@@ -964,18 +980,24 @@ const liftFor = (i: number) => 0.35 + (i % 5) * 0.3;
 export function UniverseScene({
   entries,
   onStarPress,
+  floatStars = false,
+  orbitInput,
   sceneKey = 'home',
   constellation = null,
   frontViewRequest = 0,
   backgroundStarScale = 1,
-  selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds,
+  selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds, topicFilter, authorFilter,
 }: {
   entries: DiaryEntry[];
   onStarPress: (id: string) => void;
   /** 화면 위치를 기억할 이름 (홈 'home', 그룹 우주는 그룹 id) */
   sceneKey?: string;
+  floatStars?: boolean;
+  orbitInput?: RefObject<OrbitInput>;
   /** [2026-11-12] 별자리 보기. 행성의 원래 좌표는 바꾸지 않고 화면 위치만 잠시 옮긴다. */
   constellation?: ConstellationRequest | null;
+  topicFilter?: DiaryEntry['topic'];
+  authorFilter?: string | null;
   /** [2026-11-13] 값이 바뀔 때마다 별자리를 정면·처음 거리로 다시 본다('정면으로 보기' 버튼) */
   frontViewRequest?: number;
   backgroundStarScale?: number;
@@ -986,6 +1008,7 @@ export function UniverseScene({
   unreadIds?: readonly string[];
 }) {
   const controls = useRef(controlsFor(sceneKey));
+  const reducedMotion = useReducedMotion();
   const groupRef = useRef<Group>(null);
   // 화면이 다시 만들어졌을 때 첫 프레임은 저장된 각도·거리로 바로 맞춘다(서서히 돌아가며 초기화되는 것처럼 보이지 않게).
   const synced = useRef(false);
@@ -1023,7 +1046,7 @@ export function UniverseScene({
   useEffect(() => {
     runtimeRef.current.origin = (id) => origins.get(id);
   }, [origins]);
-  const memberSet = useMemo(() => new Set(constellation?.memberIds ?? []), [constellation]);
+  const focusedIds = useMemo(() => starFocusIds(entries,topicFilter,constellation?.memberIds,authorFilter),[entries,topicFilter,constellation,authorFilter]);
   const aspect = size.width / Math.max(size.height, 1);
   const shapeKey = constellation ? `${constellation.template.id}|${constellation.memberIds.join(',')}` : '';
   const insetKey = constellation
@@ -1063,15 +1086,16 @@ export function UniverseScene({
       fittedCameraZ.current = null;
       let i = 0;
       for (const [id, pos] of rt.positions) sendHome(id, pos, i++);
-      if (constellationSavedView) {
-        setView(controls.current, constellationSavedView);
-        constellationSavedView = null;
+      const savedView = constellationSavedViews.get(sceneKey);
+      if (savedView) {
+        setView(controls.current, savedView);
+        constellationSavedViews.delete(sceneKey);
       }
       return;
     }
 
     // 들어가기 전 화면을 한 번만 기억하고, 우주 회전을 가장 가까운 '정면'(360도의 배수)으로 돌린다 → 별자리가 화면과 나란하다
-    if (!constellationSavedView) constellationSavedView = { ...controls.current };
+    if (!constellationSavedViews.has(sceneKey)) constellationSavedViews.set(sceneKey, { ...controls.current });
 
     const center = framing?.center ?? [0, 0, 0];
     const centerVec = new Vector3(...center);
@@ -1267,7 +1291,7 @@ export function UniverseScene({
       // [2026-11-22] 꾸민 행성은 상점·꾸미기 미리보기와 같은 최고 단계로(기기별 상한까지, decoration-lod.ts).
       // 별자리 밖으로 어둡게 한 행성·전환 중에는 0(기존 별자리 가독성·성능 규칙 우선).
       const dimmedOf = (list: DiaryEntry[]) =>
-        constellation ? new Set(list.filter((e) => !memberSet.has(e.id)).map((e) => e.id)) : undefined;
+        focusedIds ? new Set(list.filter((e) => !focusedIds.has(e.id)).map((e) => e.id)) : undefined;
       EFFECT_TIERS.clear();
       if (specialEntries.length) {
         const tiers = decorationTiers(rank(specialEntries), {
@@ -1307,6 +1331,11 @@ export function UniverseScene({
     }
     const smoothing = 1 - Math.exp(-delta * 9);
     if (groupRef.current) {
+      if (orbitInput && !reducedMotion && AppState.currentState === 'active') {
+        const turn = idleOrbitYaw(orbitInput.current, performance.now(), delta);
+        controls.current.yaw += turn;
+        groupRef.current.rotation.y += turn;
+      }
       groupRef.current.rotation.y += (controls.current.yaw - groupRef.current.rotation.y) * smoothing;
       groupRef.current.rotation.x += (controls.current.pitch - groupRef.current.rotation.x) * smoothing;
     }
@@ -1368,12 +1397,14 @@ export function UniverseScene({
               brightness={entry.brightness}
               quality={quality}
               selected={entry.id === selectedId}
-              unread={unreadIds?.includes(entry.id)}
-              newStar={entry.id === newStar?.id ? newStar : undefined}
+              unread={unreadIds?.includes(entry.id)&&(!focusedIds||focusedIds.has(entry.id))}
+              newStar={entry.id === newStar?.id&&(!focusedIds||focusedIds.has(entry.id)) ? newStar : undefined}
               special={effectToDraw(entry.effect)}
               surface={surfaceToDraw(entry.surface)}
               runtime={runtimeRef}
-              dim={constellation && !memberSet.has(entry.id) ? DIM_OTHERS_LINEAR : 0}
+              floating={floatStars && !reducedMotion && entry.id !== selectedEntryId}
+              reducedMotion={reducedMotion}
+              dim={focusedIds && !focusedIds.has(entry.id) ? DIM_OTHERS_LINEAR : 0}
               onPress={() => onStarPress(entry.id)}
               registerMesh={(mesh) => {
                 if (mesh) {
@@ -1400,17 +1431,23 @@ export function UniverseScene({
 export function UniverseCanvas({
   entries,
   onStarPress,
+  floatStars,
+  orbitInput,
   sceneKey,
   constellation,
   frontViewRequest,
   backgroundStarScale = 1,
-  selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds,
+  selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds, topicFilter, authorFilter,
 }: {
   entries: DiaryEntry[];
   onStarPress: (id: string) => void;
   sceneKey?: string;
   /** [2026-11-12] 별자리 보기(홈 우주에서만 사용). 없으면 예전과 같다. */
   constellation?: ConstellationRequest | null;
+  floatStars?: boolean;
+  orbitInput?: RefObject<OrbitInput>;
+  topicFilter?: DiaryEntry['topic'];
+  authorFilter?: string | null;
   /** [2026-11-13] 바뀔 때마다 별자리를 정면으로 다시 본다 */
   frontViewRequest?: number;
   backgroundStarScale?: number;
@@ -1426,9 +1463,9 @@ export function UniverseCanvas({
     <View style={{ flex: 1 }} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
       {/* 시야각 50도(기본 75도): 화면 가장자리 행성이 타원처럼 늘어나는 왜곡과 가까운 행성만 크게 보이는 차이를 줄인다 */}
       <Canvas style={{ flex: 1 }} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>
-        <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale}
+        <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput}
           selectedEntryId={selectedEntryId} onStarPositionChange={onStarPositionChange} onBackgroundPress={onBackgroundPress} newStar={newStar} unreadIds={unreadIds}
-          constellation={constellation} frontViewRequest={frontViewRequest} />
+          constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
       </Canvas>
     </View>
   );

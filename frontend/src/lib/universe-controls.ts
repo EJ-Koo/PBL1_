@@ -1,4 +1,13 @@
 export type UniverseControls = { yaw: number; pitch: number; zoom: number };
+export type OrbitInput = { pointers: Set<number>; lastInputMs: number };
+
+// A leftward camera orbit is a positive yaw of the universe around its center.
+export function idleOrbitYaw(input: OrbitInput, nowMs: number, deltaSeconds: number) {
+  if (input.pointers.size || deltaSeconds > 0.25) return 0;
+  const idleSeconds = Math.max(0, (nowMs - input.lastInputMs - 1200) / 1000);
+  return Math.min(deltaSeconds, idleSeconds) * (2 * Math.PI / 210);
+}
+
 const views = new Map<string, UniverseControls>();
 export function controlsFor(scene: string): UniverseControls {
   // Home and every group share angle/zoom for one login; account changes start clean.
