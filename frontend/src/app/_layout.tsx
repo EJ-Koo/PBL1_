@@ -42,6 +42,7 @@ export default function RootLayout() {
             <Stack.Screen name="archive" />
             <Stack.Screen name="write" />
             <Stack.Screen name="planet/[id]" />
+            <Stack.Screen name="records/analytics" />
             <Stack.Screen name="admin/login" />
             <Stack.Screen name="admin/index" />
           </Stack>

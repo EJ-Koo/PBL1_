@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
@@ -9,10 +10,10 @@ import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { useLanguage } from '@/lib/language';
 import { FONT_SCALE_MIN, FONT_SCALE_MAX, setFontScale, ROTATE_SENSITIVITY_MAX, ROTATE_SENSITIVITY_MIN } from '@/lib/settings';
 
-import { MenuCalendarIcon, MenuChevron, MenuDecoration, MenuNotificationToggle, MenuSearchFrame, MenuSearchIcon } from './menu-decoration';
+import { MenuCalendarIcon, MenuChartIcon, MenuChevron, MenuDecoration, MenuNotificationToggle, MenuSearchFrame, MenuSearchIcon } from './menu-decoration';
 import { MenuSlider } from './menu-slider';
 
-type AccordionId = 'export' | 'logout' | 'delete-account' | 'preferences';
+type AccordionId = 'logout' | 'delete-account' | 'preferences';
 
 // Sound and notifications are previews until their settings are connected.
 const PLACEHOLDER = { backgroundVolume: 60, effectVolume: 40, notifications: false } as const;
@@ -94,9 +95,18 @@ export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalenda
           </Pressable>
         </View>
         <View style={{ paddingTop: 3 * scale, paddingBottom: 3 * scale }}>
-          <MenuAccordion scale={scale} title={t('일기 내보내기')} expanded={!!expanded.export} onToggle={() => toggle('export')}>
-            <Text style={[styles.label, type(14, 22)]}>{t('일기 내보내기는 아직 준비 중이에요.')}</Text>
-          </MenuAccordion>
+          {/* [2026-11-30] 예전 '일기 내보내기'(준비 중) 자리 → 나의 기록 분석(기간별 통계 + PDF 내보내기) 화면으로 이동 */}
+          <Pressable testID="menu-record-analytics" accessibilityRole="button" accessibilityLabel={t('나의 기록 분석')}
+            accessibilityHint={t('기간별 일기 통계를 보고 PDF로 내보내요')} onPress={() => { onClose(); router.push('/records/analytics'); }}
+            style={({ pressed }) => ({ minHeight: Math.max(44, 50 * scale), paddingHorizontal: 16 * scale, paddingVertical: 8 * scale,
+              flexDirection: 'row', alignItems: 'center', gap: 10 * scale, opacity: pressed ? 0.6 : 1 })}>
+            <MenuChartIcon scale={scale} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.label, { fontSize: 19 * scale, lineHeight: 28 * scale }]}>{t('나의 기록 분석')}</Text>
+              <Text style={[styles.label, type(12, 18), { opacity: 0.75 }]}>{t('기간별 통계 · PDF 내보내기')}</Text>
+            </View>
+            <MenuChevron scale={scale} expanded={false} />
+          </Pressable>
         </View>
 
         {divider}

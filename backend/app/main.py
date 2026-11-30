@@ -15,6 +15,7 @@ from app.routers import (
     legal,
     profiles,
     quests,
+    record_analytics,
     shop,
     stars,
     uploads,
@@ -55,6 +56,8 @@ app.include_router(uploads.router)
 app.include_router(shop.router)
 app.include_router(quests.router)
 app.include_router(legal.router)
+# [2026-11-30] 나의 기록 분석(일기 통계). 독립 모듈 — 기존 라우터·AI 파이프라인을 바꾸지 않는다.
+app.include_router(record_analytics.router)
 
 
 @app.get("/health")

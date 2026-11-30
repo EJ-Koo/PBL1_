@@ -41,6 +41,13 @@ export function MenuCalendarIcon({ scale }: { scale: number }) {
   </Svg>;
 }
 
+/** [2026-11-30] 나의 기록 분석(통계 차트) 아이콘 */
+export function MenuChartIcon({ scale }: { scale: number }) {
+  return <Svg width={24 * scale} height={24 * scale} viewBox="0 0 24 24" pointerEvents="none">
+    <Path d="M3 20.5H21 M6 17V11 M11 17V6 M16 17V13 M20 17V8.5" fill="none" stroke={DesignPaint.menuText} strokeWidth={1.8} strokeLinecap="round" />
+  </Svg>;
+}
+
 export function MenuChevron({ scale, expanded }: { scale: number; expanded: boolean }) {
   return <Svg width={20 * scale} height={20 * scale} viewBox="0 0 20 20" pointerEvents="none" accessible={false}>
     <Path d={expanded ? 'M3 6L10 13L17 6' : 'M6 2L14 10L6 18'} fill="none" stroke={DesignPaint.menuText} strokeWidth={2} />
