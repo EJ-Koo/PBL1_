@@ -155,8 +155,8 @@ export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalenda
         {onTutorial && <Pressable accessibilityRole="button" accessibilityLabel={t('튜토리얼 다시 하기')}
           onPress={() => { onClose(); onTutorial(); }}
           style={({ pressed }) => ({ minHeight: Math.max(44, 50 * scale), paddingHorizontal: 16 * scale, paddingVertical: 8 * scale,
-            flexDirection: 'row', alignItems: 'center', gap: 8 * scale, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={[styles.label, {flexShrink:1}, type()]}>{t('튜토리얼 다시 하기')}</Text>
+            flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 * scale, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={[styles.label, { flex: 1, minWidth: 0 }, type()]}>{t('튜토리얼 다시 하기')}</Text>
           <MenuChevron scale={scale} expanded={false} />
         </Pressable>}
         <MenuAccordion scale={scale} title={t('로그아웃')} expanded={!!expanded.logout} onToggle={() => toggle('logout')}>
