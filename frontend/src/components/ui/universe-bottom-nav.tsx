@@ -1,7 +1,8 @@
 import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
+import { Text } from '@/components/app-text';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 
 import { BottomNavFrame } from './design-decoration';
@@ -18,6 +19,10 @@ export function UniverseBottomNav({ activeScreen, onDiary, onHome, onGroup, high
   const { t } = useLanguage();
   const { navLeft, navWidth, navBottom, navLayout } = useResponsiveLayout();
   const [pressed, setPressed] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const tooltip = Platform.OS === 'web' ? navLayout.items.find(item => item.id === (hovered ?? focused)) : undefined;
+  const tooltipWidth = Math.min(160, Math.max(0, navWidth - 16));
   const actions = { diary: onDiary, home: onHome, group: onGroup };
   if (navWidth <= 0) return null;
   return (
@@ -30,13 +35,23 @@ export function UniverseBottomNav({ activeScreen, onDiary, onHome, onGroup, high
           aria-current={activeScreen === item.id ? 'page' : undefined}
           accessibilityState={{ selected: activeScreen === item.id }} onPress={actions[item.id]}
           onPressIn={() => setPressed(item.id)} onPressOut={() => setPressed(null)}
+          onHoverIn={() => setHovered(item.id)} onHoverOut={() => setHovered(null)}
+          onFocus={() => setFocused(item.id)} onBlur={() => setFocused(null)}
           style={{ position: 'absolute', left: item.hitLeft, top: navLayout.hitTop,
             width: item.hitWidth, height: navLayout.hitHeight }} />
       ))}
+      {tooltip && <View testID="bottom-nav-tooltip" pointerEvents="none" role="tooltip"
+        style={[styles.tooltip, { width: tooltipWidth,
+          left: Math.max(8, Math.min(navWidth - tooltipWidth - 8, tooltip.hitLeft + tooltip.hitWidth / 2 - tooltipWidth / 2)),
+          bottom: navLayout.height + navBottom - navLayout.hitTop + 8 }]}>
+        <Text style={styles.tooltipText}>{t(tooltip.label)}</Text>
+      </View>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  tooltip: { position: 'absolute', backgroundColor: 'rgba(20,22,29,0.95)', borderColor: '#d4d6e0', borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 7, alignItems: 'center' },
+  tooltipText: { color: '#fff', fontSize: 14, lineHeight: 20 },
   container: { position: 'absolute', bottom: 0, zIndex: 20, backgroundColor: '#000' },
 });

@@ -87,3 +87,9 @@ test('a second unauthorized response stops retrying and clears the session', asy
   assert.equal(result.status, 401); assert.equal(requests, 2);
   assert.equal(manager.getSnapshot().session, null);
 });
+
+test('an auth service outage on a protected request neither refreshes nor logs out the user',async()=>{
+ const {manager,refreshes}=setup();const before=session();await manager.establish(before);
+ const result=await manager.request(before.access_token,async()=>new Response(null,{status:503}));
+ assert.equal(result.status,503);assert.equal(refreshes(),0);assert.equal(manager.getSnapshot().session.user_id,before.user_id);
+});

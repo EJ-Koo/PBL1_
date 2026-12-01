@@ -1,3 +1,4 @@
+import { withDeadline } from '@/lib/request-deadline';
 import { randomUUID } from 'expo-crypto';
 import { GroupCreation } from '@/lib/group-creation';
 import { GroupCache } from '@/lib/group-cache';
@@ -221,10 +222,10 @@ function emailFromIdToken(idToken: string): string | null {
 // 로그인/구글로그인 후 공통: 일기(핵심)·별·그룹을 불러온다. 별/그룹은 보조라 실패해도
 // 일기를 비우지 않도록 각각 격리한다. (그룹 API 미배포 시 /groups 404가 나도 일기·별은 그대로)
 async function loadUserData(token: string) {
-  const [diaries, stars, groups, profile] = await Promise.all([
+  const [diaries, stars, groups, profile] = await withDeadline(Promise.all([
     apiListDiaries(token), apiListStars(token).catch(() => []),
     apiListGroups(token).catch(() => []), apiGetProfile(token).catch(() => null),
-  ]);
+  ]), 35_000);
   const byId = new Map(stars.map(star => [star.diary_id, star]));
   return { entries: diaries.map((diary, i) => toEntry(diary, i, byId.get(diary.id))), groups, profile };
 }
@@ -242,8 +243,8 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
   const epoch = authSession.getRevision();
   const mutations = useRef({ entries: 0, groups: 0, profile: 0 });
   const [reload, setReload] = useState(0);
-  const [data, setData] = useState<{ epoch: number; token: string | null; entries: DiaryEntry[]; groups: ApiGroup[]; profile: ApiProfile | null; error: string | null }>({
-    epoch: -1, token: null, entries: [], groups: [], profile: null, error: null,
+  const [data, setData] = useState<{ epoch: number; token: string | null; loaded: boolean; entries: DiaryEntry[]; groups: ApiGroup[]; profile: ApiProfile | null; error: string | null }>({
+    epoch: -1, token: null, loaded: false, entries: [], groups: [], profile: null, error: null,
   });
   // 그룹 공유 우주에서 받아온 멤버 전체의 별(본인 것 포함). getEntry가 상세 화면에서 남의 별도 찾게 한다.
   const groupCreation = useMemo(() => ({ epoch, action: new GroupCreation() }), [epoch]);
@@ -260,7 +261,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
   const profile = own ? data.profile : null;
   const patch = useCallback((fn: (prev: typeof data) => typeof data) => {
     if (authSession.getRevision() !== epoch) return;
-    setData(prev => fn(prev.epoch === epoch ? prev : { epoch, token: null, entries: [], groups: [], profile: null, error: null }));
+    setData(prev => fn(prev.epoch === epoch ? prev : { epoch, token: null, loaded: false, entries: [], groups: [], profile: null, error: null }));
   }, [epoch]);
   const setEntries = useCallback((value: DiaryEntry[] | ((prev: DiaryEntry[]) => DiaryEntry[])) => {
     if (authSession.getRevision() !== epoch) return;
@@ -279,14 +280,14 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
     const before = { ...mutations.current };
     loadUserData(accessToken).then(result => {
       if (alive && authSession.getRevision() === epoch) setData(prev => ({
-        ...result, epoch, token: accessToken, error: null,
+        ...result, epoch, token: accessToken, loaded: true, error: null,
         // A slow reload must not undo a diary/profile save that completed after it began.
         entries: prev.epoch === epoch && before.entries !== mutations.current.entries ? prev.entries : result.entries,
         groups: prev.epoch === epoch && before.groups !== mutations.current.groups ? prev.groups : result.groups,
         profile: prev.epoch === epoch && before.profile !== mutations.current.profile ? prev.profile : result.profile,
       }));
     }).catch(() => {
-      if (alive && authSession.getRevision() === epoch) patch(prev => ({ ...prev, token: accessToken, error: '기록을 불러오지 못했어요. 서버 연결을 확인하고 다시 시도해주세요.' }));
+      if (alive && authSession.getRevision() === epoch) patch(prev => ({ ...prev, token: accessToken, loaded: true, error: '기록을 불러오지 못했어요. 서버 연결을 확인하고 다시 시도해주세요.' }));
     });
     return () => { alive = false; };
   }, [accessToken, ready, epoch, reload, patch]);
@@ -305,7 +306,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
     () => ({
       isLoggedIn,
       isRestoring: !ready,
-      dataLoading: !!accessToken && (!own || data.token !== accessToken),
+      dataLoading: !!accessToken && (!own || !data.loaded),
       loadError: own ? data.error : null,
       retryLoad,
       profile,
@@ -523,7 +524,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       },
       loadGroupStars, refreshGroups,
     }),
-    [isLoggedIn, accessToken, userEmail, entries, groups, groupCreation, groupCache, loadGroupStars, refreshGroups, profile, session, ready, own, data.token, data.error, retryLoad, patch, setEntries, setGroups, epoch]
+    [isLoggedIn, accessToken, userEmail, entries, groups, groupCreation, groupCache, loadGroupStars, refreshGroups, profile, session, ready, own, data.loaded, data.error, retryLoad, patch, setEntries, setGroups, epoch]
   );
 
   return <DiaryContext.Provider value={value}>{children}</DiaryContext.Provider>;

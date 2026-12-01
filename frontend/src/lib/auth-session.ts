@@ -1,3 +1,4 @@
+import { readFetch } from './request-deadline';
 import { API_BASE_URL } from './api-config';
 import { AuthError, createSessionManager, type UserSession } from './session-core';
 import { sessionStorage } from './session-storage';
@@ -33,11 +34,13 @@ export function apiFetch(url: string, init: RequestInit = {}) {
   const token = headers.get('Authorization')?.replace(/^Bearer /, '');
   const path = url.slice(API_BASE_URL.length);
   // Admin authentication remains independent of the user's Supabase session.
-  if (!token || path.startsWith('/admin/') || path.startsWith('/auth/')) return fetch(url, init);
+  const send = !init.method || init.method.toUpperCase() === 'GET' ? readFetch : fetch;
+  if (path.startsWith('/auth/')) return authFetch(url, init);
+  if (!token || path.startsWith('/admin/')) return send(url, init);
   return authSession.request(token, accessToken => {
     const updated = new Headers(headers);
     updated.set('Authorization', `Bearer ${accessToken}`);
-    return fetch(url, { ...init, headers: updated });
+    return send(url, { ...init, headers: updated });
   });
 }
 

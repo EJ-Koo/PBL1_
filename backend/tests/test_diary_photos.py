@@ -177,3 +177,32 @@ def test_delete_removes_every_photo(monkeypatch):
     diaries.delete_diary(uuid4(), user_id="user-1")
 
     assert sorted(fake.removed) == ["a.jpg", "b.jpg"]
+
+
+def test_list_photo_signing_batches_requests_and_preserves_saved_photo_order(monkeypatch):
+    calls=[]
+    class Bucket:
+        def create_signed_urls(self, paths, ttl):
+            calls.append(list(paths))
+            return [{"path":path,"signedURL":"signed/"+path,"error":None} for path in reversed(paths) if path!="missing"]
+        def create_signed_url(self,*args): raise AssertionError("Must not issue N individual calls")
+    fake=type("Client",(),{"storage":type("Storage",(),{"from_":lambda self,b:Bucket()})()})()
+    monkeypatch.setattr(diaries,"supabase",fake)
+    rows=[{"id":"a","photo_paths":["b","a"]},{"id":"b","photo_paths":["a","missing"]}]
+    result=diaries._with_signed_photo_urls(rows)
+    assert calls==[["b","a","missing"]]
+    assert result[0]["photo_urls"]==["signed/b","signed/a"]
+    assert result[1]["photo_urls"]==["signed/a"]
+    assert result[1]["photo_paths"]==["a","missing"]
+    assert "photo_urls" not in rows[0]
+
+
+def test_list_photo_outage_does_not_fan_out_requests_or_hide_diaries(monkeypatch):
+    class Bucket:
+        def create_signed_urls(self,*args): raise RuntimeError("storage offline")
+        def create_signed_url(self,*args): raise AssertionError("No per-photo retry storm")
+    fake=type("Client",(),{"storage":type("Storage",(),{"from_":lambda self,b:Bucket()})()})()
+    monkeypatch.setattr(diaries,"supabase",fake)
+    result=diaries._with_signed_photo_urls([{"id":"a","content":"kept","photo_paths":["a","b"]}])
+    assert result[0]["content"]=="kept"
+    assert result[0]["photo_urls"]==[]

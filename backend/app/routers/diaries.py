@@ -182,6 +182,33 @@ def _with_signed_photo_url(diary: dict) -> dict:
     }
 
 
+def _with_signed_photo_urls(rows: list[dict]) -> list[dict]:
+    """Sign list photos in bounded batches, preserving each diary's saved order."""
+    paths = list(dict.fromkeys(path for row in rows for path in _stored_photo_paths(row)))
+    if not paths:
+        return [_with_signed_photo_url(row) for row in rows]
+    signed = {}
+    bucket = supabase.storage.from_(PHOTO_BUCKET)
+    for start in range(0, len(paths), 100):
+        chunk = paths[start:start + 100]
+        try:
+            results = bucket.create_signed_urls(chunk, PHOTO_URL_TTL)
+            for result in results:
+                path = result.get("path")
+                url = result.get("signedURL") or result.get("signedUrl")
+                if path in chunk and url and not result.get("error"):
+                    signed[path] = url
+        except AttributeError:
+            # Compatibility with older storage clients; never fallback on outages.
+            signed.update({path: url for path in chunk if (url := _sign(path))})
+        except Exception:
+            pass  # Photo failure must not hide the diary or fan out into N retries.
+    return [{**row, "photo_paths": _stored_photo_paths(row),
+             "photo_urls": [signed[path] for path in _stored_photo_paths(row) if path in signed],
+             "photo_url": next((signed[path] for path in _stored_photo_paths(row) if path in signed), None)}
+            for row in rows]
+
+
 def _remove_photos(paths: list[str]) -> None:
     if not paths:
         return
@@ -280,7 +307,7 @@ def list_diaries(user_id: str = Depends(get_current_user_id)):
         .order("created_at", desc=True)
         .execute()
     )
-    return [_with_signed_photo_url(d) for d in result.data]
+    return _with_signed_photo_urls(result.data)
 
 
 @router.get("/{diary_id}", response_model=Diary)

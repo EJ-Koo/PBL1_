@@ -1,3 +1,4 @@
+import { installWebOrbit, wheelZoomFactor } from '@/lib/universe-gestures';
 // [NEW FILE 2026-09-29] front 브랜치 frontend/src/app/index.jsx의 FloatingStar/UniverseScene을
 // mockup 구조(TypeScript, expo-router)에 맞게 분리·이식한 파일.
 // [MODIFIED] 원본은 화면 전체를 <View onResponderMove>로 감싸서 드래그를 잡는 방식이었는데,
@@ -858,6 +859,7 @@ function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<Univer
       position={[0, 0, -20]}
       onClick={event => { if (event.delta <= 4) onBackgroundPress?.(); }}
       onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+        if (Platform.OS === 'web') return;
         activePointers.current.set(e.pointerId, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
         if (activePointers.current.size >= 2) {
           dragging.current = false;
@@ -868,7 +870,7 @@ function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<Univer
         }
       }}
       onPointerMove={(e: ThreeEvent<PointerEvent>) => {
-        if (!activePointers.current.has(e.pointerId)) return;
+        if (Platform.OS === 'web' || !activePointers.current.has(e.pointerId)) return;
         activePointers.current.set(e.pointerId, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
 
         if (activePointers.current.size >= 2) {
@@ -911,8 +913,6 @@ function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<Univer
 }
 
 // One wheel dispatcher routes to the canvas under the pointer; control state is scoped per universe.
-const WHEEL_PIXELS_PER_LINE = 16;
-const WHEEL_STEP_LIMIT = 300;
 let wheelUsers = 0;
 let removeWheel: (() => void) | undefined;
 function installWheelZoom() {
@@ -920,13 +920,13 @@ function installWheelZoom() {
   wheelUsers++;
   if (wheelUsers > 1) return () => { if (--wheelUsers === 0) removeWheel?.(); };
   const onWheel = (e: WheelEvent) => {
+    if (e.defaultPrevented) return;
     const scene = (e.target as Element | null)?.closest?.('[data-universe-scene]')?.getAttribute('data-universe-scene');
     if (!scene) return;
-    const unit = e.deltaMode === 1 ? WHEEL_PIXELS_PER_LINE : e.deltaMode === 2 ? window.innerHeight : 1;
-    const dy = Math.min(Math.max(e.deltaY * unit, -WHEEL_STEP_LIMIT), WHEEL_STEP_LIMIT);
-    zoomView(controlsFor(scene), Math.exp(dy * 0.0015 * getRotateSensitivity()));
+    if (e.cancelable) e.preventDefault();
+    zoomView(controlsFor(scene), wheelZoomFactor(e.deltaY, e.deltaMode, window.innerHeight, getRotateSensitivity()));
   };
-  window.addEventListener('wheel', onWheel, { passive: true });
+  window.addEventListener('wheel', onWheel, { passive: false });
   removeWheel = () => window.removeEventListener('wheel', onWheel);
   return () => { if (--wheelUsers === 0) removeWheel?.(); };
 }
@@ -1457,10 +1457,19 @@ export function UniverseCanvas({
   newStar?: NewStarHighlight;
   unreadIds?: readonly string[];
 }) {
+  const container = useRef<View>(null);
   useEffect(() => installWheelZoom(), []);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !container.current) return;
+    const controls = controlsFor(sceneKey ?? 'home');
+    return installWebOrbit(container.current as unknown as HTMLElement, {
+      rotate: (dx, dy) => rotateView(controls, dx, dy, getRotateSensitivity()),
+      zoom: ratio => zoomView(controls, Math.pow(ratio, getRotateSensitivity())),
+    });
+  }, [sceneKey]);
   return (
     // dataSet은 웹에서 data-universe-zoom 속성이 된다 (휠 줌 대상 판단용, installWheelZoom 참고).
-    <View style={{ flex: 1 }} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
+    <View ref={container} style={{ flex: 1 }} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
       {/* 시야각 50도(기본 75도): 화면 가장자리 행성이 타원처럼 늘어나는 왜곡과 가까운 행성만 크게 보이는 차이를 줄인다 */}
       <Canvas style={{ flex: 1 }} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>
         <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput}
