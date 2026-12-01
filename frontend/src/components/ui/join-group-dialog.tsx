@@ -1,7 +1,8 @@
+import { UIThemePressable as Pressable, UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { ScrollView } from '@/components/app-scroll-view';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import Svg from 'react-native-svg';
 import { Text, TextInput } from '@/components/app-text';
 import { LoginFocusReset } from './login-focus-reset';
 import { AngularButton, SpaceDialogFrame } from './space-dialog';

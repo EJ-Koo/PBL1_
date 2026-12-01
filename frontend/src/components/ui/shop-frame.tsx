@@ -1,6 +1,7 @@
+import { UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { StyleSheet } from 'react-native';
+import Svg from 'react-native-svg';
 
 /** Draw the shop's cut corners without clipping its contents or touch targets. */
 export function ShopFrame({ fill, cut = 32, tab = false }: { fill: string; cut?: number; tab?: boolean }) {

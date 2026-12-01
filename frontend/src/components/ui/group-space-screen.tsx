@@ -1,10 +1,11 @@
+import { UIThemeTouchableOpacity as TouchableOpacity, UIThemeView as View } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import type { ReactNode } from 'react';
 import { ScrollView } from '@/components/app-scroll-view';
 import { GroupProfileControl } from './group-profile-control';
 import { Text } from '@/components/app-text';
 import { Image } from 'expo-image';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { PlanetFieldPreview } from '@/components/universe-scene';
 import type { DiaryEntry } from '@/store/diary-context';
 

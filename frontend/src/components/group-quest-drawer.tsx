@@ -1,6 +1,7 @@
+import { UIThemeAnimatedView, UIThemePressable as Pressable, UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, StyleSheet } from 'react-native';
+import Svg from 'react-native-svg';
 
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text } from '@/components/app-text';
@@ -55,7 +56,7 @@ export function GroupQuestDrawer({ open, scale: s, top, right, width, height, qu
   return <>
     {open && <Pressable accessibilityRole="button" accessibilityLabel={t('퀘스트 닫기')}
       testID="group-quest-backdrop" onPress={onClose} style={styles.backdrop} />}
-    <Animated.View pointerEvents="box-none" style={[styles.drawer, {
+    <UIThemeAnimatedView pointerEvents="box-none" style={[styles.drawer, {
       top, right: right - width, width: width + tabWidth, height,
       transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [0, -width] }) }],
     }]}>
@@ -125,7 +126,7 @@ export function GroupQuestDrawer({ open, scale: s, top, right, width, height, qu
           </View>}
         </ScrollView>
       </View>
-    </Animated.View>
+    </UIThemeAnimatedView>
   </>;
 }
 

@@ -1,5 +1,6 @@
+import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import { useState } from 'react';
-import { Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Keyboard, KeyboardAvoidingView, Modal, Platform, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 

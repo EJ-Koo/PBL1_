@@ -1,6 +1,7 @@
+import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text } from '@/components/app-text';
@@ -153,8 +154,10 @@ export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalenda
         {heading('계정관리')}
         {onTutorial && <Pressable accessibilityRole="button" accessibilityLabel={t('튜토리얼 다시 하기')}
           onPress={() => { onClose(); onTutorial(); }}
-          style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 16 * scale, paddingVertical: 10 * scale, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={[styles.label, type(17, 26)]}>{t('튜토리얼 다시 하기')}  ›</Text>
+          style={({ pressed }) => ({ minHeight: Math.max(44, 50 * scale), paddingHorizontal: 16 * scale, paddingVertical: 8 * scale,
+            flexDirection: 'row', alignItems: 'center', gap: 8 * scale, opacity: pressed ? 0.6 : 1 })}>
+          <Text style={[styles.label, {flexShrink:1}, type()]}>{t('튜토리얼 다시 하기')}</Text>
+          <MenuChevron scale={scale} expanded={false} />
         </Pressable>}
         <MenuAccordion scale={scale} title={t('로그아웃')} expanded={!!expanded.logout} onToggle={() => toggle('logout')}>
           <Text style={[styles.label, type(14, 22)]}>{t('로그아웃하면 로그인 화면으로 돌아가요.')}</Text>

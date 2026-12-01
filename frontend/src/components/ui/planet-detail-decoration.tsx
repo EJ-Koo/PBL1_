@@ -1,6 +1,7 @@
+import { UIThemeView as View, UIThemeG as G, UIThemePath as Path } from '@/components/ui-themed';
 import { Image } from 'expo-image';
-import { StyleSheet, View } from 'react-native';
-import Svg, { G, Path } from 'react-native-svg';
+import { StyleSheet } from 'react-native';
+import Svg from 'react-native-svg';
 
 export function PlanetDetailBackground() {
   return <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.background]}>

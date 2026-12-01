@@ -1,8 +1,9 @@
+import { UIThemeView } from '@/components/ui-themed';
 // [MODIFIED 2026-11-05] 일기 수정 화면 (/write?id=...). 행성 상세의 "수정"에서 열린다.
 // 새 일기 작성은 홈 화면 왼쪽 탭에서 하고, 두 화면 모두 fffju 일기 작성 디자인(DiaryComposer)을 쓴다.
 import { useEffect } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { DiaryComposer } from '@/components/diary-composer';
 import { DesignPaint } from '@/constants/ui-design';
@@ -24,12 +25,12 @@ export default function WriteRoute() {
     if (!isRestoring && !dataLoading && isLoggedIn && !entry) router.replace('/');
   }, [isLoggedIn, isRestoring, dataLoading, entry]);
 
-  if (isRestoring || dataLoading || !isLoggedIn || !entry) return <View style={styles.screen} />;
+  if (isRestoring || dataLoading || !isLoggedIn || !entry) return <UIThemeView style={styles.screen} />;
 
   return (
-    <View style={styles.screen}>
+    <UIThemeView style={styles.screen}>
       <DiaryComposer editId={entry.id} onBack={goBackSafe} onSaved={goBackSafe} />
-    </View>
+    </UIThemeView>
   );
 }
 

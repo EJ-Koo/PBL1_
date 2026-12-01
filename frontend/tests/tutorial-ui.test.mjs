@@ -35,6 +35,7 @@ function hostFixture(initialStorage=new Map(),getOverride){
     setItem:async(key,value)=>{writes.push({key,value});initialStorage.set(key,value);}};
   const {TutorialHost}=compile('../src/components/tutorial-host.tsx',name=>{
     if(name==='react')return react;
+    if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable',UIThemeTouchableOpacity:'TouchableOpacity',UIThemePath:'Path',UIThemeRect:'Rect',UIThemeCircle:'Circle',UIThemeG:'G'};
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx};
     if(name==='react-native')return {Modal:'Modal'};
     if(name==='@react-native-async-storage/async-storage')return {__esModule:true,default:storage};
@@ -95,6 +96,7 @@ for(const width of [390,1440])test(`every practice step at width ${width} expose
     useMemo:fn=>fn(),useEffect(){}};
   const require=name=>{
     if(name==='react')return hooks;
+    if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable',UIThemeTouchableOpacity:'TouchableOpacity',UIThemePath:'Path',UIThemeRect:'Rect',UIThemeCircle:'Circle',UIThemeG:'G'};
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx,Fragment:'Fragment'};
     if(name==='react-native')return native;
     if(name==='react-native-safe-area-context')return {useSafeAreaInsets:()=>({top:0,bottom:0,left:0,right:0})};
@@ -210,6 +212,7 @@ for(const width of [390,1440])test(`every practice step at width ${width} expose
 test('HUD and bottom-nav highlights follow their original SVG geometry at every scale',()=>{
   const frames=compile('../src/components/ui/design-decoration.tsx',name=>{
     if(name==='react')return {useId:()=>':stable:'};
+    if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable',UIThemeTouchableOpacity:'TouchableOpacity',UIThemePath:'Path',UIThemeRect:'Rect',UIThemeCircle:'Circle',UIThemeG:'G'};
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx,Fragment:'Fragment'};
     if(name==='react-native-svg')return {__esModule:true,default:'Svg',Path:'Path',Rect:'Rect',G:'G',Defs:'Defs',ClipPath:'ClipPath'};
     if(name==='@/components/coin-icon')return {CoinIcon:'CoinIcon'};

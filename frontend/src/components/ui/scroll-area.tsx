@@ -1,5 +1,6 @@
+import { UIThemeView } from '@/components/ui-themed';
 import { useRef, useState, type ReactNode } from 'react';
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, type View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { ScrollView, type ScrollViewHandle } from '@/components/app-scroll-view';
 import { offsetFromThumb, scrollbarMetrics } from '@/lib/scrollbar';
@@ -39,7 +40,7 @@ export function ScrollArea({ children, horizontal = false, style, contentContain
     if (next !== latestOffset.current) scrollTo(next);
   };
 
-  return <View style={[styles.container, !horizontal && styles.verticalContainer, style]} testID={testID}>
+  return <UIThemeView style={[styles.container, !horizontal && styles.verticalContainer, style]} testID={testID}>
     <ScrollView ref={scroll} horizontal={horizontal} showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}
       nestedScrollEnabled directionalLockEnabled bounces={false} keyboardShouldPersistTaps="handled"
       accessibilityLabel={label} testID={`${testID}-content`} scrollEventThrottle={16}
@@ -62,7 +63,7 @@ export function ScrollArea({ children, horizontal = false, style, contentContain
       {children}
     </ScrollView>
 
-    {showScrollbar ? <View accessible focusable={metrics.scrollable} accessibilityRole="adjustable" accessibilityLabel={scrollbarLabel}
+    {showScrollbar ? <UIThemeView accessible focusable={metrics.scrollable} accessibilityRole="adjustable" accessibilityLabel={scrollbarLabel}
       accessibilityState={{ disabled: !metrics.scrollable }} accessibilityValue={{ min: 0, max: 100, now: percent }}
       aria-disabled={!metrics.scrollable} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
@@ -100,14 +101,14 @@ export function ScrollArea({ children, horizontal = false, style, contentContain
         scrollTo(event.key === 'Home' ? 0 : event.key === 'End' ? metrics.maxOffset : metrics.offset + direction * step);
       } }}
       testID={`${testID}-scrollbar`} style={horizontal ? styles.horizontalBar : styles.verticalBar}>
-      <View ref={track} pointerEvents="none" onLayout={event => setTrackLength(horizontal ? event.nativeEvent.layout.width : event.nativeEvent.layout.height)}
+      <UIThemeView ref={track} pointerEvents="none" onLayout={event => setTrackLength(horizontal ? event.nativeEvent.layout.width : event.nativeEvent.layout.height)}
         style={[styles.track, horizontal ? styles.horizontalTrack : styles.verticalTrack]}>
-        <View testID={`${testID}-thumb`} style={[styles.thumb, !metrics.scrollable && styles.inactiveThumb,
+        <UIThemeView testID={`${testID}-thumb`} style={[styles.thumb, !metrics.scrollable && styles.inactiveThumb,
           horizontal ? { left: metrics.thumbOffset, width: metrics.thumbSize, top: 0, bottom: 0 }
             : { top: metrics.thumbOffset, height: metrics.thumbSize, left: 0, right: 0 }]} />
-      </View>
-    </View> : null}
-  </View>;
+      </UIThemeView>
+    </UIThemeView> : null}
+  </UIThemeView>;
 }
 
 const styles = StyleSheet.create({

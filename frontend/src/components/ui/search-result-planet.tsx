@@ -1,4 +1,5 @@
-import { View } from 'react-native';
+import { UIThemeView as View } from '@/components/ui-themed';
+
 import { PlanetPreview } from '@/components/universe-scene';
 import { PLANET_BASE_RADIUS, planetScaleForText } from '@/lib/planet-visual';
 import type { DiaryEntry } from '@/store/diary-context';

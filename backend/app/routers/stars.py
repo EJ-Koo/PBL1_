@@ -1,6 +1,6 @@
 from typing import get_args
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 
 from app import ai_client
 from app.config import settings
@@ -10,6 +10,7 @@ from app.routers.shop import applied_effects, applied_surfaces
 from app.routers.diaries import is_missing_column, mark_topic_column_missing, topic_column_ready
 from app.schemas.diary import Topic
 from app.schemas.star import Star
+from app import diary_keywords
 
 router = APIRouter(prefix="/stars", tags=["stars"])
 
@@ -61,8 +62,11 @@ def _attach_topics(user_id: str, rows: list[dict]) -> None:
 
 
 @router.get("", response_model=list[Star])
-def list_stars(user_id: str = Depends(get_current_user_id)):
+def list_stars(user_id: str = Depends(get_current_user_id), background_tasks: BackgroundTasks = None):
     rows = _select_star_rows(user_id)
+    missing = diary_keywords.attach_keywords(rows)
+    if background_tasks is not None and missing:
+        background_tasks.add_task(diary_keywords.index_diaries, user_id, missing[:diary_keywords.BATCH_SIZE])
 
     # [MODIFIED 2026-11-12] 특수 효과는 AI가 자동으로 고르지 않는다. 사용자가 상점에서 산 효과를 직접 적용한 행성만
     # effect 가 붙는다(planet_effects 표). 그래서 특수 행성 선택까지 계산하는 AI /design/batch 는 더 부르지 않고,

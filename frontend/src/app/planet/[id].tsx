@@ -1,6 +1,7 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 
 import { Text } from '@/components/app-text';
 import { PlanetDetailView } from '@/components/planet-detail-view';
@@ -46,22 +47,22 @@ export default function PlanetDetailScreen() {
     return () => setPreviewVisible(false);
   }, []));
 
-  if (isRestoring || dataLoading || (groupId && !verified)) return <View style={styles.screen}>
+  if (isRestoring || dataLoading || (groupId && !verified)) return <UIThemeView style={styles.screen}>
     <PlanetDetailBackground />
-    <View style={styles.message}><ActivityIndicator color="#b7caf1" /><Text style={styles.text}>{t('기록을 불러오는 중…')}</Text></View>
-  </View>;
-  if (!entry) return <View style={styles.screen}>
+    <UIThemeView style={styles.message}><ActivityIndicator color="#b7caf1" /><Text style={styles.text}>{t('기록을 불러오는 중…')}</Text></UIThemeView>
+  </UIThemeView>;
+  if (!entry) return <UIThemeView style={styles.screen}>
     <PlanetDetailBackground />
-    <View style={styles.message}>
+    <UIThemeView style={styles.message}>
       <Text accessibilityRole="alert" style={styles.text}>{verified?.error ?? t('기록을 찾을 수 없습니다.')}</Text>
-      {groupId && <Pressable accessibilityRole="button" onPress={() => setRetry(value => value + 1)} style={styles.link}>
+      {groupId && <UIThemePressable accessibilityRole="button" onPress={() => setRetry(value => value + 1)} style={styles.link}>
         <Text style={styles.text}>{t('다시 불러오기')}</Text>
-      </Pressable>}
-      <Pressable accessibilityRole="button" onPress={goToUniverse} style={styles.link}>
+      </UIThemePressable>}
+      <UIThemePressable accessibilityRole="button" onPress={goToUniverse} style={styles.link}>
         <Text style={styles.text}>← {t('돌아가기')}</Text>
-      </Pressable>
-    </View>
-  </View>;
+      </UIThemePressable>
+    </UIThemeView>
+  </UIThemeView>;
 
   const editable = owned && isEditableToday(entry.id);
   return <PlanetDetailView key={entry.id} entry={entry} owned={owned} editable={editable}

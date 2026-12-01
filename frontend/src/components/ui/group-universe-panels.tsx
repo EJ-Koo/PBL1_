@@ -1,5 +1,6 @@
+import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import type {ReactNode} from 'react';
-import {Pressable,StyleSheet,View} from 'react-native';
+import { StyleSheet } from 'react-native';
 import {ScrollView} from '@/components/app-scroll-view';
 import {Text} from '@/components/app-text';
 import {DesignFonts} from '@/constants/ui-design';

@@ -1,4 +1,5 @@
-import Svg, { Circle, G, Path } from 'react-native-svg';
+import { UIThemeCircle as Circle, UIThemeG as G, UIThemePath as Path } from '@/components/ui-themed';
+import Svg from 'react-native-svg';
 
 import { DesignColors, DesignPaint } from '@/constants/ui-design';
 

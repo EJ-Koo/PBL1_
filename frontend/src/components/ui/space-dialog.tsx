@@ -1,7 +1,8 @@
+import { UIThemePressable as Pressable, UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
 import { useId } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from '@/components/app-text';
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Stop } from 'react-native-svg';
 
 export function SpaceDialogFrame({ footer = false }: { footer?: boolean }) {
   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>

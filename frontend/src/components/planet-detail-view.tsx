@@ -1,5 +1,6 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { useMemo, useState } from 'react';
-import { Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScrollView } from '@/components/app-scroll-view';
@@ -39,7 +40,7 @@ export function PlanetDetailView({ entry, owned, editable, previewVisible, group
   const dateLabel = `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`;
   const effect = effectToDraw(entry.effect);
 
-  return <View style={styles.screen} testID="planet-detail">
+  return <UIThemeView style={styles.screen} testID="planet-detail">
     <PlanetDetailBackground />
     <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}
       contentContainerStyle={[styles.outer, {
@@ -47,25 +48,25 @@ export function PlanetDetailView({ entry, owned, editable, previewVisible, group
         paddingTop: Math.max(18 * scale, insets.top + 12),
         paddingBottom: Math.max(32 * scale, insets.bottom + 20),
       }]}>
-      <View style={[styles.content, { width: pageWidth }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t(group ? '그룹 우주로' : '우주로')}
+      <UIThemeView style={[styles.content, { width: pageWidth }]}>
+        <UIThemePressable accessibilityRole="button" accessibilityLabel={t(group ? '그룹 우주로' : '우주로')}
           onPress={onBack} hitSlop={10} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
           <Text style={styles.backText}>{group ? `← ${t('그룹 우주로')}` : `← ${t('우주로')}`}</Text>
-        </Pressable>
+        </UIThemePressable>
 
-        <View style={styles.planetHeader}>
-          <View style={styles.planet} pointerEvents="none" testID="planet-detail-preview">
-            <View style={styles.planetCanvas}>
+        <UIThemeView style={styles.planetHeader}>
+          <UIThemeView style={styles.planet} pointerEvents="none" testID="planet-detail-preview">
+            <UIThemeView style={styles.planetCanvas}>
               {previewVisible && !decorating && <PlanetPreview id={entry.id} visual={entry.planet} effect={entry.effect} surface={entry.surface}
                 radius={PLANET_BASE_RADIUS * planetScaleForText(entry.text)} quality="high" zoom={effect ? 1 : 1.4} />}
-            </View>
-            <View style={StyleSheet.absoluteFill}><PlanetDetailFrame kind="planet" /></View>
-          </View>
+            </UIThemeView>
+            <UIThemeView style={StyleSheet.absoluteFill}><PlanetDetailFrame kind="planet" /></UIThemeView>
+          </UIThemeView>
           <Text style={styles.date}>{dateLabel}</Text>
-          <View style={styles.visibilityBadge}>
+          <UIThemeView style={styles.visibilityBadge}>
             <Text style={styles.visibilityText}>{t(VISIBILITY_LABELS[entry.visibility])}</Text>
-          </View>
-        </View>
+          </UIThemeView>
+        </UIThemeView>
 
         {entry.photos.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false}
           style={styles.photos} contentContainerStyle={styles.photoRow}>
@@ -76,8 +77,8 @@ export function PlanetDetailView({ entry, owned, editable, previewVisible, group
 
         <Text selectable style={styles.diary}>{entry.text}</Text>
 
-        <View style={styles.analysis} testID="planet-analysis">
-          <View style={StyleSheet.absoluteFill}><PlanetDetailFrame kind="panel" /></View>
+        <UIThemeView style={styles.analysis} testID="planet-analysis">
+          <UIThemeView style={StyleSheet.absoluteFill}><PlanetDetailFrame kind="panel" /></UIThemeView>
           <Text accessibilityRole="header" style={styles.analysisTitle}>{effect ? t(SPECIAL_NAMES[effect]) : t('일반 행성')}</Text>
           <Text style={styles.analysisText}>
             {entry.planet.version === 'fallback'
@@ -89,26 +90,26 @@ export function PlanetDetailView({ entry, owned, editable, previewVisible, group
           <Text style={styles.analysisText}>{effect
             ? t('{effect}를 적용한 행성이에요.', { effect: t(EFFECT_LABELS[effect].name) })
             : t('상점에서 산 특수 효과로 이 행성을 꾸밀 수 있어요.')}</Text>
-        </View>
+        </UIThemeView>
 
-        {owned && <View style={styles.actions}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('행성 꾸미기')} onPress={() => setDecorating(true)}
+        {owned && <UIThemeView style={styles.actions}>
+          <UIThemePressable accessibilityRole="button" accessibilityLabel={t('행성 꾸미기')} onPress={() => setDecorating(true)}
             style={({ pressed }) => [styles.button, pressed && styles.pressed]} testID="planet-decorate">
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}><PlanetDetailFrame kind="button" /></View>
+            <UIThemeView pointerEvents="none" style={StyleSheet.absoluteFill}><PlanetDetailFrame kind="button" /></UIThemeView>
             <Text style={styles.buttonText}>{t('행성 꾸미기')}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('수정')} accessibilityState={{ disabled: !editable }}
+          </UIThemePressable>
+          <UIThemePressable accessibilityRole="button" accessibilityLabel={t('수정')} accessibilityState={{ disabled: !editable }}
             disabled={!editable} onPress={() => { if (editable) onEdit(); }} testID="planet-edit"
             style={({ pressed }) => [styles.button, styles.editButton, pressed && styles.pressed]}>
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}><PlanetDetailFrame kind="button" disabled={!editable} /></View>
+            <UIThemeView pointerEvents="none" style={StyleSheet.absoluteFill}><PlanetDetailFrame kind="button" disabled={!editable} /></UIThemeView>
             <Text style={[styles.buttonText, !editable && styles.disabledText]}>{t('수정')}</Text>
-          </Pressable>
+          </UIThemePressable>
           {!editable && <Text style={styles.editHint}>{t('작성한 날에만 수정할 수 있어요.')}</Text>}
           <PlanetDecorator visible={decorating} diaryId={entry.id} onClose={() => setDecorating(false)} />
-        </View>}
-      </View>
+        </UIThemeView>}
+      </UIThemeView>
     </ScrollView>
-  </View>;
+  </UIThemeView>;
 }
 
 function makeStyles(scale: number) {

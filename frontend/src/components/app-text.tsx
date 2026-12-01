@@ -1,3 +1,4 @@
+import { useUIThemeStyle } from '@/components/ui-themed';
 import { Children, createContext, forwardRef, useContext, type ReactNode } from 'react';
 import { requireOptionalNativeModule } from 'expo';
 import { Platform, Text as NativeText, TextInput as NativeTextInput, StyleSheet, type TextProps, type TextInputProps, type TextStyle } from 'react-native';
@@ -32,12 +33,12 @@ function resolveWeight(style: TextStyle, inherited: Weight | null): Weight | nul
 
 function useTextStyle(style: TextProps['style'], inherited: Weight | null) {
   const scale = useFontScale();
-  const flat = StyleSheet.flatten(style) ?? {};
+  const flat = useUIThemeStyle(StyleSheet.flatten(style) ?? {});
   const weight = resolveWeight(flat, inherited);
   const resolved: TextStyle = weight ? { fontFamily: fontFamilies[weight], fontWeight: 'normal' } : {};
   if (scale !== 1 && typeof flat.fontSize === 'number') resolved.fontSize = flat.fontSize * scale;
   if (scale !== 1 && typeof flat.lineHeight === 'number') resolved.lineHeight = flat.lineHeight * scale;
-  return { weight, style: [style, resolved] };
+  return { weight, style: [flat, resolved] };
 }
 
 export const Text = forwardRef<NativeText, TextProps>(function AppText({ style, children, ...props }, ref) {

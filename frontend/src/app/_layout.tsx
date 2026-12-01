@@ -15,6 +15,7 @@ import { ShopProvider } from '@/store/shop-context';
 import { ShopMusic } from '@/components/shop-music';
 import { NoticeDialogHost } from '@/components/notice-dialog-host';
 import { EquippedCursor } from '@/components/equipped-cursor';
+import { UIThemeProvider } from '@/components/ui-themed';
 
 export default function RootLayout() {
   useEffect(() => { void loadSettings(); void loadLanguage(); }, []);
@@ -30,6 +31,7 @@ export default function RootLayout() {
     <AdminProvider>
       <DiaryProvider>
         <ShopProvider>
+          <UIThemeProvider>
           <QuestProvider>
           {/* [ADDED 2026-11-10] 상점에서 장착한 배경음악 (모든 화면에서 이어서 재생) */}
           <ShopMusic />
@@ -48,6 +50,7 @@ export default function RootLayout() {
           </Stack>
           <NoticeDialogHost /><SessionGuard /><GroupPushGuard /><EquippedCursor />
           </QuestProvider>
+          </UIThemeProvider>
         </ShopProvider>
       </DiaryProvider>
     </AdminProvider>

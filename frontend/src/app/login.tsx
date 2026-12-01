@@ -1,8 +1,9 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
 import { useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LoginFocusReset } from '@/components/ui/login-focus-reset';
 import { GoogleAuthButton } from '@/components/google-auth-button';
@@ -40,7 +41,7 @@ export default function LoginScreen() {
     }
   };
 
-  return <View style={styles.screen}>
+  return <UIThemeView style={styles.screen}>
     <Image testID="auth-background" source={require('../../assets/images/login-space-v1.png')}
       style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="cover" />
     <AuthScreenChrome />
@@ -48,50 +49,50 @@ export default function LoginScreen() {
     <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}>
       <ScrollView style={styles.fill} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scrollContent, { paddingTop: Math.max(60, insets.top + 28), paddingBottom: Math.max(80, insets.bottom + 48) }]}>
-        <View style={styles.content}>
-          <View style={styles.logo}>
+        <UIThemeView style={styles.content}>
+          <UIThemeView style={styles.logo}>
             <AuthLogoFrame />
             <Text accessibilityRole="header" style={styles.title}>오늘의별일</Text>
             <Text style={styles.wordmark}>STAR2DAY</Text>
-          </View>
+          </UIThemeView>
           <Text style={styles.subtitle}>기록할수록 커지는 나만의 우주</Text>
-          <View style={styles.panel}>
+          <UIThemeView style={styles.panel}>
             <AuthPanelFrame />
-            <View style={styles.field}>
+            <UIThemeView style={styles.field}>
               <AuthFieldFrame /><AuthIcon kind="email" />
               <TextInput testID="login-email" accessibilityLabel="이메일" style={styles.input} placeholder="이메일" placeholderTextColor="#9094a3"
                 autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="emailAddress"
                 value={email} onChangeText={setEmail} editable={!isLoggingIn} returnKeyType="next"
                 onSubmitEditing={() => passwordRef.current?.focus()} blurOnSubmit={false} />
-            </View>
-            <View style={styles.field}>
+            </UIThemeView>
+            <UIThemeView style={styles.field}>
               <AuthFieldFrame /><AuthIcon kind="lock" />
               <TextInput ref={passwordRef} testID="login-password" accessibilityLabel="비밀번호" style={styles.input} placeholder="비밀번호" placeholderTextColor="#9094a3"
                 secureTextEntry={!showPassword} value={password} onChangeText={setPassword} editable={!isLoggingIn}
                 autoComplete="current-password" textContentType="password" autoCapitalize="none" returnKeyType="done" onSubmitEditing={handleLogin} />
-              <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? '비밀번호 숨기기' : '비밀번호 표시'}
+              <UIThemePressable accessibilityRole="button" accessibilityLabel={showPassword ? '비밀번호 숨기기' : '비밀번호 표시'}
                 accessibilityState={{ selected: showPassword }} onPress={() => setShowPassword(value => !value)} hitSlop={8}>
                 <AuthIcon kind={showPassword ? 'eye' : 'eye-off'} />
-              </Pressable>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityState={{ disabled: isLoggingIn, busy: isLoggingIn }}
+              </UIThemePressable>
+            </UIThemeView>
+            <UIThemePressable accessibilityRole="button" accessibilityState={{ disabled: isLoggingIn, busy: isLoggingIn }}
               style={({ pressed }) => [styles.loginButton, (pressed || isLoggingIn) && styles.dimmed]} onPress={handleLogin} disabled={isLoggingIn}>
               <AuthFieldFrame primary />
               <Text style={styles.loginButtonText}>{isLoggingIn ? '로그인 중…' : '로그인'}</Text>
               <Text style={styles.loginArrow}>»</Text>
-            </Pressable>
+            </UIThemePressable>
             <GoogleAuthButton variant="space" />
-          </View>
-          <View style={styles.signupRow}>
+          </UIThemeView>
+          <UIThemeView style={styles.signupRow}>
             <Text style={styles.signupPrompt}>계정이 없으신가요?</Text>
-            <Pressable accessibilityRole="link" onPress={() => router.push('/signup')} hitSlop={8}>
+            <UIThemePressable accessibilityRole="link" onPress={() => router.push('/signup')} hitSlop={8}>
               <Text style={styles.signupLink}>회원가입</Text>
-            </Pressable>
-          </View>
-        </View>
+            </UIThemePressable>
+          </UIThemeView>
+        </UIThemeView>
       </ScrollView>
     </KeyboardAvoidingView>
-  </View>;
+  </UIThemeView>;
 }
 
 const styles = StyleSheet.create({

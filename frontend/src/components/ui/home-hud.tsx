@@ -1,7 +1,8 @@
+import { UIThemeTouchableOpacity as TouchableOpacity, UIThemeView as View } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { Text } from '@/components/app-text';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { HomeHudFrame, HudIcon, QuestFrame } from './design-decoration';
 import { HomeMenuPanel } from './home-menu-panel';

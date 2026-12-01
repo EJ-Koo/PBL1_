@@ -1,3 +1,4 @@
+import { UIThemeTouchableOpacity as TouchableOpacity, UIThemeView as View } from '@/components/ui-themed';
 import { GroupExperience } from '@/components/group-experience';
 import { TutorialHost } from '@/components/tutorial-host';
 import { DiaryUniverse } from '@/components/diary-universe';
@@ -25,7 +26,7 @@ import { Text } from '@/components/app-text';
 //    만든 결과는 서버에 저장되고, 볼 때는 저장된 좌표만 불러와 기존 별자리 애니메이션으로 그린다.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { AppState, Modal, Platform, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { AppState, Modal, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 
 import { CreateGroupDialog } from '@/components/ui/create-group-dialog';
 import { diaryWritingStreak, getMemberStars, groupDayKey } from '@/lib/group-attendance';

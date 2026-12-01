@@ -1,9 +1,10 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 // [2026-11-30] 나의 기록 분석 화면(/records/analytics). 메뉴의 '나의 기록 분석'(예전 '일기 내보내기' 자리)에서 열린다.
 // 기간을 고르고 [분석 결과 보기]를 눌렀을 때만 서버에서 분석한다. 같은 결과로 웹 표·그래프와 PDF 를 만든다.
 // 실제 기록에서 센 숫자만 보여주고, 감정·성격을 판단하는 문장은 만들지 않는다(문장은 고정 템플릿).
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 
 import { ScrollView } from '@/components/app-scroll-view';
@@ -52,29 +53,29 @@ function PlanetGlyph() {
 }
 
 function Card({ title, sub, children, testID, right }: { title: string; sub?: string; children: ReactNode; testID?: string; right?: ReactNode }) {
-  return <View testID={testID} style={styles.card}>
-    <View style={styles.cardHead}>
-      <View style={{ flex: 1, minWidth: 0 }}>
+  return <UIThemeView testID={testID} style={styles.card}>
+    <UIThemeView style={styles.cardHead}>
+      <UIThemeView style={{ flex: 1, minWidth: 0 }}>
         <Text accessibilityRole="header" style={styles.cardTitle}>{title}</Text>
         {!!sub && <Text style={styles.cardSub}>{sub}</Text>}
-      </View>
+      </UIThemeView>
       {right}
-    </View>
+    </UIThemeView>
     {children}
-  </View>;
+  </UIThemeView>;
 }
 
 // kind: radio = 여럿 중 하나(기간·단위), checkbox = 여러 개 켜고 끄기(그래프 범주), button = 단순 동작
 function Chip({ label, on, onPress, testID, swatch, kind = 'radio' }: { label: string; on: boolean; onPress: () => void; testID?: string; swatch?: string; kind?: 'radio' | 'checkbox' | 'button' }) {
-  return <Pressable testID={testID} accessibilityRole={kind} aria-checked={kind === 'button' ? undefined : on} onPress={onPress}
+  return <UIThemePressable testID={testID} accessibilityRole={kind} aria-checked={kind === 'button' ? undefined : on} onPress={onPress}
     style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && { opacity: 0.75 }]}>
-    {!!swatch && <View style={[styles.swatch, { backgroundColor: swatch, opacity: on ? 1 : 0.35 }]} />}
+    {!!swatch && <UIThemeView style={[styles.swatch, { backgroundColor: swatch, opacity: on ? 1 : 0.35 }]} />}
     <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-  </Pressable>;
+  </UIThemePressable>;
 }
 
 function Bar({ ratio, color = C.bar }: { ratio: number; color?: string }) {
-  return <View style={styles.track}><View style={[styles.fill, { width: `${Math.max(ratio > 0 ? 2 : 0, Math.min(1, ratio) * 100)}%`, backgroundColor: color }]} /></View>;
+  return <UIThemeView style={styles.track}><UIThemeView style={[styles.fill, { width: `${Math.max(ratio > 0 ? 2 : 0, Math.min(1, ratio) * 100)}%`, backgroundColor: color }]} /></UIThemeView>;
 }
 
 function Empty({ children }: { children: ReactNode }) {
@@ -196,70 +197,70 @@ export function RecordAnalyticsScreen({ onBack, onOpenEntry }: Props) {
     const text = entryById.get(id)?.text.trim().split(/\r?\n/)[0] ?? '';
     return text ? (text.length > 40 ? `${text.slice(0, 40)}…` : text) : '(제목 없음)';
   };
-  const evidence = (items: { id: string; date: string; count?: number }[]) => <View style={styles.evidence}>
-    {items.map(item => <Pressable key={item.id} accessibilityRole="link" accessibilityLabel={`${formatDate(item.date)} ${diaryTitle(item.id)} 일기 열기`}
+  const evidence = (items: { id: string; date: string; count?: number }[]) => <UIThemeView style={styles.evidence}>
+    {items.map(item => <UIThemePressable key={item.id} accessibilityRole="link" accessibilityLabel={`${formatDate(item.date)} ${diaryTitle(item.id)} 일기 열기`}
       onPress={() => onOpenEntry(item.id)} style={({ pressed }) => [styles.evidenceRow, pressed && { opacity: 0.7 }]}>
       <Text style={styles.evidenceDate}>{formatDate(item.date)}</Text>
       <Text style={styles.evidenceTitle} numberOfLines={1}>{diaryTitle(item.id)}</Text>
       {item.count !== undefined && <Text style={styles.evidenceCount}>{formatInt(item.count)}회</Text>}
       <Text style={styles.evidenceArrow}>›</Text>
-    </Pressable>)}
-  </View>;
-  const pdfButton = (testID: string) => <Pressable testID={testID} accessibilityRole="button" onPress={savePdf}
+    </UIThemePressable>)}
+  </UIThemeView>;
+  const pdfButton = (testID: string) => <UIThemePressable testID={testID} accessibilityRole="button" onPress={savePdf}
     style={({ pressed }) => [styles.pdfButton, pressed && { opacity: 0.75 }]}>
     <Text style={styles.pdfText}>PDF로 저장</Text>
-  </Pressable>;
+  </UIThemePressable>;
 
-  return <View style={styles.screen}>
+  return <UIThemeView style={styles.screen}>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-      <View style={styles.container}>
-        <View style={styles.header}>
-          <Pressable accessibilityRole="button" onPress={onBack} hitSlop={10} style={styles.back}><Text style={styles.backText}>‹ 나의 우주</Text></Pressable>
-          <View style={styles.titleRow}><ChartGlyph /><Text accessibilityRole="header" style={styles.title}>나의 기록 분석</Text></View>
-          <View style={styles.back} />
-        </View>
-        <View style={styles.intro}>
+      <UIThemeView style={styles.container}>
+        <UIThemeView style={styles.header}>
+          <UIThemePressable accessibilityRole="button" onPress={onBack} hitSlop={10} style={styles.back}><Text style={styles.backText}>‹ 나의 우주</Text></UIThemePressable>
+          <UIThemeView style={styles.titleRow}><ChartGlyph /><Text accessibilityRole="header" style={styles.title}>나의 기록 분석</Text></UIThemeView>
+          <UIThemeView style={styles.back} />
+        </UIThemeView>
+        <UIThemeView style={styles.intro}>
           <PlanetGlyph />
           <Text style={styles.introText}>고른 기간의 일기에서 셀 수 있는 사실(횟수·비율)만 정리해요. 감정이나 성격을 판단하지 않아요.</Text>
-        </View>
+        </UIThemeView>
 
         {/* 1. 분석 기간 선택 */}
         <Card title="분석 기간" sub="분석할 기간을 선택해 주세요. 날짜는 한국 시간 기준이며 시작일과 종료일을 모두 포함해요." testID="analytics-period">
-          <View accessibilityRole="radiogroup" accessibilityLabel="분석 기간 빠른 선택" style={styles.chips}>
+          <UIThemeView accessibilityRole="radiogroup" accessibilityLabel="분석 기간 빠른 선택" style={styles.chips}>
             {PRESETS.map(p => <Chip key={p.id} testID={`analytics-preset-${p.id}`} label={p.label} on={preset === p.id} onPress={() => choosePreset(p.id)} />)}
-          </View>
-          {preset === 'custom' && <View style={[styles.dates, !wide && { flexDirection: 'column' }]}>
-            <View style={styles.dateBox}><Text style={styles.dateLabel}>시작일</Text>
-              <DateField testID="analytics-start" label="시작일" value={draft.start} max={today} onChange={start => setDraft(d => ({ ...d, start }))} /></View>
-            <View style={styles.dateBox}><Text style={styles.dateLabel}>종료일</Text>
-              <DateField testID="analytics-end" label="종료일" value={draft.end} max={today} onChange={end => setDraft(d => ({ ...d, end }))} /></View>
-          </View>}
-          <View style={styles.rangeRow}>
+          </UIThemeView>
+          {preset === 'custom' && <UIThemeView style={[styles.dates, !wide && { flexDirection: 'column' }]}>
+            <UIThemeView style={styles.dateBox}><Text style={styles.dateLabel}>시작일</Text>
+              <DateField testID="analytics-start" label="시작일" value={draft.start} max={today} onChange={start => setDraft(d => ({ ...d, start }))} /></UIThemeView>
+            <UIThemeView style={styles.dateBox}><Text style={styles.dateLabel}>종료일</Text>
+              <DateField testID="analytics-end" label="종료일" value={draft.end} max={today} onChange={end => setDraft(d => ({ ...d, end }))} /></UIThemeView>
+          </UIThemeView>}
+          <UIThemeView style={styles.rangeRow}>
             <Text style={styles.rangeText}>{isDateKey(range.start) && isDateKey(range.end) ? `${formatPeriod(range.start, range.end)}${range.start <= range.end ? ` · ${formatInt(periodDays(range.start, range.end))}일` : ''}` : '날짜를 선택해 주세요'}</Text>
-          </View>
+          </UIThemeView>
           {!!rangeError && <Text accessibilityRole="alert" style={styles.errorText}>{rangeError}</Text>}
           {stale && !rangeError && status !== 'loading' && <Text style={styles.hint}>기간이 바뀌었어요. [분석 결과 보기]를 누르면 새 기간으로 다시 분석해요.</Text>}
-          <Pressable testID="analytics-run" accessibilityRole="button" disabled={!!rangeError || status === 'loading' || !accessToken}
+          <UIThemePressable testID="analytics-run" accessibilityRole="button" disabled={!!rangeError || status === 'loading' || !accessToken}
             accessibilityState={{ disabled: !!rangeError || status === 'loading' || !accessToken }} onPress={analyze}
             style={({ pressed }) => [styles.runButton, (!!rangeError || status === 'loading') && styles.disabled, pressed && { opacity: 0.8 }]}>
             <Text style={styles.runText}>{status === 'loading' ? '분석하는 중…' : '분석 결과 보기'}</Text>
-          </Pressable>
+          </UIThemePressable>
         </Card>
 
-        {status === 'loading' && <View style={styles.loading} accessibilityLiveRegion="polite"><ActivityIndicator color={C.accent} /><Text style={styles.loadingText}>기록을 분석하는 중이에요…</Text></View>}
-        {status === 'error' && <View style={styles.errorBox}>
+        {status === 'loading' && <UIThemeView style={styles.loading} accessibilityLiveRegion="polite"><ActivityIndicator color={C.accent} /><Text style={styles.loadingText}>기록을 분석하는 중이에요…</Text></UIThemeView>}
+        {status === 'error' && <UIThemeView style={styles.errorBox}>
           <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text>
-          <Pressable accessibilityRole="button" onPress={analyze} style={styles.retry}><Text style={styles.retryText}>다시 시도</Text></Pressable>
-        </View>}
+          <UIThemePressable accessibilityRole="button" onPress={analyze} style={styles.retry}><Text style={styles.retryText}>다시 시도</Text></UIThemePressable>
+        </UIThemeView>}
 
-        {result && s && <View style={[status === 'loading' && { opacity: 0.45 }]} testID="analytics-result">
-          <View style={styles.resultHead}>
-            <View style={{ flex: 1, minWidth: 0 }}>
+        {result && s && <UIThemeView style={[status === 'loading' && { opacity: 0.45 }]} testID="analytics-result">
+          <UIThemeView style={styles.resultHead}>
+            <UIThemeView style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.resultKicker}>분석 결과</Text>
               <Text testID="analytics-result-period" style={styles.resultPeriod}>{formatPeriod(result.period.start, result.period.end)} · {formatInt(result.period.days)}일</Text>
-            </View>
+            </UIThemeView>
             {pdfButton('analytics-pdf-top')}
-          </View>
+          </UIThemeView>
           {!!pdfNotice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{pdfNotice}</Text>}
 
           {empty ? <Card title="기록 활동 요약" testID="analytics-empty">
@@ -268,151 +269,151 @@ export function RecordAnalyticsScreen({ onBack, onOpenEntry }: Props) {
           </Card> : <>
             {/* 2. 기록 활동 요약 */}
             <Card title="이번 기간 기록 요약" testID="analytics-summary">
-              <View style={styles.tiles}>
+              <UIThemeView style={styles.tiles}>
                 {[['작성 일기', formatInt(s.total_diaries), '건'], ['기록한 날짜', formatInt(s.active_days), '일'], ['총 작성량', formatInt(s.total_characters), '자']].map(([label, value, unitText]) =>
-                  <View key={label} style={styles.tile}><Text style={styles.tileLabel}>{label}</Text>
-                    <Text style={styles.tileValue}>{value}<Text style={styles.tileUnit}> {unitText}</Text></Text></View>)}
-              </View>
-              <View style={styles.lines}>
+                  <UIThemeView key={label} style={styles.tile}><Text style={styles.tileLabel}>{label}</Text>
+                    <Text style={styles.tileValue}>{value}<Text style={styles.tileUnit}> {unitText}</Text></Text></UIThemeView>)}
+              </UIThemeView>
+              <UIThemeView style={styles.lines}>
                 <Text style={styles.lineText}>평균 일기 길이: <Text style={styles.lineStrong}>{formatInt(s.average_characters)}자</Text></Text>
                 <Text style={styles.lineText}>기록한 날짜 비율: <Text style={styles.lineStrong}>{formatPercent(s.active_ratio)}</Text> ({formatInt(s.active_days)}일 / 전체 {formatInt(s.period_days)}일)</Text>
-              </View>
+              </UIThemeView>
               <Text style={styles.caption}>글자 수는 공백·줄바꿈을 포함해요(행성 크기와 같은 기준).</Text>
               <Text style={styles.sentence}>{summarySentence(result)}</Text>
             </Card>
 
             {/* 3. 감정 관련 표현 통계 */}
             <Card title="감정 관련 표현 통계" sub="일기에 적힌 표현이 나온 횟수예요. 실제로 느낀 감정의 양을 뜻하지 않아요. 줄을 누르면 근거 일기를 볼 수 있어요." testID="analytics-expressions">
-              <View style={styles.tableHead}>
+              <UIThemeView style={styles.tableHead}>
                 <Text style={[styles.th, styles.colLabel]}>표현 범주</Text>
                 <Text style={[styles.th, styles.colNum]}>사용 횟수</Text>
                 <Text style={[styles.th, styles.colNum]}>포함 일기</Text>
                 <Text style={[styles.th, styles.colNum]}>포함 비율</Text>
                 <Text style={[styles.th, styles.colNum]}>1,000어절당</Text>
-              </View>
-              {result.expressions.map(e => <View key={e.category}>
-                <Pressable testID={`analytics-expression-${e.category}`} accessibilityRole="button" disabled={e.count === 0}
+              </UIThemeView>
+              {result.expressions.map(e => <UIThemeView key={e.category}>
+                <UIThemePressable testID={`analytics-expression-${e.category}`} accessibilityRole="button" disabled={e.count === 0}
                   accessibilityState={{ expanded: openExpression === e.category, disabled: e.count === 0 }}
                   accessibilityLabel={`${e.label} 관련 표현 ${e.count}회, 포함 일기 ${e.diary_count}건, 포함 비율 ${formatPercent(e.diary_ratio)}`}
                   onPress={() => setOpenExpression(cur => (cur === e.category ? null : e.category))}
                   style={({ pressed }) => [styles.tr, pressed && { opacity: 0.75 }]}>
-                  <View style={[styles.colLabel, styles.labelCell]}><View style={[styles.swatch, { backgroundColor: CATEGORY_COLORS[e.category].dark }]} />
-                    <Text style={styles.td} numberOfLines={1}>{e.label} 관련</Text></View>
+                  <UIThemeView style={[styles.colLabel, styles.labelCell]}><UIThemeView style={[styles.swatch, { backgroundColor: CATEGORY_COLORS[e.category].dark }]} />
+                    <Text style={styles.td} numberOfLines={1}>{e.label} 관련</Text></UIThemeView>
                   <Text style={[styles.tdNum, styles.colNum]}>{formatInt(e.count)}회</Text>
                   <Text style={[styles.tdNum, styles.colNum]}>{formatInt(e.diary_count)}건</Text>
                   <Text style={[styles.tdNum, styles.colNum]}>{formatPercent(e.diary_ratio)}</Text>
                   <Text style={[styles.tdNum, styles.colNum]}>{formatPer1000(e.per_1000_words)}</Text>
-                </Pressable>
-                {openExpression === e.category && <View testID={`analytics-evidence-${e.category}`} style={styles.evidenceWrap}>
+                </UIThemePressable>
+                {openExpression === e.category && <UIThemeView testID={`analytics-evidence-${e.category}`} style={styles.evidenceWrap}>
                   <Text style={styles.evidenceHead}>{e.label} 관련 표현 — 총 {formatInt(e.count)}회 · 많이 나온 표현: {e.terms.slice(0, 5).map(t => `${t.term} ${t.count}회`).join(', ')}</Text>
                   {evidence(e.diaries)}
-                </View>}
-              </View>)}
+                </UIThemeView>}
+              </UIThemeView>)}
               <Text style={styles.caption}>{'포함 비율 = 표현이 나온 일기 수 ÷ 전체 일기 수. 한 일기에 여러 범주가 함께 나올 수 있어 합계가 100%가 아닐 수 있어요. 부정문("우울하지 않았다")이나 남의 말 인용도 표현 출현으로 세요.'}</Text>
             </Card>
 
             {/* 4. 기간별 표현 변화 */}
             <Card title="기간별 표현 변화" sub={`세로축: ${METRIC_LABELS[metric]}`} testID="analytics-trend">
-              <View style={styles.controls}>
-                <View accessibilityRole="radiogroup" accessibilityLabel="집계 단위" style={styles.segment}>{units.map(u => <Chip key={u} testID={`analytics-unit-${u}`} label={UNIT_LABELS[u]} on={unit === u} onPress={() => setUnit(u)} />)}</View>
-                <View accessibilityRole="radiogroup" accessibilityLabel="세로축 단위" style={styles.segment}>{(['count', 'per1000'] as const).map(m => <Chip key={m} testID={`analytics-metric-${m}`} label={m === 'count' ? '사용 횟수' : '1,000어절당'} on={metric === m} onPress={() => setMetric(m)} />)}</View>
-              </View>
-              <View style={styles.chips}>
+              <UIThemeView style={styles.controls}>
+                <UIThemeView accessibilityRole="radiogroup" accessibilityLabel="집계 단위" style={styles.segment}>{units.map(u => <Chip key={u} testID={`analytics-unit-${u}`} label={UNIT_LABELS[u]} on={unit === u} onPress={() => setUnit(u)} />)}</UIThemeView>
+                <UIThemeView accessibilityRole="radiogroup" accessibilityLabel="세로축 단위" style={styles.segment}>{(['count', 'per1000'] as const).map(m => <Chip key={m} testID={`analytics-metric-${m}`} label={m === 'count' ? '사용 횟수' : '1,000어절당'} on={metric === m} onPress={() => setMetric(m)} />)}</UIThemeView>
+              </UIThemeView>
+              <UIThemeView style={styles.chips}>
                 {CATEGORY_ORDER.map(c => <Chip key={c} kind="checkbox" testID={`analytics-series-${c}`} label={labels[c] ?? c} swatch={CATEGORY_COLORS[c].dark} on={visible.includes(c)}
                   onPress={() => setVisible(cur => (cur.includes(c) ? cur.filter(x => x !== c) : CATEGORY_ORDER.filter(x => x === c || cur.includes(x))))} />)}
-              </View>
+              </UIThemeView>
               {!anyExpression ? <Empty>이 기간에는 감정 관련 표현이 나오지 않아 그래프를 그리지 않았어요.</Empty>
                 : !visible.length ? <Empty>그래프에 표시할 범주를 하나 이상 골라주세요.</Empty>
                   : tableView ? <ScrollView horizontal style={{ marginTop: 6 }}>
-                    <View>
-                      <View style={styles.tableHead}><Text style={[styles.th, { width: 96 }]}>구간</Text>
+                    <UIThemeView>
+                      <UIThemeView style={styles.tableHead}><Text style={[styles.th, { width: 96 }]}>구간</Text>
                         {visible.map(c => <Text key={c} style={[styles.th, { width: 64, textAlign: 'right' }]}>{labels[c]}</Text>)}
-                        <Text style={[styles.th, { width: 56, textAlign: 'right' }]}>일기</Text></View>
-                      {buckets.map(b => <View key={b.start} style={styles.trPlain}>
+                        <Text style={[styles.th, { width: 56, textAlign: 'right' }]}>일기</Text></UIThemeView>
+                      {buckets.map(b => <UIThemeView key={b.start} style={styles.trPlain}>
                         <Text style={[styles.td, { width: 96 }]}>{bucketLabel(b, unit)}</Text>
                         {visible.map(c => <Text key={c} style={[styles.tdNum, { width: 64 }]}>{metric === 'count' ? formatInt(seriesValue(b, c, metric)) : formatPer1000(seriesValue(b, c, metric))}</Text>)}
                         <Text style={[styles.tdNum, { width: 56 }]}>{formatInt(b.diaries)}</Text>
-                      </View>)}
-                    </View>
+                      </UIThemeView>)}
+                    </UIThemeView>
                   </ScrollView>
                     : <RecordTrendChart buckets={buckets} unit={unit} metric={metric} visible={visible} labels={labels} />}
-              {anyExpression && <Pressable accessibilityRole="button" onPress={() => setTableView(v => !v)} style={styles.linkButton} testID="analytics-trend-table">
+              {anyExpression && <UIThemePressable accessibilityRole="button" onPress={() => setTableView(v => !v)} style={styles.linkButton} testID="analytics-trend-table">
                 <Text style={styles.linkText}>{tableView ? '그래프로 보기' : '표로 보기'}</Text>
-              </Pressable>}
+              </UIThemePressable>}
             </Card>
 
-            <View style={[styles.twoCol, !wide && { flexDirection: 'column' }]}>
+            <UIThemeView style={[styles.twoCol, !wide && { flexDirection: 'column' }]}>
               {/* 5. 자주 사용한 단어 */}
-              <View style={wide ? styles.half : undefined}>
+              <UIThemeView style={wide ? styles.half : undefined}>
                 <Card title="자주 사용한 단어" sub={`${result.basis.keyword_min_count}회 이상 나온 단어 중 최대 ${result.basis.keyword_limit}개`} testID="analytics-words">
                   {result.frequent_words.length === 0 ? <Empty>{result.basis.keyword_min_count}회 이상 나온 단어가 없어요.</Empty>
-                    : result.frequent_words.map(w => <View key={w.word} style={styles.barRow}>
+                    : result.frequent_words.map(w => <UIThemeView key={w.word} style={styles.barRow}>
                       <Text style={styles.barLabel} numberOfLines={1}>{w.word}</Text>
                       <Bar ratio={wordMax ? w.count / wordMax : 0} />
                       <Text style={styles.barValue}>{formatInt(w.count)}회</Text>
-                      <Pressable accessibilityRole="button" accessibilityLabel={`${w.word} 숨기기`} hitSlop={6} disabled={hidden.length >= MAX_HIDDEN_WORDS}
-                        onPress={() => updateHidden([...hidden, w.word])} style={styles.hideButton}><Text style={styles.hideText}>숨기기</Text></Pressable>
-                    </View>)}
-                  {hidden.length > 0 && <View style={styles.hiddenBox}>
+                      <UIThemePressable accessibilityRole="button" accessibilityLabel={`${w.word} 숨기기`} hitSlop={6} disabled={hidden.length >= MAX_HIDDEN_WORDS}
+                        onPress={() => updateHidden([...hidden, w.word])} style={styles.hideButton}><Text style={styles.hideText}>숨기기</Text></UIThemePressable>
+                    </UIThemeView>)}
+                  {hidden.length > 0 && <UIThemeView style={styles.hiddenBox}>
                     <Text style={styles.caption}>숨긴 단어(이 기기에만 저장) — 누르면 다시 보여요</Text>
-                    <View style={styles.chips}>{hidden.map(word => <Chip key={word} kind="button" label={`${word} ✕`} on={false} onPress={() => updateHidden(hidden.filter(x => x !== word))} />)}</View>
-                  </View>}
+                    <UIThemeView style={styles.chips}>{hidden.map(word => <Chip key={word} kind="button" label={`${word} ✕`} on={false} onPress={() => updateHidden(hidden.filter(x => x !== word))} />)}</UIThemeView>
+                  </UIThemeView>}
                   <Text style={styles.caption}>{"사람 이름처럼 보이고 싶지 않은 단어는 [숨기기]로 뺄 수 있어요. 이메일·전화번호·숫자와 '○○씨·○○님'은 처음부터 제외해요."}</Text>
                 </Card>
-              </View>
+              </UIThemeView>
               {/* 6. 일기 주제 분포 */}
-              <View style={wide ? styles.half : undefined}>
+              <UIThemeView style={wide ? styles.half : undefined}>
                 <Card title="일기 주제 분포" sub={`전체 ${formatInt(s.total_diaries)}건 기준`} testID="analytics-topics">
-                  {topicRows.map(t => <View key={t.key} style={styles.barRow}>
+                  {topicRows.map(t => <UIThemeView key={t.key} style={styles.barRow}>
                     <Text style={styles.barLabel} numberOfLines={1}>{t.label}</Text>
                     <Bar ratio={topicMax ? t.count / topicMax : 0} color={t.key === 'none' ? 'rgba(184,174,255,0.35)' : C.bar} />
                     <Text style={[styles.barValue, { width: 96 }]}>{formatInt(t.count)}건 · {formatPercent(t.ratio)}</Text>
-                  </View>)}
+                  </UIThemeView>)}
                   <Text style={styles.caption}>{"주제를 고르지 않았거나 확인할 수 없는 일기는 다른 주제로 추정하지 않고 '주제 정보 없음'으로 세요."}</Text>
                 </Card>
-              </View>
-            </View>
+              </UIThemeView>
+            </UIThemeView>
 
             {/* 7. 함께 등장한 표현 */}
             <Card title="함께 등장한 표현" sub="자주 사용한 단어와 감정 관련 표현이 같은 일기에 함께 나온 일기 수(한 일기는 1건)" testID="analytics-cooccurrence">
               {result.cooccurrences.length === 0 ? <Empty>함께 등장한 단어와 감정 관련 표현이 없어요.</Empty>
-                : result.cooccurrences.map((pair, i) => <View key={`${pair.word}-${pair.category}`}>
-                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: openPair === i }} onPress={() => setOpenPair(cur => (cur === i ? null : i))}
+                : result.cooccurrences.map((pair, i) => <UIThemeView key={`${pair.word}-${pair.category}`}>
+                  <UIThemePressable accessibilityRole="button" accessibilityState={{ expanded: openPair === i }} onPress={() => setOpenPair(cur => (cur === i ? null : i))}
                     style={({ pressed }) => [styles.pairRow, pressed && { opacity: 0.75 }]}>
                     <Text style={styles.pairWord} numberOfLines={1}>{`'${pair.word}'`}</Text>
                     <Text style={styles.pairPlus}>+</Text>
-                    <View style={[styles.swatch, { backgroundColor: CATEGORY_COLORS[pair.category].dark }]} />
+                    <UIThemeView style={[styles.swatch, { backgroundColor: CATEGORY_COLORS[pair.category].dark }]} />
                     <Text style={styles.pairLabel} numberOfLines={1}>{pair.label} 관련 표현</Text>
                     <Text style={styles.pairCount}>{formatInt(pair.diary_count)}건</Text>
-                  </Pressable>
-                  {openPair === i && <View style={styles.evidenceWrap}>
+                  </UIThemePressable>
+                  {openPair === i && <UIThemeView style={styles.evidenceWrap}>
                     <Text style={styles.evidenceHead}>{cooccurrenceSentence(pair)}</Text>
                     {evidence(pair.diary_ids.map(id => ({ id, date: result.expressions.flatMap(e => e.diaries).find(d => d.id === id)?.date ?? '' })))}
-                  </View>}
-                </View>)}
+                  </UIThemeView>}
+                </UIThemeView>)}
               <Text style={styles.caption}>함께 나온 횟수일 뿐, 두 표현 사이의 원인이나 관계를 뜻하지 않아요.</Text>
             </Card>
 
             {/* 8. 고정 문장 요약 */}
             <Card title="요약" sub="미리 정한 문장에 계산된 숫자만 넣었어요(AI 해석 없음)." testID="analytics-sentences">
-              {reportSentences(result).map(line => <View key={line} style={styles.bullet}><Text style={styles.bulletDot}>•</Text><Text style={styles.bulletText}>{line}</Text></View>)}
+              {reportSentences(result).map(line => <UIThemeView key={line} style={styles.bullet}><Text style={styles.bulletDot}>•</Text><Text style={styles.bulletText}>{line}</Text></UIThemeView>)}
             </Card>
           </>}
 
           {/* 9. 분석 기준 및 유의사항 */}
           <Card title="분석 기준 및 유의사항" testID="analytics-basis">
-            {basisLines(result).map(b => <View key={b.title} style={styles.basisRow}>
+            {basisLines(result).map(b => <UIThemeView key={b.title} style={styles.basisRow}>
               <Text style={styles.basisTitle}>{b.title}</Text>
               <Text style={styles.basisBody}>{b.body}</Text>
-            </View>)}
+            </UIThemeView>)}
             <Text style={styles.caption}>표현 사전: {result.basis.dictionary.map(d => `${d.label}(${d.terms.join('·')})`).join(' / ')}</Text>
           </Card>
 
-          <View style={styles.bottomActions}>{pdfButton('analytics-pdf')}</View>
-        </View>}
-      </View>
+          <UIThemeView style={styles.bottomActions}>{pdfButton('analytics-pdf')}</UIThemeView>
+        </UIThemeView>}
+      </UIThemeView>
     </ScrollView>
-  </View>;
+  </UIThemeView>;
 }
 
 const styles = StyleSheet.create({

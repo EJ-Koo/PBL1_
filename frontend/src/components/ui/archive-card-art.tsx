@@ -1,6 +1,7 @@
+import { UIThemeView as View, UIThemeG as G, UIThemePath as Path, UIThemeRect as Rect } from '@/components/ui-themed';
 import { useId, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { ClipPath, Defs, G, Image as SvgImage, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { StyleSheet } from 'react-native';
+import Svg, { ClipPath, Defs, Image as SvgImage, LinearGradient, Stop } from 'react-native-svg';
 
 const backgrounds = [
   require('../../../assets/images/archive/quarter-1.png'),

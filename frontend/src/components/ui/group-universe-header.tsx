@@ -1,4 +1,5 @@
-import {ActivityIndicator,Pressable,StyleSheet,View} from 'react-native';
+import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import {Text} from '@/components/app-text';
 import {DesignFonts} from '@/constants/ui-design';
 import {useLanguage} from '@/lib/language';

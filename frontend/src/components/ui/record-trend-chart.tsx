@@ -1,8 +1,9 @@
+import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle } from '@/components/ui-themed';
 // [2026-11-30] 나의 기록 분석 — 기간별 감정 관련 표현 변화(꺾은선). 세로축은 한 가지 단위만(사용 횟수 또는 1,000어절당).
 // 마우스를 올리거나(웹) 누르면 그 구간의 범주별 값이 이름과 함께 나온다(색만으로 구분하지 않음).
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
+import { Platform, StyleSheet, type LayoutChangeEvent } from 'react-native';
+import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
 
 import { Text } from '@/components/app-text';
 import { WebFonts } from '@/constants/ui-design';

@@ -1,7 +1,8 @@
+import { UIThemeView } from '@/components/ui-themed';
 import { useFontScale } from '@/hooks/use-font-scale';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState, type RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { PlanetDecorator } from '@/components/planet-decorator';
 import { StarDiaryPopup } from '@/components/ui/star-diary-popup';
 import { UniverseCanvas, type ConstellationRequest } from '@/components/universe-scene';
@@ -82,7 +83,7 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
     avatarUrl: verified?.diary?.author_profile?.avatar_url,
   } : undefined;
   const owned = !!entry && isOwnEntry(entry.id);
-  return <View style={styles.fill} onLayout={event => setSize(event.nativeEvent.layout)}>
+  return <UIThemeView style={styles.fill} onLayout={event => setSize(event.nativeEvent.layout)}>
     <UniverseCanvas entries={entries} sceneKey={sceneKey} onStarPress={select} newStar={newStar} floatStars={floatStars}
       orbitInput={orbitInput}
       selectedEntryId={entry?.id} onStarPositionChange={setAnchor} onBackgroundPress={close} backgroundStarScale={backgroundStarScale} unreadIds={unreadIds}
@@ -94,6 +95,6 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
       onEdit={() => { close(); router.push(`/write?id=${resolved.id}`); }}
       onDecorate={() => { if (owned) setDecoratingId(resolved.id); }} />}
     <PlanetDecorator visible={decoratingId !== null} diaryId={decoratingId} onClose={() => setDecoratingId(null)} />
-  </View>;
+  </UIThemeView>;
 }
 const styles = StyleSheet.create({ fill: { flex: 1 } });

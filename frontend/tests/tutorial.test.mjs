@@ -13,7 +13,7 @@ const {TUTORIAL_STEPS:steps,createTutorialState:create,reduceTutorial:reduce,tut
 const at=id=>({...create(),step:steps.findIndex(step=>step.id===id)});
 const event=(state,name,id)=>reduce(state,{type:'event',event:name,id,stepId:steps[state.step].id});
 
-for(const chapter of ['main','group','settings'])test(`chapter ${chapter} starts independently and stops at its own boundary`,()=>{
+for(const chapter of ['main','group','settings','emotions'])test(`chapter ${chapter} starts independently and stops at its own boundary`,()=>{
   let state=create(chapter);
   const config=exports.TUTORIAL_CHAPTERS.find(item=>item.id===chapter);
   assert.equal(exports.tutorialStep(state).id,config.start);
@@ -135,4 +135,12 @@ test('only progress status is persisted, scoped by account; dismissal also preve
   assert.notEqual(tutorialStorageKey('A'),tutorialStorageKey('B'));
   for(const value of ['started','dismissed','completed'])assert.equal(hasSeenTutorial(value),true);
   for(const value of [null,'','{"text":"private draft"}'])assert.equal(hasSeenTutorial(value),false);
+});
+
+test('fourth chapter explains exactly ten emotion groups using the actual planet palette',()=>{
+  const palette=JSON.parse(readFileSync(new URL('../../ai/configs/planet_visual.json',import.meta.url),'utf8'));
+  assert.equal(exports.TUTORIAL_EMOTIONS.length,10);
+  assert.ok(!exports.TUTORIAL_EMOTIONS.some(item=>item.label==='없음'||item.id==='none'));
+  assert.ok(steps.some(step=>step.id==='emotion-colors'&&step.scene==='emotions'));
+  for(const item of exports.TUTORIAL_EMOTIONS)assert.ok(JSON.stringify(palette).toLowerCase().includes(item.color.toLowerCase()));
 });

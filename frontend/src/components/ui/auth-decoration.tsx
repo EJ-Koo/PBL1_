@@ -1,6 +1,7 @@
+import { UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
 import { useId } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import { StyleSheet } from 'react-native';
+import Svg, { Defs, LinearGradient, Stop } from 'react-native-svg';
 
 export function AuthPanelFrame() {
   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>

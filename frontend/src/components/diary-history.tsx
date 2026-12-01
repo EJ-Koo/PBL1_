@@ -1,7 +1,8 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { ScrollView } from '@/components/app-scroll-view';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, AppState, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, StyleSheet, useWindowDimensions } from 'react-native';
 import { DiaryUniverse } from '@/components/diary-universe';
 import { authSession } from '@/lib/auth-session';
 import { ArchiveCardArt, ArchiveLockIcon } from '@/components/ui/archive-card-art';
@@ -60,69 +61,69 @@ export function DiaryHistory() {
     else if (period) router.replace({ pathname: '/archive', params: { year: String(selectedYear) } });
     else goBackSafe();
   };
-  const renderCard = (item: typeof groups[number]) => <Pressable key={item.id} accessibilityRole="button"
+  const renderCard = (item: typeof groups[number]) => <UIThemePressable key={item.id} accessibilityRole="button"
     accessibilityLabel={`${item.year}년 ${item.quarter}분기, ${item.locked ? '잠김' : `기록 ${item.entries.length}개`}`}
     accessibilityHint={item.locked ? `${dateLabel(item.unlockAt)}부터 열려요.` : '해당 기간의 우주 보기'}
     disabled={item.locked} accessibilityState={{ disabled: item.locked }}
     onPress={() => router.push({ pathname: '/archive', params: { period: item.id, year: String(selectedYear) } })}
     style={({ pressed }) => [styles.card, wide ? { height: wideCardHeight } : { flex: 1, minHeight: minCardHeight, maxHeight: Math.max(145, minCardHeight) }, { opacity: pressed ? 0.75 : 1 }]}>
     <ArchiveCardArt year={item.year} index={item.quarter - 1} locked={item.locked} />
-    <View style={[styles.cardCopy, item.locked && styles.lockedCopy]}>
+    <UIThemeView style={[styles.cardCopy, item.locked && styles.lockedCopy]}>
       <Text style={[styles.year, { fontSize: (compact ? 10 : 12) * cardScale }]}>{item.year}</Text>
       <Text numberOfLines={1} style={[styles.period, { fontSize: (compact ? 17 : 21) * cardScale }]}>{ARCHIVE_QUARTERS[item.quarter - 1].label}</Text>
       <Text style={[styles.range, { fontSize: (compact ? 8 : 9) * cardScale, marginTop: (compact ? 4 : 9) * cardScale }]}>{ARCHIVE_QUARTERS[item.quarter - 1].range}</Text>
-    </View>
-    <View style={[styles.countBadge, item.locked && styles.lockedCopy]}>
+    </UIThemeView>
+    <UIThemeView style={[styles.countBadge, item.locked && styles.lockedCopy]}>
       <Text numberOfLines={1} style={[styles.count, { fontSize: (compact ? 7 : 9) * cardScale }]}>
         {item.locked ? `${String((item.quarter - 1) * 3 + 1).padStart(2, '0')}.01 OPEN` : `${item.entries.length} ENTRIES`}
       </Text>
-    </View>
-    {item.locked && <View pointerEvents="none" style={styles.lock}><ArchiveLockIcon size={34 * cardScale} /></View>}
-  </Pressable>;
-  if (!isLoggedIn) return <View style={styles.screen} />;
-  return <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
-    <View style={[styles.shell, wide && { maxWidth: 1360, paddingHorizontal: 40, paddingTop: 8 * headerScale }]}>
-      <View style={[styles.topbar, wide && { minHeight: 44 * headerScale }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="이전 화면으로" onPress={back} style={styles.button}><Text style={[styles.text, wide && { fontSize: 16 * headerScale }]}>‹ 뒤로</Text></Pressable>
+    </UIThemeView>
+    {item.locked && <UIThemeView pointerEvents="none" style={styles.lock}><ArchiveLockIcon size={34 * cardScale} /></UIThemeView>}
+  </UIThemePressable>;
+  if (!isLoggedIn) return <UIThemeView style={styles.screen} />;
+  return <UIThemeView style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+    <UIThemeView style={[styles.shell, wide && { maxWidth: 1360, paddingHorizontal: 40, paddingTop: 8 * headerScale }]}>
+      <UIThemeView style={[styles.topbar, wide && { minHeight: 44 * headerScale }]}>
+        <UIThemePressable accessibilityRole="button" accessibilityLabel="이전 화면으로" onPress={back} style={styles.button}><Text style={[styles.text, wide && { fontSize: 16 * headerScale }]}>‹ 뒤로</Text></UIThemePressable>
         <Text style={[styles.telemetry, wide && { fontSize: 10 * headerScale }]}>STAR2DAY / PERSONAL LOG</Text>
-      </View>
+      </UIThemeView>
       <ArchiveHeading width={contentWidth} wide={wide} scale={headerScale} />
-      {!period && <View style={[styles.yearPicker, wide && { marginTop: 8 * headerScale, gap: 12 * headerScale }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="이전 연도" disabled={selectedYear <= 100} accessibilityState={{ disabled: selectedYear <= 100 }} onPress={() => changeYear(-1)} style={[styles.yearArrow, selectedYear <= 100 && styles.disabled]}><Text style={[styles.arrowText, wide && { fontSize: 18 * headerScale }]}>◀</Text></Pressable>
+      {!period && <UIThemeView style={[styles.yearPicker, wide && { marginTop: 8 * headerScale, gap: 12 * headerScale }]}>
+        <UIThemePressable accessibilityRole="button" accessibilityLabel="이전 연도" disabled={selectedYear <= 100} accessibilityState={{ disabled: selectedYear <= 100 }} onPress={() => changeYear(-1)} style={[styles.yearArrow, selectedYear <= 100 && styles.disabled]}><Text style={[styles.arrowText, wide && { fontSize: 18 * headerScale }]}>◀</Text></UIThemePressable>
         <Text accessibilityLiveRegion="polite" accessibilityLabel={`${selectedYear}년`} style={[styles.selectedYear, wide && { fontSize: 20 * headerScale }]}>{selectedYear}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="다음 연도" disabled={selectedYear >= currentYear} accessibilityState={{ disabled: selectedYear >= currentYear }} onPress={() => changeYear(1)} style={[styles.yearArrow, selectedYear >= currentYear && styles.disabled]}><Text style={[styles.arrowText, wide && { fontSize: 18 * headerScale }]}>▶</Text></Pressable>
-      </View>}
+        <UIThemePressable accessibilityRole="button" accessibilityLabel="다음 연도" disabled={selectedYear >= currentYear} accessibilityState={{ disabled: selectedYear >= currentYear }} onPress={() => changeYear(1)} style={[styles.yearArrow, selectedYear >= currentYear && styles.disabled]}><Text style={[styles.arrowText, wide && { fontSize: 18 * headerScale }]}>▶</Text></UIThemePressable>
+      </UIThemeView>}
       {(!wide || period) && <Text style={styles.subtitle}>{group ? `${group.year} · ${ARCHIVE_QUARTERS[group.quarter - 1].label} / ${group.entries.length}개의 기록` : '지난 기록들을 3개월 단위로 모아볼 수 있어요.'}</Text>}
-      {dataLoading ? <ActivityIndicator color="#fff" accessibilityLabel="기록 불러오는 중" /> : loadError ? <View style={styles.message}>
-        <Text style={styles.text}>{loadError}</Text><Pressable accessibilityRole="button" onPress={retryLoad} style={styles.button}><Text style={styles.text}>다시 시도</Text></Pressable>
-      </View> : group?.locked ? <Text style={styles.message}>🔒 {dateLabel(group.unlockAt)}부터 열려요.</Text> : (period && !group) || (entryId && !selected) ? <Text style={styles.message}>기록을 찾을 수 없어요. 뒤로 가서 다시 선택해주세요.</Text> : selected ? (
+      {dataLoading ? <ActivityIndicator color="#fff" accessibilityLabel="기록 불러오는 중" /> : loadError ? <UIThemeView style={styles.message}>
+        <Text style={styles.text}>{loadError}</Text><UIThemePressable accessibilityRole="button" onPress={retryLoad} style={styles.button}><Text style={styles.text}>다시 시도</Text></UIThemePressable>
+      </UIThemeView> : group?.locked ? <Text style={styles.message}>🔒 {dateLabel(group.unlockAt)}부터 열려요.</Text> : (period && !group) || (entryId && !selected) ? <Text style={styles.message}>기록을 찾을 수 없어요. 뒤로 가서 다시 선택해주세요.</Text> : selected ? (
         <ScrollView key={selected.id} contentContainerStyle={styles.content}>
           <Text style={styles.date}>{dateLabel(selected.createdAt)}</Text><Text selectable style={styles.body}>{selected.text}</Text>
           {selected.photos.map((photo, index) => <Image key={photo.id} source={{ uri: photo.uri }} accessibilityLabel={`일기 사진 ${index + 1}`} resizeMode="contain" style={styles.photo} />)}
         </ScrollView>
       ) : group ? (
-        <View key={group.id} style={styles.universe}>
+        <UIThemeView key={group.id} style={styles.universe}>
           <DiaryUniverse
             entries={group.entries}
             sceneKey={`${authSession.getRevision()}:archive-${group.id}`}
             popupInsets={{ top: 16, bottom: 56 }}
           />
-          <View pointerEvents="none" style={styles.universeHint}>
+          <UIThemeView pointerEvents="none" style={styles.universeHint}>
             <Text style={styles.hintText}>{group.entries.length ? '드래그해서 둘러보고, 행성을 눌러 기록을 확인하세요.' : '이 기간에 저장된 기록이 없어요.'}</Text>
-          </View>
-        </View>
+          </UIThemeView>
+        </UIThemeView>
       ) : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={wide ? styles.wideCards : [styles.cards, { minHeight: 4 * minCardHeight + 38 }]}
           onLayout={e => setCardsHeight(e.nativeEvent.layout.height)}>
-          {wide ? <View style={styles.cardGrid}>
-            <View style={styles.cardColumn}>{groups.slice(0, 2).map(renderCard)}</View>
-            <View style={styles.cardColumn}>{groups.slice(2, 4).map(renderCard)}</View>
-          </View> : groups.map(renderCard)}
+          {wide ? <UIThemeView style={styles.cardGrid}>
+            <UIThemeView style={styles.cardColumn}>{groups.slice(0, 2).map(renderCard)}</UIThemeView>
+            <UIThemeView style={styles.cardColumn}>{groups.slice(2, 4).map(renderCard)}</UIThemeView>
+          </UIThemeView> : groups.map(renderCard)}
         </ScrollView>
       )}
-      {!wide && <View style={styles.footer}><Text style={styles.stripes}>▰▰</Text><Text style={styles.footerLabel}>기록 아카이브</Text><Text style={styles.stripes}>▰▰</Text></View>}
-    </View>
-  </View>;
+      {!wide && <UIThemeView style={styles.footer}><Text style={styles.stripes}>▰▰</Text><Text style={styles.footerLabel}>기록 아카이브</Text><Text style={styles.stripes}>▰▰</Text></UIThemeView>}
+    </UIThemeView>
+  </UIThemeView>;
 }
 const styles = StyleSheet.create({
   yearPicker: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24, marginTop: 6 },

@@ -1,7 +1,8 @@
+import { UIThemeAnimatedView, UIThemeView as View } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { Text } from '@/components/app-text';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing } from 'react-native';
 import { SpaceIcon } from './space-ui';
 import { DesignFonts } from '@/constants/ui-design';
 import type { MemberStar } from '@/lib/group-attendance';
@@ -30,16 +31,16 @@ function MemberLight({ member, scale }: { member: MemberStar; scale: number }) {
   return (
     <View accessible accessibilityLabel={`${member.name}, ${t(member.completed ? '오늘 공유한 일기 있음' : member.known ? '오늘 공유한 일기 없음' : '작성 여부 확인 불가')}`}
       style={{ width: 18 * scale, height: 22 * scale, alignItems: 'center', justifyContent: 'center' }}>
-      {member.completed && <Animated.View pointerEvents="none" style={{ position: 'absolute', width: 22 * scale, height: 22 * scale,
+      {member.completed && <UIThemeAnimatedView pointerEvents="none" style={{ position: 'absolute', width: 22 * scale, height: 22 * scale,
         borderRadius: 11 * scale, backgroundColor: member.color, opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.35] }),
         transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1.25] }) }] }} />}
       <SpaceIcon kind="star" size={14 * scale} color={member.color} />
-      {member.completed && <Animated.View pointerEvents="none" style={{ position: 'absolute', width: '100%', height: '100%',
+      {member.completed && <UIThemeAnimatedView pointerEvents="none" style={{ position: 'absolute', width: '100%', height: '100%',
         opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }),
         transform: [{ translateY: pulse.interpolate({ inputRange: [0, 1], outputRange: [2, -2] }) }] }}>
         {[[0, 2], [15, 12], [4, 18]].map(([left, top], i) => <View key={i} style={{ position: 'absolute', left: left * scale, top: top * scale,
           width: (i === 1 ? 3 : 2) * scale, height: (i === 1 ? 3 : 2) * scale, borderRadius: 2 * scale, backgroundColor: member.color }} />)}
-      </Animated.View>}
+      </UIThemeAnimatedView>}
     </View>
   );
 }

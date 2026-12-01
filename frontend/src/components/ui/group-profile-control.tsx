@@ -1,8 +1,9 @@
+import { UIThemePressable as Pressable, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { ScrollView } from '@/components/app-scroll-view';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg from 'react-native-svg';
 import { Text, TextInput } from '@/components/app-text';
 import { apiGetProfile, type ApiProfile, type ProfileDraft } from '@/lib/profile-api';
 import { pickPhotos } from '@/lib/photos';

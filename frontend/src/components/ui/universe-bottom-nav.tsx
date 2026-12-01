@@ -1,6 +1,7 @@
+import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 
 import { BottomNavFrame } from './design-decoration';

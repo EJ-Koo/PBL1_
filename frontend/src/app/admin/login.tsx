@@ -1,7 +1,8 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { Text, TextInput } from '@/components/app-text';
 import { useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { showNotice } from '@/lib/notice';
 import { useAdmin } from '@/store/admin-context';
@@ -33,11 +34,11 @@ export default function AdminLoginScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <UIThemeView style={styles.container}>
       <Text style={styles.title}>관리자 로그인</Text>
       <Text style={styles.subtitle}>오늘의별일 관리자 페이지</Text>
 
-      <View style={styles.form}>
+      <UIThemeView style={styles.form}>
         <TextInput
           style={styles.input}
           placeholder="아이디"
@@ -60,9 +61,9 @@ export default function AdminLoginScreen() {
           returnKeyType="done"
           onSubmitEditing={handleLogin}
         />
-      </View>
+      </UIThemeView>
 
-      <Pressable
+      <UIThemePressable
         style={[styles.loginButton, isLoggingIn && styles.loginButtonDisabled]}
         onPress={handleLogin}
         disabled={isLoggingIn}
@@ -70,8 +71,8 @@ export default function AdminLoginScreen() {
         <Text style={styles.loginButtonText}>
           {isLoggingIn ? '로그인 중...' : '로그인'}
         </Text>
-      </Pressable>
-    </View>
+      </UIThemePressable>
+    </UIThemeView>
   );
 }
 

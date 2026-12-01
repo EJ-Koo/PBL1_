@@ -1,7 +1,8 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { Text } from '@/components/app-text';
 // 일기 검색 화면의 날짜 검색용 월 달력. 일기를 쓴 날에는 점을 찍어 표시한다.
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { toDateKey } from '@/lib/search';
 
@@ -42,37 +43,37 @@ export function SearchCalendar({ markedDays, selected, onSelect }: Props) {
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Pressable onPress={() => moveMonth(-1)} hitSlop={10} style={styles.arrow}>
+    <UIThemeView style={styles.container}>
+      <UIThemeView style={styles.header}>
+        <UIThemePressable onPress={() => moveMonth(-1)} hitSlop={10} style={styles.arrow}>
           <Text style={styles.arrowText}>‹</Text>
-        </Pressable>
+        </UIThemePressable>
         <Text style={styles.monthText}>
           {cursor.year}년 {cursor.month + 1}월
         </Text>
-        <Pressable onPress={() => moveMonth(1)} hitSlop={10} style={styles.arrow}>
+        <UIThemePressable onPress={() => moveMonth(1)} hitSlop={10} style={styles.arrow}>
           <Text style={styles.arrowText}>›</Text>
-        </Pressable>
-      </View>
+        </UIThemePressable>
+      </UIThemeView>
 
-      <View style={styles.row}>
+      <UIThemeView style={styles.row}>
         {WEEKDAYS.map((w, i) => (
           <Text key={w} style={[styles.weekday, i === 0 && styles.sunday]}>
             {w}
           </Text>
         ))}
-      </View>
+      </UIThemeView>
 
       {weeks.map((week, wi) => (
-        <View key={wi} style={styles.row}>
+        <UIThemeView key={wi} style={styles.row}>
           {week.map((day, di) => {
-            if (day === null) return <View key={di} style={styles.cell} />;
+            if (day === null) return <UIThemeView key={di} style={styles.cell} />;
             const key = toDateKey(new Date(cursor.year, cursor.month, day).getTime());
             const isSelected = key === selected;
             const hasDiary = markedDays.has(key);
             return (
-              <Pressable key={di} style={styles.cell} onPress={() => onSelect(key)}>
-                <View style={[styles.dayCircle, isSelected && styles.daySelected]}>
+              <UIThemePressable key={di} style={styles.cell} onPress={() => onSelect(key)}>
+                <UIThemeView style={[styles.dayCircle, isSelected && styles.daySelected]}>
                   <Text
                     style={[
                       styles.dayText,
@@ -83,14 +84,14 @@ export function SearchCalendar({ markedDays, selected, onSelect }: Props) {
                   >
                     {day}
                   </Text>
-                </View>
-                <View style={[styles.dot, !hasDiary && styles.dotHidden]} />
-              </Pressable>
+                </UIThemeView>
+                <UIThemeView style={[styles.dot, !hasDiary && styles.dotHidden]} />
+              </UIThemePressable>
             );
           })}
-        </View>
+        </UIThemeView>
       ))}
-    </View>
+    </UIThemeView>
   );
 }
 

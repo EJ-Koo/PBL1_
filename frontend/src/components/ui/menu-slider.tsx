@@ -1,6 +1,7 @@
+import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { StyleSheet, type GestureResponderEvent } from 'react-native';
+import Svg from 'react-native-svg';
 
 import { DesignPaint } from '@/constants/ui-design';
 

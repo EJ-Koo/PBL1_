@@ -1,8 +1,9 @@
+import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { CoinIcon } from '@/components/coin-icon';
 import { Text } from '@/components/app-text';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import Svg from 'react-native-svg';
 
 import { DesignFonts, DesignPaint } from '@/constants/ui-design';
 

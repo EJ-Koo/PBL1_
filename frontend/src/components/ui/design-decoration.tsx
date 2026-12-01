@@ -1,6 +1,7 @@
+import { UIThemeG as G, UIThemePath as Path, UIThemeRect as Rect } from '@/components/ui-themed';
 import { CoinIcon } from '@/components/coin-icon';
 import { useId } from 'react';
-import Svg, { ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
+import Svg, { ClipPath, Defs } from 'react-native-svg';
 
 import { DesignColors, DesignPaint } from '@/constants/ui-design';
 import type { getBottomNavLayout } from '@/lib/responsive-layout';

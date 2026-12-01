@@ -1,7 +1,8 @@
+import { UIThemePressable } from '@/components/ui-themed';
 import { Text } from '@/components/app-text';
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { Platform, Pressable, StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 
@@ -31,10 +32,10 @@ type Props = { variant?: 'default' | 'space' | 'rounded' };
 export function GoogleAuthButton({ variant = 'default' }: Props) {
   if (!PLATFORM_CLIENT_ID) {
     return (
-      <Pressable style={[styles.button, variant !== 'default' && styles.spaceButton, variant === 'rounded' && styles.roundedButton, styles.disabled]} disabled accessibilityState={{ disabled: true }}>
+      <UIThemePressable style={[styles.button, variant !== 'default' && styles.spaceButton, variant === 'rounded' && styles.roundedButton, styles.disabled]} disabled accessibilityState={{ disabled: true }}>
         {variant === 'space' && <AuthFieldFrame />}
         <Text style={[styles.text, variant !== 'default' && styles.spaceText]}>Google로 계속하기 (설정 필요)</Text>
-      </Pressable>
+      </UIThemePressable>
     );
   }
   return <GoogleAuthButtonInner variant={variant} />;
@@ -68,7 +69,7 @@ function GoogleAuthButtonInner({ variant }: Props) {
   };
 
   return (
-    <Pressable
+    <UIThemePressable
       style={[styles.button, variant !== 'default' && styles.spaceButton, variant === 'rounded' && styles.roundedButton, (!request || busy) && styles.disabled]}
       onPress={onPress}
       disabled={!request || busy}
@@ -76,7 +77,7 @@ function GoogleAuthButtonInner({ variant }: Props) {
       {variant === 'space' && <AuthFieldFrame />}
       {variant !== 'default' && <Text style={styles.googleMark}>G</Text>}
       <Text style={[styles.text, variant !== 'default' && styles.spaceText]}>{busy ? '처리 중...' : 'Google로 계속하기'}</Text>
-    </Pressable>
+    </UIThemePressable>
   );
 }
 

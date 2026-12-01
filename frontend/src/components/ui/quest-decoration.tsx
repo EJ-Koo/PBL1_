@@ -1,6 +1,7 @@
+import { UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { StyleSheet } from 'react-native';
+import Svg from 'react-native-svg';
 
 export function QuestPanelFrame({ width: w, height: h, scale: s }: { width: number; height: number; scale: number }) {
   const outline = `M${20 * s} ${s}H${126 * s}L${133 * s} ${5 * s}H${w - 93 * s}L${w - 87 * s} ${s}H${w - 14 * s}L${w - s} ${14 * s}V${h - 20 * s}L${w - 17 * s} ${h - s}H${17 * s}L${4 * s} ${h - 14 * s}L${s} ${22 * s}Z`;

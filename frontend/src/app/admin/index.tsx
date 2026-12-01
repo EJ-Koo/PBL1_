@@ -1,7 +1,8 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { Text } from '@/components/app-text';
 import { useCallback, useEffect, useState } from 'react';
 import { router } from 'expo-router';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet } from 'react-native';
 
 import { AdminConfigPanel, AdminItemsPanel, AdminWalletsPanel } from '@/components/admin/admin-shop-panels';
 
@@ -104,32 +105,32 @@ export default function AdminDashboardScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
+    <UIThemeView style={styles.container}>
+      <UIThemeView style={styles.header}>
         <Text style={styles.title}>관리자 대시보드</Text>
         <Text style={styles.subtitle}>{adminUsername}님</Text>
-        <Pressable onPress={handleLogout}>
+        <UIThemePressable onPress={handleLogout}>
           <Text style={styles.logoutLink}>로그아웃</Text>
-        </Pressable>
-      </View>
+        </UIThemePressable>
+      </UIThemeView>
 
-      <View style={styles.tabs}>
-        <Pressable style={[styles.tab, tab === 'users' && styles.tabActive]} onPress={() => setTab('users')}>
+      <UIThemeView style={styles.tabs}>
+        <UIThemePressable style={[styles.tab, tab === 'users' && styles.tabActive]} onPress={() => setTab('users')}>
           <Text style={[styles.tabText, tab === 'users' && styles.tabTextActive]}>
             유저 ({users.length})
           </Text>
-        </Pressable>
-        <Pressable style={[styles.tab, tab === 'diaries' && styles.tabActive]} onPress={() => setTab('diaries')}>
+        </UIThemePressable>
+        <UIThemePressable style={[styles.tab, tab === 'diaries' && styles.tabActive]} onPress={() => setTab('diaries')}>
           <Text style={[styles.tabText, tab === 'diaries' && styles.tabTextActive]}>
             일기 ({diaries.length})
           </Text>
-        </Pressable>
+        </UIThemePressable>
         {EXTRA_TABS.map((t) => (
-          <Pressable key={t.id} testID={`admin-tab-${t.id}`} style={[styles.tab, tab === t.id && styles.tabActive]} onPress={() => setTab(t.id)}>
+          <UIThemePressable key={t.id} testID={`admin-tab-${t.id}`} style={[styles.tab, tab === t.id && styles.tabActive]} onPress={() => setTab(t.id)}>
             <Text style={[styles.tabText, tab === t.id && styles.tabTextActive]}>{t.label}</Text>
-          </Pressable>
+          </UIThemePressable>
         ))}
-      </View>
+      </UIThemeView>
 
       {tab === 'items' && adminToken ? (
         <AdminItemsPanel token={adminToken} />
@@ -146,16 +147,16 @@ export default function AdminDashboardScreen() {
           contentContainerStyle={styles.list}
           ListEmptyComponent={<Text style={styles.empty}>유저가 없습니다.</Text>}
           renderItem={({ item }) => (
-            <View style={styles.row}>
-              <View style={styles.rowInfo}>
+            <UIThemeView style={styles.row}>
+              <UIThemeView style={styles.rowInfo}>
                 <Text style={styles.rowTitle}>{item.nickname ?? '(닉네임 없음)'}</Text>
                 <Text style={styles.rowMeta}>{item.email}</Text>
                 <Text style={styles.rowMeta}>{new Date(item.created_at).toLocaleString()}</Text>
-              </View>
-              <Pressable style={styles.deleteButton} onPress={() => handleDeleteUser(item)}>
+              </UIThemeView>
+              <UIThemePressable style={styles.deleteButton} onPress={() => handleDeleteUser(item)}>
                 <Text style={styles.deleteButtonText}>삭제</Text>
-              </Pressable>
-            </View>
+              </UIThemePressable>
+            </UIThemeView>
           )}
         />
       ) : (
@@ -167,8 +168,8 @@ export default function AdminDashboardScreen() {
           contentContainerStyle={styles.list}
           ListEmptyComponent={<Text style={styles.empty}>일기가 없습니다.</Text>}
           renderItem={({ item }) => (
-            <View style={styles.row}>
-              <View style={styles.rowInfo}>
+            <UIThemeView style={styles.row}>
+              <UIThemeView style={styles.rowInfo}>
                 <Text style={styles.rowTitle} numberOfLines={2}>
                   {item.content}
                 </Text>
@@ -176,15 +177,15 @@ export default function AdminDashboardScreen() {
                   {item.nickname ?? item.user_id} · {item.visibility}
                 </Text>
                 <Text style={styles.rowMeta}>{new Date(item.created_at).toLocaleString()}</Text>
-              </View>
-              <Pressable style={styles.deleteButton} onPress={() => handleDeleteDiary(item)}>
+              </UIThemeView>
+              <UIThemePressable style={styles.deleteButton} onPress={() => handleDeleteDiary(item)}>
                 <Text style={styles.deleteButtonText}>삭제</Text>
-              </Pressable>
-            </View>
+              </UIThemePressable>
+            </UIThemeView>
           )}
         />
       )}
-    </View>
+    </UIThemeView>
   );
 }
 

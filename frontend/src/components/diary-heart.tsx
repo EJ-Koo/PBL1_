@@ -1,6 +1,7 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import {useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Pressable,View} from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import {Text} from '@/components/app-text';
 import {authSession} from '@/lib/auth-session';
 import {getHeart,setHeart,type HeartState} from '@/lib/group-social-api';
@@ -25,12 +26,12 @@ export function DiaryHeart({groupId,diaryId}:{groupId:string;diaryId:string}){
   catch{if(alive.current&&revision===authSession.getRevision())setRecord(old=>({...old,error:true}));}
   finally{locked.current=false;if(alive.current)setBusy(false);}
  };
- return <View style={{flex:1,alignItems:'flex-start'}}>
-  <Pressable accessibilityRole="button" accessibilityLabel={error?t('하트 다시 불러오기'):t(value?.liked?'하트 취소, {count}개':'하트 누르기, {count}개',{count:value?.count??'…'})}
+ return <UIThemeView style={{flex:1,alignItems:'flex-start'}}>
+  <UIThemePressable accessibilityRole="button" accessibilityLabel={error?t('하트 다시 불러오기'):t(value?.liked?'하트 취소, {count}개':'하트 누르기, {count}개',{count:value?.count??'…'})}
    accessibilityState={{selected:value?.liked??false,busy,disabled:busy||(!value&&!error)}} disabled={busy||(!value&&!error)}
    onPress={()=>{if(error)setRetry(v=>v+1);else void toggle();}} style={{minHeight:40,minWidth:64,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:4}}>
    {busy?<ActivityIndicator color="#ffd1dc" size="small"/>:<Text style={{fontSize:22,color:value?.liked?'#ffadc0':'#f3f1f5'}}>{value?.liked?'♥':'♡'}</Text>}
    <Text style={{color:'#fff',fontSize:12}}>{error?t('다시 시도'):value?String(value.count):'…'}</Text>
-  </Pressable>
- </View>;
+  </UIThemePressable>
+ </UIThemeView>;
 }

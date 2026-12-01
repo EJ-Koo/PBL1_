@@ -4,9 +4,10 @@ import time
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 
 from app import ai_client
+from app import diary_keywords
 from app.config import settings
 from app.db import supabase
 from app.dependencies import get_current_user_id
@@ -327,7 +328,7 @@ def get_related_diaries(diary_id: UUID, user_id: str = Depends(get_current_user_
 
 
 @router.post("", response_model=Diary)
-def create_diary(diary: DiaryCreate, user_id: str = Depends(get_current_user_id)):
+def create_diary(diary: DiaryCreate, user_id: str = Depends(get_current_user_id), background_tasks: BackgroundTasks = None):
     group_ids = diary.group_ids if diary.visibility != "private" else []
     _assert_member_of_groups(group_ids, user_id)
     paths = diary.photo_paths or ([diary.photo_url] if diary.photo_url else [])
@@ -344,6 +345,8 @@ def create_diary(diary: DiaryCreate, user_id: str = Depends(get_current_user_id)
     created = result.data[0]
     _create_star_for_diary(created["id"], diary.content, user_id, diary.topic)
     _tag_diary_groups(created["id"], group_ids)
+    if background_tasks is not None:
+        background_tasks.add_task(diary_keywords.index_diaries, user_id, [str(created['id'])])
     response = _with_signed_photo_url(created)
     # 일기 저장 성공은 유지하고, 보상 장애 시 앱의 퀘스트 동기화로 다시 시도합니다.
     try:
@@ -355,7 +358,7 @@ def create_diary(diary: DiaryCreate, user_id: str = Depends(get_current_user_id)
 
 @router.patch("/{diary_id}", response_model=Diary)
 def update_diary(
-    diary_id: UUID, diary: DiaryUpdate, user_id: str = Depends(get_current_user_id)
+    diary_id: UUID, diary: DiaryUpdate, user_id: str = Depends(get_current_user_id), background_tasks: BackgroundTasks = None
 ):
     existing = _get_owned_diary(diary_id, user_id)
     if not _is_editable_today(existing["created_at"]):
@@ -398,6 +401,8 @@ def update_diary(
             }
         ).eq("diary_id", str(diary_id)).execute()
         ai_client.update_diary_layout(user_id, str(diary_id), update_data["content"])
+        if background_tasks is not None:
+            background_tasks.add_task(diary_keywords.index_diaries, user_id, [str(diary_id)])
 
     if "topic" in update_data:
         # 주제 원본은 DB. 예전 AI 저장소에도 맞춰 두어, DB 에서 지운 주제가 보충값으로 되살아나지 않게 한다.

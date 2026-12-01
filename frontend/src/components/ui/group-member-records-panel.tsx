@@ -1,4 +1,5 @@
-import { Pressable, View } from 'react-native';
+import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
+
 import { Text } from '@/components/app-text';
 import { ScrollView } from '@/components/app-scroll-view';
 import { DIARY_TOPICS } from '@/lib/special-planet';

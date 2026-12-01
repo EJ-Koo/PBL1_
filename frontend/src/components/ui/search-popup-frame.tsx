@@ -1,5 +1,6 @@
-import { StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import { UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
+import { StyleSheet } from 'react-native';
+import Svg, { Defs, LinearGradient, Stop } from 'react-native-svg';
 
 export function SearchPopupFrame() {
   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>

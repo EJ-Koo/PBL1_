@@ -94,6 +94,8 @@ export async function apiGoogleAuth(idToken: string) {
 }
 
 export type ApiStar = {
+  search_keywords?: string[];
+  search_keywords_pending?: boolean;
   id: string;
   diary_id: string;
   x: number;

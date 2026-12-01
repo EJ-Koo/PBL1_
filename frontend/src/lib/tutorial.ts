@@ -1,7 +1,7 @@
 import type { DiaryEntry } from '@/store/diary-context';
 import type { DiaryTopic } from './special-planet';
 
-export type TutorialScene = 'home' | 'write' | 'groups' | 'group' | 'group-write' | 'profile' | 'settings';
+export type TutorialScene = 'home' | 'write' | 'groups' | 'group' | 'group-write' | 'profile' | 'settings' | 'emotions';
 type Step = { id: string; scene: TutorialScene; title: string; body: string; event: string; requires?: 'text' | 'topic'; };
 export const TUTORIAL_STEPS: readonly Step[] = [
   {id:'welcome',scene:'home',title:'당신의 우주에 오신 걸 환영해요',body:'직접 눌러보며 오늘의 별일을 알아볼까요? 여기는 연습용 우주예요. 일기·사진·채팅은 실제 계정에 저장되지 않아요.',event:'next'},
@@ -38,20 +38,23 @@ export const TUTORIAL_STEPS: readonly Step[] = [
   {id:'profile-info',scene:'profile',title:'이름과 사진으로 나를 표현해요',body:'지금은 임시 프로필이에요. 실제 프로필은 그룹 목록 오른쪽 위에서 사진·닉네임·한 줄 소개를 수정할 수 있어요.',event:'next'},
   {id:'settings-open',scene:'home',title:'나에게 편한 화면으로',body:'왼쪽 위 메뉴를 눌러주세요.',event:'settings'},
   {id:'settings-info',scene:'settings',title:'글자 크기와 조작 민감도',body:'버튼으로 크기와 민감도를 연습해보세요. 연습 값은 실제 설정에 저장하지 않아요. 실제 메뉴 → 사용자 설정에서 바꿀 수 있어요.',event:'next'},
+  {id:'emotion-intro',scene:'emotions',title:'행성의 색으로 감정을 알아봐요',body:'일기를 분석한 감정을 10가지 색상 묶음으로 표현해요. 감정이 함께 담긴 기록은 보조색도 나타날 수 있어요. 다음을 눌러 색상표를 살펴보세요.',event:'next'},
+  {id:'emotion-colors',scene:'emotions',title:'색마다 담긴 감정을 살펴보세요',body:'색상표에서 감정 이름과 예시를 확인해보세요. 색만 외울 필요는 없어요. 일기 검색에서 감정 이름을 입력해서도 기록을 찾을 수 있어요.',event:'next'},
   {id:'finish',scene:'home',title:'이제 나만의 별일을 기록해보세요',body:'연습을 마쳤어요! 연습 글·사진·그룹·채팅은 모두 사라지고 원래 우주로 돌아가요. 메뉴에서 언제든 다시 시작할 수 있어요.',event:'finish'},
 ];
 
 export const TUTORIAL_CHAPTERS = [
   {id:'main',title:'나의 우주',body:'일기 쓰기, 퀘스트와 별자리 보기를 배워요.',start:'welcome',end:'constellation-info'},
   {id:'group',title:'함께하는 우주',body:'그룹 공유, 읽음 표시, 퀘스트와 그룹톡을 배워요.',start:'group-intro',end:'chat-welcome'},
-  {id:'settings',title:'나에게 맞추기',body:'프로필, 글자 크기와 조작 민감도를 살펴봐요.',start:'profile-open',end:'finish'},
+  {id:'settings',title:'나에게 맞추기',body:'프로필, 글자 크기와 조작 민감도를 살펴봐요.',start:'profile-open',end:'settings-info'},
+  {id:'emotions',title:'감정',body:'10가지 감정 묶음과 행성 색상의 의미를 알아봐요.',start:'emotion-intro',end:'finish'},
 ] as const;
 export type TutorialChapterId = typeof TUTORIAL_CHAPTERS[number]['id'];
 export type TutorialChapter = 'all' | TutorialChapterId;
 export function tutorialChapterProgress(state: TutorialState) {
   const chapter=TUTORIAL_CHAPTERS.find(item=>state.chapter==='all'
     ? state.step<=TUTORIAL_STEPS.findIndex(step=>step.id===item.end)
-    : item.id===state.chapter)??TUTORIAL_CHAPTERS[2];
+    : item.id===state.chapter)??TUTORIAL_CHAPTERS[TUTORIAL_CHAPTERS.length-1];
   const start=TUTORIAL_STEPS.findIndex(step=>step.id===chapter.start);
   const end=TUTORIAL_STEPS.findIndex(step=>step.id===chapter.end);
   return {chapter,index:TUTORIAL_CHAPTERS.indexOf(chapter),step:Math.min(end-start+1,state.step-start+1),total:end-start+1};
@@ -65,6 +68,19 @@ export function tutorialStep(state: TutorialState): Step {
 }
 
 export const TUTORIAL_GROUP_ID = 'tutorial-group';
+// Same 10 emotion groups/palette as ai/configs/planet_mapping.json + planet_visual.json.
+export const TUTORIAL_EMOTIONS = [
+  {id:'joy',name:'기쁨·즐거움',color:'#FFC93C',examples:'즐거움/신남, 기쁨, 행복, 흐뭇함, 뿌듯함'},
+  {id:'warmth',name:'감사·애정',color:'#FF9CC2',examples:'고마움, 아껴주는 마음, 환영/호의, 존경, 감동/감탄'},
+  {id:'calm',name:'평온·안심',color:'#3FCF8E',examples:'편안/쾌적, 안심/신뢰'},
+  {id:'curiosity',name:'기대·호기심',color:'#2EC4E8',examples:'기대감, 신기함/관심, 놀람, 깨달음, 비장함'},
+  {id:'anger',name:'분노·불만',color:'#E5383B',examples:'화남/분노, 짜증, 불평/불만, 지긋지긋함, 어이없음'},
+  {id:'contempt',name:'혐오·불신',color:'#8FA12A',examples:'증오/혐오, 역겨움, 한심함, 우쭐댐/무시함, 의심/불신'},
+  {id:'sadness',name:'슬픔·상실',color:'#3157E6',examples:'슬픔, 서러움, 절망, 불쌍함/연민, 안타까움/실망'},
+  {id:'anxiety',name:'불안·당황',color:'#B888FF',examples:'불안/걱정, 공포/무서움, 당황/난처, 경악'},
+  {id:'fatigue',name:'지침·무기력',color:'#C0773A',examples:'힘듦/지침, 귀찮음, 부담감/내키지 않음, 재미없음'},
+  {id:'shame',name:'부끄러움·자책',color:'#9E2266',examples:'부끄러움, 죄책감, 패배/자기혐오'},
+] as const;
 export const TUTORIAL_GROUP_NAME = '용사';
 export const TUTORIAL_MEMBERS = [
   {id:'tutorial-me',name:'나',color:'#ffffff',completed:false,known:true},

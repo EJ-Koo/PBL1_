@@ -16,7 +16,8 @@ const {getResponsiveLayout}=compile('../src/lib/responsive-layout.ts',pureRequir
 const {groupUniverseLayout}=compile('../src/lib/group-universe-layout.ts',pureRequire);
 function nodes(node){if(!node||typeof node!=='object')return [];if(Array.isArray(node))return node.flatMap(nodes);return [node,...nodes(node.props?.children)];}
 const uiRequire=name=>{
-  if(name==='react/jsx-runtime')return {jsx,jsxs:jsx,Fragment:'Fragment'};
+  if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable',UIThemeTouchableOpacity:'TouchableOpacity',UIThemePath:'Path',UIThemeRect:'Rect',UIThemeCircle:'Circle',UIThemeG:'G'};
+    if(name==='react/jsx-runtime')return {jsx,jsxs:jsx,Fragment:'Fragment'};
   if(name==='react')return {useState:initial=>[initial,()=>{}],useEffect(){}};
   if(name==='react-native')return {View:'View',Pressable:'Pressable',ActivityIndicator:'ActivityIndicator',Image:'Image',Platform:{OS:'web'},StyleSheet:{create:value=>value,absoluteFill:{position:'absolute',top:0,right:0,bottom:0,left:0}}};
   if(name==='@/components/app-text')return {Text:'Text'};

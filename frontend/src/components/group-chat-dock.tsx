@@ -1,7 +1,8 @@
+import { UIThemePressable } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { ScrollView, type ScrollViewHandle } from '@/components/app-scroll-view';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Keyboard, Platform, Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, Keyboard, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { Text, TextInput } from '@/components/app-text';
 import { GroupSendIcon } from '@/components/ui/group-universe-decoration';
@@ -89,18 +90,18 @@ export function GroupChatDock({ groupId, bottom, left, width, unread, onRead, in
         onScroll={event=>{const {layoutMeasurement,contentOffset,contentSize}=event.nativeEvent;nearBottom.current=layoutMeasurement.height+contentOffset.y>=contentSize.height-30;
           if(nearBottom.current && messages.length){void read(messages.at(-1)!.id).catch(()=>{});setHasNew(false);}}} scrollEventThrottle={100}
         onContentSizeChange={()=>{if(nearBottom.current)scroll.current?.scrollToEnd({animated:false});}}>
-        {more && <Pressable disabled={loading} onPress={()=>{nearBottom.current=false;setLoading(true);void load(messages[0]?.id);}}><Text style={styles.hint}>{t("이전 대화 더 보기")}</Text></Pressable>}
+        {more && <UIThemePressable disabled={loading} onPress={()=>{nearBottom.current=false;setLoading(true);void load(messages[0]?.id);}}><Text style={styles.hint}>{t("이전 대화 더 보기")}</Text></UIThemePressable>}
         {!messages.length && !error && <Text style={styles.hint}>{t(loading?'채팅을 불러오는 중…':'첫 이야기를 나눠보세요.')}</Text>}
         {messages.map((message,index)=><GroupChatMessage key={message.id} name={message.sender_id===profile?.user_id?t('나'):message.nickname??t('멤버')}
           body={message.body} createdAt={message.created_at} previousAt={messages[index-1]?.created_at} avatar={message.avatar_url} scale={scale} language={language}/>)}
       </ScrollView>
-      {hasNew && <Pressable onPress={()=>{nearBottom.current=true;scroll.current?.scrollToEnd({animated:true});if(messages.length)void read(messages.at(-1)!.id).catch(()=>{});setHasNew(false);}}><Text style={styles.hint}>{t("새 메시지 ↓")}</Text></Pressable>}
-    </>} error={error&&<Pressable accessibilityRole="button" onPress={()=>void load()} style={styles.errorPanel}><Text style={styles.error}>{error} · {t('다시 시도')}</Text></Pressable>}>
+      {hasNew && <UIThemePressable onPress={()=>{nearBottom.current=true;scroll.current?.scrollToEnd({animated:true});if(messages.length)void read(messages.at(-1)!.id).catch(()=>{});setHasNew(false);}}><Text style={styles.hint}>{t("새 메시지 ↓")}</Text></UIThemePressable>}
+    </>} error={error&&<UIThemePressable accessibilityRole="button" onPress={()=>void load()} style={styles.errorPanel}><Text style={styles.error}>{error} · {t('다시 시도')}</Text></UIThemePressable>}>
       <TextInput accessibilityLabel={t("그룹 채팅 메시지")} style={[styles.input,{paddingHorizontal:24*scale,fontSize:13*scale}]} placeholder={t("입력하세요")} placeholderTextColor="#fff" value={body} onChangeText={setBody} maxLength={2000}
         underlineColorAndroid="transparent" editable={!busy} returnKeyType="send" onSubmitEditing={()=>void send()}/>
-      <Pressable accessibilityRole="button" accessibilityLabel={t("메시지 보내기")} accessibilityState={{disabled:busy||!body.trim(),busy}} disabled={busy||!body.trim()} onPress={()=>void send()} style={[styles.send,{width:48*scale}]}>
+      <UIThemePressable accessibilityRole="button" accessibilityLabel={t("메시지 보내기")} accessibilityState={{disabled:busy||!body.trim(),busy}} disabled={busy||!body.trim()} onPress={()=>void send()} style={[styles.send,{width:48*scale}]}>
         {busy?<ActivityIndicator color="#fff" size="small"/>:<GroupSendIcon size={27*scale}/>}
-      </Pressable>
+      </UIThemePressable>
   </GroupChatFrame>;
 }
 const styles=StyleSheet.create({

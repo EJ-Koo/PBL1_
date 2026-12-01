@@ -1,5 +1,6 @@
+import { UIThemeView } from '@/components/ui-themed';
 import { useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, type View } from 'react-native';
 
 import { ScrollView, type ScrollViewHandle } from '@/components/app-scroll-view';
 
@@ -32,7 +33,7 @@ export function PhotoScrollStrip({ children, height, gap, scale }: {
     }
   };
 
-  return <View style={styles.container}>
+  return <UIThemeView style={styles.container}>
     <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false}
       nestedScrollEnabled directionalLockEnabled bounces={false}
       accessibilityLabel="일기 첨부 사진 목록" testID="diary-photo-scroll"
@@ -50,7 +51,7 @@ export function PhotoScrollStrip({ children, height, gap, scale }: {
       onScroll={event => setScrollX(event.nativeEvent.contentOffset.x)}>
       {children}
     </ScrollView>
-    <View ref={track} accessible focusable={canScroll} accessibilityRole="adjustable"
+    <UIThemeView ref={track} accessible focusable={canScroll} accessibilityRole="adjustable"
       accessibilityLabel="첨부 사진 가로 스크롤" accessibilityState={{ disabled: !canScroll }}
       accessibilityValue={{ min: 0, max: 100, now: percent }}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-disabled={!canScroll}
@@ -86,11 +87,11 @@ export function PhotoScrollStrip({ children, height, gap, scale }: {
           : offset + (event.key === 'ArrowRight' ? 1 : -1) * (height + gap));
       } }}
       style={styles.scrollbar} testID="diary-photo-scrollbar">
-      <View pointerEvents="none" style={[styles.track, { height: Math.max(5, 7 * scale) }]}>
-        <View style={[styles.thumb, { left: thumbLeft, width: thumbWidth }]} testID="diary-photo-scroll-thumb" />
-      </View>
-    </View>
-  </View>;
+      <UIThemeView pointerEvents="none" style={[styles.track, { height: Math.max(5, 7 * scale) }]}>
+        <UIThemeView style={[styles.thumb, { left: thumbLeft, width: thumbWidth }]} testID="diary-photo-scroll-thumb" />
+      </UIThemeView>
+    </UIThemeView>
+  </UIThemeView>;
 }
 
 const styles = StyleSheet.create({

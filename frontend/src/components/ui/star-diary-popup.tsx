@@ -1,10 +1,11 @@
+import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { useFontScale } from '@/hooks/use-font-scale';
 import { useLanguage } from '@/lib/language';
 import { ScrollView } from '@/components/app-scroll-view';
 import { DiaryHeart } from '@/components/diary-heart';
 import { useEffect, useState, type ReactNode } from 'react';
-import { BackHandler, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { BackHandler, Image, Platform, StyleSheet } from 'react-native';
+import Svg from 'react-native-svg';
 
 import { DesignFonts } from '@/constants/ui-design';
 import { Text } from '@/components/app-text';

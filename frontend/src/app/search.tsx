@@ -1,8 +1,9 @@
+import { UIThemeView } from '@/components/ui-themed';
 // 일기 검색 화면 경로(/search). 메뉴의 "일기 내용 검색"(키워드)과 달력 아이콘(/search?calendar=1)에서 열린다.
 // 독립 화면으로 두어서, 결과 → 행성 상세 → 뒤로 가기 하면 이 화면(검색어·결과 유지)으로 돌아온다.
 import { useEffect } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { View } from 'react-native';
+
 
 import { SearchScreen } from '@/components/search-screen';
 import { goBackSafe } from '@/lib/navigation';
@@ -20,7 +21,7 @@ export default function SearchRoute() {
   }, [isLoggedIn, isRestoring]);
 
   if (isRestoring || !isLoggedIn) {
-    return <View style={{ flex: 1, backgroundColor: '#05050A' }} />;
+    return <UIThemeView style={{ flex: 1, backgroundColor: '#05050A' }} />;
   }
 
   return (

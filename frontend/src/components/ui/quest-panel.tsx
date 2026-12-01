@@ -1,3 +1,4 @@
+import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { useState } from 'react';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text } from '@/components/app-text';
@@ -8,8 +9,8 @@ import { useLanguage } from '@/lib/language';
 import { confirmChoice } from '@/lib/notice';
 import type { MeteorQuest } from '@/lib/quest-api';
 import { useQuest } from '@/store/quest-context';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { Platform, StyleSheet } from 'react-native';
+import Svg from 'react-native-svg';
 
 import { QuestCardFrame, QuestDivider, QuestPanelFrame } from './quest-decoration';
 import { SpaceIcon } from './space-ui';

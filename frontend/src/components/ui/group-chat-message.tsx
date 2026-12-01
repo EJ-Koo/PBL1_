@@ -1,4 +1,5 @@
-import { View } from 'react-native';
+import { UIThemeView as View } from '@/components/ui-themed';
+
 import { Text } from '@/components/app-text';
 import { Avatar } from '@/components/ui/group-profile-control';
 import { chatTimestamp } from '@/lib/group-chat';

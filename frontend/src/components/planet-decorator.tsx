@@ -1,3 +1,4 @@
+import { UIThemePressable as Pressable, UIThemeTouchableOpacity as TouchableOpacity, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { CoinIcon } from '@/components/coin-icon';
 import { Text } from '@/components/app-text';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -13,8 +14,8 @@ import { DesignFonts } from '@/constants/ui-design';
 //  - 행성 하나에 표면 하나 + 효과 하나를 따로 고른다. 미리보기에는 둘 다 함께 보인다.
 //  - 구매·남은 개수·적용·해제 규칙은 두 카테고리가 같다(서버 표만 따로: planet_surfaces / planet_effects).
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { ActivityIndicator, Modal, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import Svg from 'react-native-svg';
 
 import { PlanetPreview } from '@/components/universe-scene';
 import { showMessage } from '@/lib/feedback';

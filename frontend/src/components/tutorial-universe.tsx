@@ -1,5 +1,6 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Asset } from 'expo-asset';
 import { Text, TextInput } from '@/components/app-text';
@@ -22,20 +23,20 @@ import { useFontScale } from '@/hooks/use-font-scale';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { allTopicStatus, groupTopicStatuses, selectMembers, TOPIC_CONCEPTS } from '@/lib/constellation';
 import { DIARY_TOPICS, type DiaryTopic } from '@/lib/special-planet';
-import { createTutorialState, groupPracticeStars, personalPracticeStars, reduceTutorial, TUTORIAL_GROUP_ID, TUTORIAL_GROUP_NAME, TUTORIAL_MEMBERS, TUTORIAL_STEPS, tutorialCanAdvance, tutorialStep, tutorialChapterProgress, type TutorialChapter } from '@/lib/tutorial';
+import { createTutorialState, groupPracticeStars, personalPracticeStars, reduceTutorial, TUTORIAL_GROUP_ID, TUTORIAL_GROUP_NAME, TUTORIAL_MEMBERS, TUTORIAL_STEPS, TUTORIAL_EMOTIONS, tutorialCanAdvance, tutorialStep, tutorialChapterProgress, type TutorialChapter } from '@/lib/tutorial';
 
 const noop = () => {};
 function Button({ label, onPress, active=false, disabled=false, compact=false }: {label:string;onPress:()=>void;active?:boolean;disabled?:boolean;compact?:boolean}) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled}
+  return <UIThemePressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled}
     onPress={onPress} style={({pressed})=>[styles.button,compact&&{paddingHorizontal:10},active&&styles.target,disabled&&styles.disabled,pressed&&{opacity:.65}]}>
     <Text style={[styles.buttonText,compact&&{fontSize:12,lineHeight:18}]}>{label}</Text>
-  </Pressable>;
+  </UIThemePressable>;
 }
 function Panel({title,children}:{title:string;children:ReactNode}) {
-  return <View style={styles.panel}>
+  return <UIThemeView style={styles.panel}>
     <Text accessibilityRole="header" style={styles.panelTitle}>{title}</Text>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.panelBody}>{children}</ScrollView>
-  </View>;
+  </UIThemeView>;
 }
 
 /** Presentation-only sandbox. Server composers, social hooks, quest providers,
@@ -72,7 +73,7 @@ export function TutorialUniverse({sceneId,onExit,chapter='all',onChooseChapter}:
   const hideGuide=()=>{Keyboard.dismiss();setHiddenGuideStep(step.id);};
   const advance=()=>{Keyboard.dismiss();if(step.event==='finish')onExit(true);else emit('next');};
   const hasNext=step.event==='next'||step.event==='finish';
-  const previewStep=['write-photo','recorded','main-quest-info','constellation-info','group-members-info','group-read-info','group-quest-info','group-constellation','chat-welcome','profile-info','settings-info'].includes(step.id);
+  const previewStep=['write-photo','recorded','main-quest-info','constellation-info','group-members-info','group-read-info','group-quest-info','group-constellation','chat-welcome','profile-info','settings-info','emotion-colors'].includes(step.id);
   const guideNext=()=>{if(hasNext&&!previewStep&&tutorialCanAdvance(state))advance();else hideGuide();};
   useEffect(()=>{
     if(Platform.OS!=='web')return;
@@ -107,12 +108,12 @@ export function TutorialUniverse({sceneId,onExit,chapter='all',onChooseChapter}:
   const footer=group?geometry.toggleBottom:layout.navHeight+layout.navBottom+14;
   const field=step.id.includes('text')?'text':step.id.includes('photo')?'photos':step.id.includes('topic')?'topics':
     step.event==='private'||(step.id==='group-share'&&!state.shared)?'audience':step.event==='publish'?'submit':undefined;
-  const profileButton=<View style={{position:'absolute',right:8,top:7}}>
+  const profileButton=<UIThemeView style={{position:'absolute',right:8,top:7}}>
     <Button label="내 프로필" onPress={()=>emit('profile')} active={step.event==='profile'} />
-  </View>;
-  return <View testID="tutorial-universe" style={styles.root}>
+  </UIThemeView>;
+  return <UIThemeView testID="tutorial-universe" style={styles.root}>
     <KeyboardAvoidingView style={styles.content} behavior={Platform.OS==='ios'?'padding':'height'}>
-      <View testID={`tutorial-step-${step.id}`} style={[styles.content,{marginBottom:guideBarHeight}]} onLayout={event=>setArea(event.nativeEvent.layout)}>
+      <UIThemeView testID={`tutorial-step-${step.id}`} style={[styles.content,{marginBottom:guideBarHeight}]} onLayout={event=>setArea(event.nativeEvent.layout)}>
         {writing?<DiaryWriteScreen diaryText={state.text} onChangeText={value=>dispatch({type:'text',value})}
           dateLabel="연습 일기 · 실제로 저장되지 않아요" photoCountLabel={`${state.photos.length}/5`}
           photos={state.photos} photoBusy={false} saving={false} highlight={field}
@@ -128,8 +129,14 @@ export function TutorialUniverse({sceneId,onExit,chapter='all',onChooseChapter}:
             profileControl={profileButton}
             groups={[{id:TUTORIAL_GROUP_ID,name:TUTORIAL_GROUP_NAME,stars:groupExamples,members:TUTORIAL_MEMBERS}]}
             onSelectGroup={()=>emit('group')} onAddGroup={noop} onJoinByCode={noop}/>
-          :step.scene==='profile'?<Panel title="연습 프로필">
-            <View style={styles.avatar}>{sampleAvatar?<Image source={samplePhoto} style={styles.photo}/>:<Text style={styles.avatarText}>나</Text>}</View>
+          :step.scene==='emotions'?<Panel title="감정과 행성 색상">
+            <Text style={styles.muted}>대표 감정은 행성의 주된 색으로, 함께 담긴 감정은 보조색으로 표현돼요.</Text>
+            {TUTORIAL_EMOTIONS.map(emotion=><UIThemeView key={emotion.id} testID={`tutorial-emotion-${emotion.id}`} style={{flexDirection:'row',gap:12,alignItems:'flex-start'}}>
+              <UIThemeView accessibilityLabel={emotion.name} style={{width:22,height:22,borderRadius:11,backgroundColor:emotion.color,marginTop:3,borderWidth:1,borderColor:'#ffffff80'}}/>
+              <UIThemeView style={{flex:1,minWidth:0}}><Text style={[styles.body,{fontWeight:'bold'}]}>{emotion.name}</Text><Text style={styles.muted}>{emotion.examples}</Text></UIThemeView>
+            </UIThemeView>)}
+          </Panel>:step.scene==='profile'?<Panel title="연습 프로필">
+            <UIThemeView style={styles.avatar}>{sampleAvatar?<Image source={samplePhoto} style={styles.photo}/>:<Text style={styles.avatarText}>나</Text>}</UIThemeView>
             <Button label="연습 사진으로 바꾸기" onPress={()=>setSampleAvatar(value=>!value)}/>
             <Text style={styles.body}>닉네임 · 최대 8자</Text>
             <TextInput accessibilityLabel="연습 닉네임" value={nickname} maxLength={8} onChangeText={setNickname} style={styles.input}/>
@@ -138,12 +145,12 @@ export function TutorialUniverse({sceneId,onExit,chapter='all',onChooseChapter}:
             <Text style={styles.muted}>실제 프로필은 바뀌지 않아요.</Text>
           </Panel>:step.scene==='settings'?<Panel title="메뉴 → 사용자 설정">
             <Text style={styles.body}>글자 크기 · 80~120%</Text>
-            <View style={styles.row}><Button label="글자 줄이기" onPress={()=>setFontPercent(value=>Math.max(80,value-10))}/>
-              <Text style={styles.body}>{fontPercent}%</Text><Button label="글자 키우기" onPress={()=>setFontPercent(value=>Math.min(120,value+10))}/></View>
+            <UIThemeView style={styles.row}><Button label="글자 줄이기" onPress={()=>setFontPercent(value=>Math.max(80,value-10))}/>
+              <Text style={styles.body}>{fontPercent}%</Text><Button label="글자 키우기" onPress={()=>setFontPercent(value=>Math.min(120,value+10))}/></UIThemeView>
             <Text style={[styles.body,{fontSize:18*fontPercent/100,lineHeight:28*fontPercent/100}]}>기록할수록 커지는 나만의 우주</Text>
             <Text style={styles.body}>우주 조작 민감도 · {sensitivity.toFixed(1)}×</Text>
-            <View style={styles.row}><Button label="민감도 줄이기" onPress={()=>setSensitivity(value=>Math.max(.1,Math.round((value-.1)*10)/10))}/>
-              <Button label="민감도 키우기" onPress={()=>setSensitivity(value=>Math.min(1.5,Math.round((value+.1)*10)/10))}/></View>
+            <UIThemeView style={styles.row}><Button label="민감도 줄이기" onPress={()=>setSensitivity(value=>Math.max(.1,Math.round((value-.1)*10)/10))}/>
+              <Button label="민감도 키우기" onPress={()=>setSensitivity(value=>Math.min(1.5,Math.round((value+.1)*10)/10))}/></UIThemeView>
             <Text style={styles.muted}>연습 값이에요. 실제 설정은 유지돼요.</Text>
           </Panel>:<>
             <UniverseCanvas entries={entries} topicFilter={constellationOn?activeTopic:null} sceneKey={`tutorial-${sceneId.replace(/:/g,'-')}:${group?'group':'home'}`}
@@ -156,23 +163,23 @@ export function TutorialUniverse({sceneId,onExit,chapter='all',onChooseChapter}:
               :<HomeHud scale={layout.scale} menuVisible={false} highlight={step.event==='quest'?'quest':step.event==='settings'?'menu':undefined} onToggleMenu={()=>emit('settings')} onCloseMenu={noop}
               starCount={entries.length} coinCount={0} checkCount={state.personal?1:0} onStats={noop} onQuest={()=>emit('quest')}
               menuProps={{onSearch:noop,onCalendar:noop,onLogout:noop,sensitivity:1,onSensitivity:noop}}/>}
-            {!group&&!personalEntries.length&&<View pointerEvents="none" style={styles.empty}><Text style={styles.muted}>아직 별이 없어요. 첫 이야기를 기록해보세요.</Text></View>}
-            {constellationOn?<View onLayout={group?event=>setGroupInfoHeight(event.nativeEvent.layout.height):undefined}
+            {!group&&!personalEntries.length&&<UIThemeView pointerEvents="none" style={styles.empty}><Text style={styles.muted}>아직 별이 없어요. 첫 이야기를 기록해보세요.</Text></UIThemeView>}
+            {constellationOn?<UIThemeView onLayout={group?event=>setGroupInfoHeight(event.nativeEvent.layout.height):undefined}
               style={[styles.constellation,{bottom:group?geometry.infoBottom:footer,left:group?geometry.infoLeft:12,width:group?geometry.infoWidth:Math.min(410,area.width-24),maxHeight:Math.min(area.height*.43,360*layout.scale)},group&&{backgroundColor:'transparent',borderRadius:0}]}>
               <ScrollView><ConstellationPanel scale={Math.min(layout.scale,1)} intro={group?'용사 · 기타 예시 별 15개':`${topicLabel} · 내가 쓴 별 1개 + 예시 별 4개`}
                 statuses={statuses} topic={activeTopic} templateId={template?.id??null} members={members.map(entry=>({id:entry.id,createdAt:entry.createdAt,color:entry.color}))}
                 collapsed={false} onToggleCollapsed={noop}
                 onSelectTopic={topic=>setShapeChoice({step:step.id,topic,templateId:null})}
                 onSelectTemplate={shape=>setShapeChoice({step:step.id,topic:shape.topic,templateId:shape.id})} onOpenEntry={noop}/></ScrollView>
-            </View>:!group&&step.id==='constellation'&&<View style={[styles.shortcut,{bottom:footer}]}>
+            </UIThemeView>:!group&&step.id==='constellation'&&<UIThemeView style={[styles.shortcut,{bottom:footer}]}>
               <ConstellationModeToggle scale={layout.scale} active={false} highlightConstellation onChange={()=>emit('constellation')}/>
-            </View>}
-            {group&&<View pointerEvents="box-none" style={{position:'absolute',bottom:geometry.toggleBottom,left:layout.chromeLeft,width:layout.chromeWidth,alignItems:'center'}}>
+            </UIThemeView>}
+            {group&&<UIThemeView pointerEvents="box-none" style={{position:'absolute',bottom:geometry.toggleBottom,left:layout.chromeLeft,width:layout.chromeWidth,alignItems:'center'}}>
               <ConstellationModeToggle scale={layout.scale} active={constellationOn} universeLabel="그룹 우주" onChange={noop}/>
-            </View>}
-            {step.event==='read'&&<View style={[styles.shortcut,{bottom:footer+12}]}>
+            </UIThemeView>}
+            {step.event==='read'&&<UIThemeView style={[styles.shortcut,{bottom:footer+12}]}>
               <Button active label={group?'멤버의 새 별 열기':'연습 별 열기'} onPress={()=>emit('read',group?state.unread[0]:state.personal?.id)}/>
-            </View>}
+            </UIThemeView>}
             {currentEntry&&closedPopup!==currentEntry.id&&<StarDiaryPopup entry={currentEntry}
               anchor={anchor?.id===currentEntry.id?anchor:{id:currentEntry.id,x:area.width/2,y:area.height*.55,radius:14,visible:true}}
               viewport={{...area,topInset:group?geometry.panelTop+4*layout.scale:layout.headerTop+layout.hudHeight+12,bottomInset:group?geometry.popupBottom:footer}}
@@ -181,7 +188,7 @@ export function TutorialUniverse({sceneId,onExit,chapter='all',onChooseChapter}:
               reaction={<Text style={{color:'#fff',fontSize:14}}>♡ 0</Text>}/>
             }
             {step.id==='main-quest-info'&&<Panel title="오늘의 별 띄우기">
-              <Text style={styles.body}>일기 한 편 남기기 · 1/1</Text><View style={styles.progress}><View style={styles.progressFill}/></View>
+              <Text style={styles.body}>일기 한 편 남기기 · 1/1</Text><UIThemeView style={styles.progress}><UIThemeView style={styles.progressFill}/></UIThemeView>
               <Text style={styles.body}>오늘의 임무 완료 ✓</Text>
             </Panel>}
             {step.id==='group-members-info'&&<GroupMembersPanel scale={layout.scale}
@@ -202,39 +209,39 @@ export function TutorialUniverse({sceneId,onExit,chapter='all',onChooseChapter}:
                 <TextInput accessibilityLabel="연습 채팅 입력" placeholder="입력하세요" placeholderTextColor="#bbb" value={state.chat}
                   editable={step.id==='chat-send'} onChangeText={value=>dispatch({type:'chat',value})} maxLength={2000}
                   style={{flex:1,minWidth:0,minHeight:44,paddingVertical:16,paddingHorizontal:24*layout.scale,fontSize:13*layout.scale,color:'#fff'}}/>
-                <Pressable accessibilityRole="button" accessibilityLabel="메시지 보내기" disabled={!state.chat.trim()} onPress={()=>emit('chat-send')}
-                  style={{width:48*layout.scale,minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'}}><GroupSendIcon size={27*layout.scale}/></Pressable>
+                <UIThemePressable accessibilityRole="button" accessibilityLabel="메시지 보내기" disabled={!state.chat.trim()} onPress={()=>emit('chat-send')}
+                  style={{width:48*layout.scale,minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'}}><GroupSendIcon size={27*layout.scale}/></UIThemePressable>
             </GroupChatFrame>}
           </>}
-        {!writing&&step.scene!=='settings'&&step.scene!=='profile'&&(!group||step.id==='group-write')&&<>
+        {!writing&&step.scene!=='settings'&&step.scene!=='profile'&&step.scene!=='emotions'&&(!group||step.id==='group-write')&&<>
           <UniverseBottomNav activeScreen={group||step.scene==='groups'?'group':'home'} highlight={navId??undefined} onDiary={()=>emit('write')} onHome={noop} onGroup={()=>emit('groups')}/>
         </>}
-      </View>
-      {!guideOpen&&<View testID="tutorial-guide-controls" pointerEvents="box-none" style={[styles.guideControls,{bottom:insets.bottom+16}]}>
+      </UIThemeView>
+      {!guideOpen&&<UIThemeView testID="tutorial-guide-controls" pointerEvents="box-none" style={[styles.guideControls,{bottom:insets.bottom+16}]}>
         <Button compact label="설명 보기" onPress={()=>{Keyboard.dismiss();setHiddenGuideStep(null);}}/>
         {hasNext&&<Button compact label={step.event==='finish'?'완료':'다음'} active disabled={!tutorialCanAdvance(state)} onPress={advance}/>}
         <Button compact label="종료하기" onPress={quit}/>
-      </View>}
+      </UIThemeView>}
     </KeyboardAvoidingView>
-    {guideOpen&&<View testID="tutorial-guide-overlay" style={styles.guideOverlay}>
-      <View pointerEvents="none" style={styles.guideBackdrop}/>
-      <View testID="tutorial-guide-dialog" accessibilityViewIsModal role="dialog" aria-modal
+    {guideOpen&&<UIThemeView testID="tutorial-guide-overlay" style={styles.guideOverlay}>
+      <UIThemeView pointerEvents="none" style={styles.guideBackdrop}/>
+      <UIThemeView testID="tutorial-guide-dialog" accessibilityViewIsModal role="dialog" aria-modal
         accessibilityLabel={step.title} style={[styles.guide,{maxHeight:Math.max(120,height-insets.top-insets.bottom-48)}]}>
-        <View style={styles.guideHeading}>
+        <UIThemeView style={styles.guideHeading}>
           <Text style={styles.badge}>{progress.index+1}. {progress.chapter.title} · {progress.step}/{progress.total}</Text>
           <Button label="종료하기" onPress={quit}/>
-        </View>
+        </UIThemeView>
         <ScrollView style={{flexGrow:0,flexShrink:1,maxHeight:Math.min(240,height*.32)}} keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:12}} accessibilityLiveRegion="polite">
           <Text accessibilityRole="header" style={styles.guideTitle}>{step.title}</Text>
           <Text style={styles.body}>{step.body}</Text>
         </ScrollView>
-        <View style={styles.guideActions}>
+        <UIThemeView style={styles.guideActions}>
           {step.event==='finish'&&onChooseChapter&&<Button label="챕터 선택" onPress={onChooseChapter}/>}
           <Button label={step.event==='finish'?'나의 우주로 돌아가기':'다음'} active onPress={guideNext}/>
-        </View>
-      </View>
-    </View>}
-  </View>;
+        </UIThemeView>
+      </UIThemeView>
+    </UIThemeView>}
+  </UIThemeView>;
 }
 
 const styles=StyleSheet.create({

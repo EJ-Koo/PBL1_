@@ -1,5 +1,6 @@
-import { StyleSheet, View } from 'react-native';
-import Svg, { Path, Text as SvgText } from 'react-native-svg';
+import { UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
+import { StyleSheet } from 'react-native';
+import Svg, { Text as SvgText } from 'react-native-svg';
 import { Text } from '@/components/app-text';
 import { DesignFonts } from '@/constants/ui-design';
 import { GroupHeaderFrame } from './group-decoration';

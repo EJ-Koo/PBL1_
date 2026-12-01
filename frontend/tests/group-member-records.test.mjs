@@ -42,6 +42,7 @@ function fixture(width=1440,oldServer=false){
   };
   const {GroupExperience}=compile('../src/components/group-experience.tsx',name=>{
     if(name==='react')return react;
+    if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable',UIThemeTouchableOpacity:'TouchableOpacity',UIThemePath:'Path',UIThemeRect:'Rect',UIThemeCircle:'Circle',UIThemeG:'G'};
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx,Fragment:'Fragment'};
     if(name==='react-native')return {View:'View',Pressable:'Pressable',Platform:{OS:'web'},StyleSheet:{create:value=>value},useWindowDimensions:()=>({width,height:900})};
     if(names[name])return Object.fromEntries(names[name].map(value=>[value,value]));

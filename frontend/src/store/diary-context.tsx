@@ -37,6 +37,8 @@ export type Visibility = 'public' | 'friends' | 'private';
 export type DiaryPhoto = { id: string; uri: string; path?: string };
 
 export type DiaryEntry = {
+  searchKeywords?: string[];
+  searchKeywordsPending?: boolean;
   id: string;
   authorId: string;
   text: string;
@@ -165,6 +167,8 @@ export function toEntry(diary: ApiDiary, colorIndex: number, star?: ApiStar): Di
     id: diary.id,
     authorId: diary.user_id,
     text: diary.content,
+    searchKeywords: star?.search_keywords ?? [],
+    searchKeywordsPending: star?.search_keywords_pending ?? false,
     photoUri: photos[0]?.uri ?? null,
     photos,
     visibility: diary.visibility,
@@ -425,6 +429,8 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
                 ? {
                     ...e,
                     text: updated.content,
+                    searchKeywords: updated.content === e.text ? e.searchKeywords : [],
+                    searchKeywordsPending: updated.content === e.text ? e.searchKeywordsPending : true,
                     photoUri: updatedPhotos[0]?.uri ?? null,
                     photos: updatedPhotos,
                     visibility: updated.visibility,
@@ -443,7 +449,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
             setEntries((prev) =>
               prev.map((e) =>
                 e.id === id
-                  ? { ...e, color: planet.base_color, brightness: star.brightness, planet, effect: asSpecialType(star.effect), surface: asSurfaceStyle(star.surface) }
+                  ? { ...e, color: planet.base_color, brightness: star.brightness, planet, effect: asSpecialType(star.effect), surface: asSurfaceStyle(star.surface), searchKeywords: star.search_keywords ?? [], searchKeywordsPending: star.search_keywords_pending ?? false }
                   : e
               )
             );

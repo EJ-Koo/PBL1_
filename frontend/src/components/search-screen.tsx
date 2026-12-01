@@ -1,8 +1,9 @@
+import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { Text, TextInput } from '@/components/app-text';
 // Shared by the diary-search popup and the /search route.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, Keyboard, Pressable, StyleSheet, View, type ViewToken } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { FlatList, Image, Keyboard, StyleSheet, type ViewToken } from 'react-native';
+import Svg from 'react-native-svg';
 import { SearchResultPlanet } from '@/components/ui/search-result-planet';
 import { recentSearchLabel, type RecentSearch, type SearchQuery } from '@/lib/search-history';
 import { SearchCalendar } from '@/components/search-calendar';
@@ -10,6 +11,8 @@ import { DesignFonts } from '@/constants/ui-design';
 import { addRecentSearch, clearRecentSearches, formatDateKey, loadRecentSearches, makeSnippet,
   removeRecentSearch, searchEntries, toDateKey } from '@/lib/search';
 import { useDiary, type DiaryEntry } from '@/store/diary-context';
+import { apiListStars, type ApiStar } from '@/lib/api';
+import { searchMatchLabels } from '@/lib/diary-search';
 
 const PREVIEW_VIEWABILITY = { itemVisiblePercentThreshold: 10 };
 
@@ -22,7 +25,32 @@ function SearchSymbol({ calendar = false }: { calendar?: boolean }) {
   </Svg>;
 }
 export function SearchScreen({ onBack, onOpenEntry, initialCalendarOpen = false, embedded = false }: Props) {
-  const { entries } = useDiary();
+  const { entries, accessToken } = useDiary();
+  const [metadata, setMetadata] = useState<{ scope: string; stars: Record<string, ApiStar> }>({ scope: '', stars: {} });
+  const entryVersion = JSON.stringify(entries.map(entry => [entry.id, entry.text]));
+  const metadataScope = `${accessToken ?? ''}:${entryVersion}`;
+  useEffect(() => {
+    if (!accessToken) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    const load = async () => {
+      try {
+        const stars = await apiListStars(accessToken);
+        if (!alive) return;
+        setMetadata({ scope: metadataScope, stars: Object.fromEntries(stars.map(star => [star.diary_id, star])) });
+        // Background indexing is batched. Never trigger inference per keystroke.
+        if (stars.some(star => star.search_keywords_pending) && ++attempts < 6) timer = setTimeout(load, 10000);
+      } catch { /* Keep the already loaded body/emotion search usable offline. */ }
+    };
+    void load();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [accessToken, metadataScope]);
+  const searchableEntries = useMemo(() => entries.map(entry => {
+    const star = metadata.scope === metadataScope ? metadata.stars[entry.id] : undefined;
+    return star ? { ...entry, planet: star.planet ?? entry.planet, searchKeywords: star.search_keywords ?? entry.searchKeywords,
+      searchKeywordsPending: star.search_keywords_pending ?? entry.searchKeywordsPending } : entry;
+  }), [entries, metadata, metadataScope]);
   const [keyword, setKeyword] = useState('');
   const [dateKey, setDateKey] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(initialCalendarOpen);
@@ -60,9 +88,9 @@ export function SearchScreen({ onBack, onOpenEntry, initialCalendarOpen = false,
   const markedDays = useMemo(() => new Set(entries.map(entry => toDateKey(entry.createdAt))), [entries]);
   const isSearching = keyword.trim().length > 0 || dateKey !== null;
   const results = useMemo(() => {
-    const matches = searchEntries(entries, keyword, dateKey);
+    const matches = searchEntries(searchableEntries, keyword, dateKey);
     return isSearching ? matches : matches.slice(0, 5);
-  }, [entries, keyword, dateKey, isSearching]);
+  }, [searchableEntries, keyword, dateKey, isSearching]);
   const saveSearch = async (query: SearchQuery = { keyword, dateKey }) => {
     cancelPendingHistory();
     Keyboard.dismiss();
@@ -88,7 +116,7 @@ export function SearchScreen({ onBack, onOpenEntry, initialCalendarOpen = false,
         ListHeaderComponent={<>
           <View style={styles.box}>
             <SearchSymbol />
-            <TextInput accessibilityLabel="일기 키워드 검색" style={styles.input} placeholder="키워드 검색" placeholderTextColor="#8b94a3"
+            <TextInput accessibilityLabel="일기 본문, 감정, AI 키워드 검색" style={styles.input} placeholder="본문 · 감정 · AI 키워드 검색" placeholderTextColor="#8b94a3"
               value={keyword} onChangeText={setKeyword} onSubmitEditing={() => { void saveSearch(); }} returnKeyType="search" />
             {!!keyword && <Pressable accessibilityLabel="검색어 지우기" onPress={() => setKeyword('')} hitSlop={8}><Text style={styles.clearText}>×</Text></Pressable>}
           </View>
@@ -123,6 +151,7 @@ export function SearchScreen({ onBack, onOpenEntry, initialCalendarOpen = false,
             </View>}
           </View>
           <Text style={styles.resultHeading}>{isSearching ? `검색 결과 ${results.length}개` : '최근 일기'}</Text>
+          {searchableEntries.some(entry => entry.searchKeywordsPending) && <Text style={styles.recentEmpty}>일부 AI 키워드를 준비하고 있어요. 본문과 감정으로는 바로 검색할 수 있어요.</Text>}
         </>}
         ListEmptyComponent={<Text style={styles.emptyText}>{isSearching ? '조건에 맞는 일기가 없어요.' : '아직 작성한 일기가 없어요.'}</Text>}
         renderItem={({ item, index }) => {
@@ -144,6 +173,7 @@ export function SearchScreen({ onBack, onOpenEntry, initialCalendarOpen = false,
               <Text style={styles.resultText} numberOfLines={1}>{snippet.before}
                 {snippet.match ? <Text style={styles.highlight}>{snippet.match}</Text> : null}{snippet.after}
               </Text>
+              {searchMatchLabels(item, keyword).length > 0 && <Text style={styles.resultDate} numberOfLines={1}>일치한 감정·키워드: {searchMatchLabels(item, keyword).join(', ')}</Text>}
             </View>
             {!!item.photoUri && <Image source={{ uri: item.photoUri }} style={styles.thumbnail} />}
           </Pressable>;

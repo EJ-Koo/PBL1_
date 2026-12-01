@@ -4,16 +4,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { parseSearchHistory, rememberSearch, type RecentSearch, type SearchQuery } from './search-history';
 
-import type { DiaryEntry } from '@/store/diary-context';
+export { searchEntries, toDateKey } from './diary-search';
 
 // 날짜는 기기 시간(한국에서는 KST) 기준 'YYYY-MM-DD' 문자열로 비교한다.
 // 서버의 created_at은 UTC라 그대로 자르면 새벽 0~9시 일기가 전날로 잡히기 때문.
-export function toDateKey(timestamp: number): string {
-  const d = new Date(timestamp);
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mm}-${dd}`;
-}
 
 export function formatDateKey(dateKey: string): string {
   const [y, m, d] = dateKey.split('-').map(Number);
@@ -25,17 +19,6 @@ function normalize(text: string): string {
 }
 
 // 키워드와 날짜는 둘 다 지정되면 두 조건을 모두 만족하는 일기만 남긴다. 결과는 최신순.
-export function searchEntries(
-  entries: DiaryEntry[],
-  keyword: string,
-  dateKey: string | null
-): DiaryEntry[] {
-  const q = normalize(keyword);
-  return entries
-    .filter((e) => (q ? e.text.toLowerCase().includes(q) : true))
-    .filter((e) => (dateKey ? toDateKey(e.createdAt) === dateKey : true))
-    .sort((a, b) => b.createdAt - a.createdAt);
-}
 
 export type Snippet = { before: string; match: string; after: string };
 

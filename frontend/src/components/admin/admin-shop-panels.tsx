@@ -1,9 +1,10 @@
+import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
 // [ADDED 2026-11-07] 관리자 화면: 상점 아이템 · 사용자 코인 · 설정값.
 // 저장하면 서버(Supabase)에 바로 반영되고, 앱은 다음에 상점을 열 때 새 값을 받는다.
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Switch } from 'react-native';
 
 import { confirmChoice, showNotice } from '@/lib/notice';
 import { CURSOR_STYLES, STARDUST, STARTER_CURSOR_ID, cursorEffect, type CursorStyle } from '@/lib/cursor-items';
@@ -69,7 +70,7 @@ function Field({
   testID?: string;
 }) {
   return (
-    <View style={styles.field}>
+    <UIThemeView style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
       <TextInput
         testID={testID}
@@ -83,7 +84,7 @@ function Field({
         autoCapitalize="none"
         placeholderTextColor="#666"
       />
-    </View>
+    </UIThemeView>
   );
 }
 
@@ -95,13 +96,13 @@ function Button({ label, onPress, kind = 'primary', disabled, testID }: {
   testID?: string;
 }) {
   return (
-    <Pressable
+    <UIThemePressable
       testID={testID}
       disabled={disabled}
       onPress={onPress}
       style={[styles.button, kind === 'ghost' && styles.buttonGhost, kind === 'danger' && styles.buttonDanger, disabled && styles.buttonDisabled]}>
       <Text style={[styles.buttonText, kind !== 'primary' && styles.buttonTextAlt]}>{label}</Text>
-    </Pressable>
+    </UIThemePressable>
   );
 }
 
@@ -184,41 +185,41 @@ function ItemEditor({ initial, isNew, onSave, onCancel }: {
   const [saving, setSaving] = useState(false);
   const set = (k: keyof ItemForm) => (v: string) => setF((p) => ({ ...p, [k]: v }));
   return (
-    <View style={styles.editor}>
+    <UIThemeView style={styles.editor}>
       {isNew && <Field label="id (영문 소문자·숫자·_-, 나중에 못 바꿈)" value={f.id} onChange={set('id')} testID="item-id" />}
       {isNew && (
-        <View style={styles.rowWrap}>
+        <UIThemeView style={styles.rowWrap}>
           {(['equip', 'consumable'] as const).map((k) => (
             <Button key={k} label={k === 'equip' ? '장착 아이템' : '소모품'} kind={f.kind === k ? 'primary' : 'ghost'} onPress={() => setF((p) => ({ ...p, kind: k }))} />
           ))}
-        </View>
+        </UIThemeView>
       )}
-      <View style={styles.rowWrap}>
-        <View style={styles.flex1}><Field label="아이콘" value={f.icon} onChange={set('icon')} /></View>
-        <View style={styles.flex3}><Field label="이름" value={f.name} onChange={set('name')} testID="item-name" /></View>
-      </View>
+      <UIThemeView style={styles.rowWrap}>
+        <UIThemeView style={styles.flex1}><Field label="아이콘" value={f.icon} onChange={set('icon')} /></UIThemeView>
+        <UIThemeView style={styles.flex3}><Field label="이름" value={f.name} onChange={set('name')} testID="item-name" /></UIThemeView>
+      </UIThemeView>
       <Field label="아이템 설명 (최대 200자)" value={f.description} onChange={set('description')} multiline maxLength={200} testID="item-description" />
       <Text style={styles.help}>{f.description.length}/200자 · 줄바꿈을 사용할 수 있어요. 저장 후 상점을 다시 열면 반영됩니다.</Text>
-      <View style={styles.rowWrap}>
-        <View style={styles.flex1}><Field label="가격" value={f.price} onChange={set('price')} numeric testID="item-price" /></View>
-        <View style={styles.flex1}><Field label="정렬 순서" value={f.sort_order} onChange={set('sort_order')} numeric /></View>
-        <View style={styles.flex1}><Field label={f.kind === 'equip' ? '칸(slot)' : '칸(선택, 행성 효과는 planet_effect)'} value={f.slot} onChange={set('slot')} /></View>
-      </View>
+      <UIThemeView style={styles.rowWrap}>
+        <UIThemeView style={styles.flex1}><Field label="가격" value={f.price} onChange={set('price')} numeric testID="item-price" /></UIThemeView>
+        <UIThemeView style={styles.flex1}><Field label="정렬 순서" value={f.sort_order} onChange={set('sort_order')} numeric /></UIThemeView>
+        <UIThemeView style={styles.flex1}><Field label={f.kind === 'equip' ? '칸(slot)' : '칸(선택, 행성 효과는 planet_effect)'} value={f.slot} onChange={set('slot')} /></UIThemeView>
+      </UIThemeView>
       {f.slot.trim() === 'cursor' ? <>
         <Text style={styles.fieldLabel}>커서 모양</Text>
-        <View style={styles.rowWrap}>
+        <UIThemeView style={styles.rowWrap}>
           {(Object.keys(CURSOR_STYLES) as CursorStyle[]).map(style =>
             <Button key={style} label={CURSOR_STYLES[style]} testID={`cursor-style-${style}`}
               kind={f.cursorStyle === style ? 'primary' : 'ghost'}
               onPress={() => setF(prev => ({ ...prev, cursorStyle: style }))} />)}
-        </View>
+        </UIThemeView>
         {!['astronaut_blue', 'astronaut_pink', 'ufo_mint'].includes(f.cursorStyle) && <Field label="빛 색상 (#RRGGBB)" value={f.cursorColor} onChange={set('cursorColor')} testID="cursor-color" />}
       </> : <Field label='효과 JSON (예: {"type":"background","tint":"#0B2A6B","opacity":0.45})' value={f.effect} onChange={set('effect')} multiline />}
-      <View style={styles.switchRow}>
+      <UIThemeView style={styles.switchRow}>
         <Text style={styles.fieldLabel}>상점에서 판매</Text>
         <Switch value={f.is_active} onValueChange={(v) => setF((p) => ({ ...p, is_active: v }))} />
-      </View>
-      <View style={styles.rowWrap}>
+      </UIThemeView>
+      <UIThemeView style={styles.rowWrap}>
         <Button label="취소" kind="ghost" onPress={onCancel} />
         <Button
           testID="item-save"
@@ -230,8 +231,8 @@ function ItemEditor({ initial, isNew, onSave, onCancel }: {
             setSaving(false);
           }}
         />
-      </View>
-    </View>
+      </UIThemeView>
+    </UIThemeView>
   );
 }
 
@@ -260,20 +261,20 @@ export function AdminItemsPanel({ token }: { token: string }) {
   return (
     <ScrollView contentContainerStyle={styles.list}>
       <Text style={styles.help}>값을 바꾸고 저장하면 앱 상점에 바로 반영됩니다. 판매를 끄면 새로 살 수 없지만, 이미 산 사람은 계속 씁니다.</Text>
-      <View style={styles.rowWrap}>
+      <UIThemeView style={styles.rowWrap}>
         <Button label="+ 새 아이템" onPress={() => setEditing('__new__')} testID="item-new" />
         <Button label="+ 새 커서" onPress={() => setEditing('new:cursor')} testID="cursor-new" />
         <Button label={loading ? '불러오는 중…' : '새로고침'} kind="ghost" onPress={reload} />
-      </View>
+      </UIThemeView>
       {editing === '__new__' && <ItemEditor initial={toForm()} isNew onSave={(f) => save(f, true)} onCancel={() => setEditing(null)} />}
       {editing === 'new:cursor' && <ItemEditor initial={{ ...toForm(), slot: 'cursor', icon: '✦' }} isNew onSave={f => save(f, true)} onCancel={() => setEditing(null)} />}
       {items.map((item) =>
         editing === item.id ? (
           <ItemEditor key={item.id} initial={toForm(item)} isNew={false} onSave={(f) => save(f, false)} onCancel={() => setEditing(null)} />
         ) : (
-          <View key={item.id} style={styles.row} testID={`admin-item-${item.id}`}>
+          <UIThemeView key={item.id} style={styles.row} testID={`admin-item-${item.id}`}>
             <Text style={styles.icon}>{item.icon}</Text>
-            <View style={styles.rowInfo}>
+            <UIThemeView style={styles.rowInfo}>
               <Text style={styles.rowTitle}>
                 {item.name} · {item.id === STARTER_CURSOR_ID ? '기본 제공' : `🪙 ${item.price} ${item.is_active ? '' : '(판매 중지)'}`}
               </Text>
@@ -281,9 +282,9 @@ export function AdminItemsPanel({ token }: { token: string }) {
               <Text style={styles.rowMeta}>
                 {item.id} · {item.kind === 'equip' ? `장착(${item.slot})` : item.slot ? `소모품(${item.slot})` : '소모품'} · {JSON.stringify(item.effect)}
               </Text>
-            </View>
+            </UIThemeView>
             {item.id !== STARTER_CURSOR_ID && <Button label="수정" kind="ghost" onPress={() => setEditing(item.id)} testID={`item-edit-${item.id}`} />}
-          </View>
+          </UIThemeView>
         )
       )}
     </ScrollView>
@@ -326,26 +327,26 @@ function WalletRow({ token, wallet, onChanged }: { token: string; wallet: AdminW
   };
 
   return (
-    <View style={styles.card} testID={`wallet-${wallet.user_id}`}>
-      <Pressable
+    <UIThemeView style={styles.card} testID={`wallet-${wallet.user_id}`}>
+      <UIThemePressable
         style={styles.rowInline}
         onPress={() => {
           setOpen((v) => !v);
           if (!open && logs === null) loadLogs();
         }}>
-        <View style={styles.rowInfo}>
+        <UIThemeView style={styles.rowInfo}>
           <Text style={styles.rowTitle}>{wallet.nickname ?? wallet.email ?? wallet.user_id}</Text>
           <Text style={styles.rowMeta}>{wallet.email}</Text>
-        </View>
+        </UIThemeView>
         <Text style={styles.coins}>🪙 {wallet.coins ?? '아직 없음'}</Text>
-      </Pressable>
+      </UIThemePressable>
       {open && (
-        <View style={styles.editor}>
-          <View style={styles.rowWrap}>
-            <View style={styles.flex1}><Field label="코인" value={delta} onChange={setDelta} numeric testID="coin-delta" /></View>
-            <View style={styles.flex2}><Field label="메모 (선택)" value={memo} onChange={setMemo} /></View>
-          </View>
-          <View style={styles.rowWrap}>
+        <UIThemeView style={styles.editor}>
+          <UIThemeView style={styles.rowWrap}>
+            <UIThemeView style={styles.flex1}><Field label="코인" value={delta} onChange={setDelta} numeric testID="coin-delta" /></UIThemeView>
+            <UIThemeView style={styles.flex2}><Field label="메모 (선택)" value={memo} onChange={setMemo} /></UIThemeView>
+          </UIThemeView>
+          <UIThemeView style={styles.rowWrap}>
             <Button label="+ 지급" disabled={busy} onPress={() => apply(1)} testID="coin-add" />
             <Button label="- 차감" kind="danger" disabled={busy} onPress={() => apply(-1)} />
             <Button
@@ -373,7 +374,7 @@ function WalletRow({ token, wallet, onChanged }: { token: string; wallet: AdminW
                 )
               }
             />
-          </View>
+          </UIThemeView>
           <Text style={styles.fieldLabel}>최근 기록</Text>
           {logs === null ? (
             <ActivityIndicator color="#fff" />
@@ -386,9 +387,9 @@ function WalletRow({ token, wallet, onChanged }: { token: string; wallet: AdminW
               </Text>
             ))
           )}
-        </View>
+        </UIThemeView>
       )}
-    </View>
+    </UIThemeView>
   );
 }
 
@@ -429,12 +430,12 @@ function ConfigRow({ token, entry, onSaved }: { token: string; entry: AdminConfi
   };
 
   return (
-    <View style={styles.card} testID={`config-row-${entry.key}`}>
+    <UIThemeView style={styles.card} testID={`config-row-${entry.key}`}>
       <Text style={styles.rowTitle}>{entry.key}</Text>
       <Text style={styles.rowMeta}>{entry.description}</Text>
       {entry.kind === 'bool' ? (
         // [ADDED 2026-11-09] 켜기/끄기 설정은 스위치로 바로 저장
-        <View style={styles.switchRow}>
+        <UIThemeView style={styles.switchRow}>
           <Text style={styles.rowMeta}>{entry.value ? '켜짐' : '꺼짐'}</Text>
           <Switch
             testID={`config-switch-${entry.key}`}
@@ -442,12 +443,12 @@ function ConfigRow({ token, entry, onSaved }: { token: string; entry: AdminConfi
             disabled={busy}
             onValueChange={(v) => save(v)}
           />
-        </View>
+        </UIThemeView>
       ) : (
         <>
           <Text style={styles.rowMeta}>현재 값: {JSON.stringify(entry.value)}</Text>
-          <View style={styles.rowWrap}>
-            <View style={styles.flex1}><Field label="새 값" value={value} onChange={setValue} numeric testID={`config-${entry.key}`} /></View>
+          <UIThemeView style={styles.rowWrap}>
+            <UIThemeView style={styles.flex1}><Field label="새 값" value={value} onChange={setValue} numeric testID={`config-${entry.key}`} /></UIThemeView>
             <Button
               testID={`config-save-${entry.key}`}
               label={busy ? '저장 중…' : '저장'}
@@ -455,10 +456,10 @@ function ConfigRow({ token, entry, onSaved }: { token: string; entry: AdminConfi
               // 숫자가 아니면 문자열 그대로 보내 서버가 거부하게 한다.
               onPress={() => save(value.trim() !== '' && !Number.isNaN(Number(value)) ? Number(value) : value)}
             />
-          </View>
+          </UIThemeView>
         </>
       )}
-    </View>
+    </UIThemeView>
   );
 }
 

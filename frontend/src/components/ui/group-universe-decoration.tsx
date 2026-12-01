@@ -1,4 +1,5 @@
-import Svg, { Circle, G, Path } from 'react-native-svg';
+import { UIThemeCircle as Circle, UIThemeG as G, UIThemePath as Path } from '@/components/ui-themed';
+import Svg from 'react-native-svg';
 
 export function GroupUniverseHeaderFrame({ width, scale, titleWidth = 148 * scale, titleHeight = 24 * scale }: { width: number; scale: number; titleWidth?: number; titleHeight?: number }) {
   const w = scale > 0 ? width / scale : 393;

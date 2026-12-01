@@ -1,6 +1,7 @@
+import { UIThemeView as View, UIThemePath as Path, UIThemeRect as Rect } from '@/components/ui-themed';
 import { useId } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
+import { StyleSheet } from 'react-native';
+import Svg, { Defs, Pattern } from 'react-native-svg';
 
 import { DesignPaint } from '@/constants/ui-design';
 

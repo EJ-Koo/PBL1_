@@ -1,3 +1,4 @@
+import { UIThemePressable, UIThemeTouchableOpacity, UIThemeView } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CoinIcon } from '@/components/coin-icon';
@@ -15,7 +16,7 @@ import { Text } from '@/components/app-text';
 //  - [ADDED 2026-11-21] slot=planet_surface → 소모품 탭 '행성 표면' 줄 (오팔 유리·솜사탕 구름·진주 실크·크리스탈 프리즘·오로라 리본)
 //      행성 효과와 같은 규칙(소모품, 1개 = 행성 1개). 행성 하나에 표면 하나 + 효과 하나를 따로 고른다.
 import { useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Modal, Platform, Pressable, StyleSheet, TouchableOpacity, useWindowDimensions, View, type ImageSourcePropType } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, StyleSheet, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 
 import { ShopFrame, ShopSectionRule } from '@/components/ui/shop-frame';
 import { DesignFonts } from '@/constants/ui-design';
@@ -163,21 +164,21 @@ function Card({
 }) {
   const { t } = useLanguage();
   return (
-    <Pressable
+    <UIThemePressable
       disabled={!onSelect}
       onPress={onSelect}
       accessibilityLabel={onSelect ? `${name} 미리보기` : undefined}
       style={[styles.card, { width }, highlighted && styles.cardEquipped, previewing && styles.cardPreviewing]}
       testID={testID}>
-      <View pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill}>
+      <UIThemeView pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill}>
         {[styles.topLeft, styles.topRight, styles.bottomLeft, styles.bottomRight].map((corner, index) =>
-          <View key={index} style={[styles.cardCorner, corner, previewing && styles.cardCornerPreviewing]} />)}
-      </View>
+          <UIThemeView key={index} style={[styles.cardCorner, corner, previewing && styles.cardCornerPreviewing]} />)}
+      </UIThemeView>
       {badge && !highlighted ? <Text style={styles.badge}>{t(badge)}</Text> : null}
-      <View style={styles.artwork}>
+      <UIThemeView style={styles.artwork}>
         {artwork ?? (imageSource ? <Image source={imageSource} style={styles.cursorImage} resizeMode="contain" accessibilityLabel={name} />
           : <Text style={styles.icon}>{icon}</Text>)}
-      </View>
+      </UIThemeView>
       <Text style={styles.name}>
         {name}
       </Text>
@@ -185,9 +186,9 @@ function Card({
         {description}
       </Text>
       {/* 가격 줄은 항상 같은 높이 → 구매 후에도 버튼 위치가 그대로 */}
-      <View style={styles.priceRow}><CoinIcon size={15} /><Text style={styles.price}>{t(priceText)}</Text></View>
-      <View style={styles.buttonRow}>
-        <TouchableOpacity
+      <UIThemeView style={styles.priceRow}><CoinIcon size={15} /><Text style={styles.price}>{t(priceText)}</Text></UIThemeView>
+      <UIThemeView style={styles.buttonRow}>
+        <UIThemeTouchableOpacity
           testID={`${testID}-action`}
           accessibilityLabel={`${name} ${action.label}`}
           disabled={action.disabled || disabledAll}
@@ -206,9 +207,9 @@ function Card({
             <Text style={[styles.buttonText, (action.kind === 'unequip' || (action.disabled && action.kind === 'none')) && styles.buttonTextLight,
               action.disabled && action.kind !== 'none' && styles.buttonTextDisabled]}>{t(action.label)}</Text>
           )}
-        </TouchableOpacity>
+        </UIThemeTouchableOpacity>
         {secondary ? (
-          <TouchableOpacity
+          <UIThemeTouchableOpacity
             testID={`${testID}-apply`}
             accessibilityLabel={`${name} ${secondary.label}`}
             disabled={disabledAll}
@@ -216,10 +217,10 @@ function Card({
             hitSlop={{ top: 8, bottom: 8 }}
             style={[styles.button, styles.buttonHalf, styles.buttonApply]}>
             <Text style={styles.buttonText}>{t(secondary.label)}</Text>
-          </TouchableOpacity>
+          </UIThemeTouchableOpacity>
         ) : null}
-      </View>
-    </Pressable>
+      </UIThemeView>
+    </UIThemePressable>
   );
 }
 
@@ -244,7 +245,7 @@ function PlanetLookPreview({
   // 3D 카메라 설정은 처음 만들 때만 적용되므로, 칸 크기를 잰 뒤에 그리고 비율이 바뀌면(0.05 단위) 다시 만든다.
   const [zoom, setZoom] = useState<number | null>(null);
   return (
-    <View
+    <UIThemeView
       style={styles.preview}
       testID="shop-planet-preview"
       onLayout={(e) => {
@@ -261,7 +262,7 @@ function PlanetLookPreview({
       <Text style={styles.previewName} pointerEvents="none" testID="shop-preview-name">
         {names.length ? names.join('  +  ') : t('기본 행성')}
       </Text>
-    </View>
+    </UIThemeView>
   );
 }
 
@@ -305,11 +306,11 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
     const slot = section.defaultCard?.slot;
     const slotInUse = slot ? list.some((i) => i.equipped && i.quantity > 0) : false;
     return (
-      <View key={section.title} style={styles.section} testID={`shop-section-${section.title}`}>
-        <View style={styles.sectionHeader}>
+      <UIThemeView key={section.title} style={styles.section} testID={`shop-section-${section.title}`}>
+        <UIThemeView style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, compact && styles.sectionTitleCompact]}>{t(section.title)}</Text>
           <ShopSectionRule />
-        </View>
+        </UIThemeView>
         {list.length === 0 && !section.defaultCard ? (
           <Text style={styles.empty}>{t(section.emptyText??'')}</Text>
         ) : (
@@ -403,7 +404,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
         {list.length === 0 && section.defaultCard && section.emptyText ? (
           <Text style={styles.empty}>{t(section.emptyText??'')}</Text>
         ) : null}
-      </View>
+      </UIThemeView>
     );
   };
 
@@ -443,10 +444,10 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
 
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <UIThemeView style={styles.backdrop}>
         {/* 창 바깥(어두운 부분)을 누르면 닫힘 */}
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t("상점 닫기")} testID="shop-backdrop" />
-        <View
+        <UIThemePressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t("상점 닫기")} testID="shop-backdrop" />
+        <UIThemeView
           testID="shop-sheet"
           style={[
             styles.sheet,
@@ -454,21 +455,21 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
             { width: sheetWidth, height: sheetHeight },
           ]}>
           <ShopFrame fill="#1F2025" />
-          <View style={[styles.header, compact && styles.headerCompact]}>
+          <UIThemeView style={[styles.header, compact && styles.headerCompact]}>
             <Text style={[styles.title, compact && styles.titleCompact, viewportWidth < 360 && styles.titleNarrow]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>SPACE SHOP</Text>
-            <View style={styles.headerRight}>
-              <View style={styles.coinBalance} testID="shop-coins">
+            <UIThemeView style={styles.headerRight}>
+              <UIThemeView style={styles.coinBalance} testID="shop-coins">
                 <CoinIcon size={16} /><Text style={styles.coinText} numberOfLines={1}>{coins?.toLocaleString() ?? '…'}</Text>
-              </View>
-              <TouchableOpacity onPress={onClose} accessibilityLabel={t("닫기")} testID="shop-close" hitSlop={10} style={styles.close}>
+              </UIThemeView>
+              <UIThemeTouchableOpacity onPress={onClose} accessibilityLabel={t("닫기")} testID="shop-close" hitSlop={10} style={styles.close}>
                 <Text style={styles.closeText}>✕</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+              </UIThemeTouchableOpacity>
+            </UIThemeView>
+          </UIThemeView>
 
-          <View style={[styles.tabs, compact && styles.tabsCompact]}>
+          <UIThemeView style={[styles.tabs, compact && styles.tabsCompact]}>
             {TABS.map((tabItem) => (
-              <TouchableOpacity
+              <UIThemeTouchableOpacity
                 key={tabItem.id}
                 testID={`shop-tab-${tabItem.id}`}
                 accessibilityRole="tab"
@@ -477,15 +478,15 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
                 style={styles.tab}>
                 <ShopFrame tab cut={12} fill={tabItem.id === tab.id ? '#D9D9D9' : '#55565A'} />
                 <Text style={[styles.tabText, compact && styles.tabTextCompact, tabItem.id === tab.id && styles.tabTextActive]}>{t(tabItem.label)}</Text>
-              </TouchableOpacity>
+              </UIThemeTouchableOpacity>
             ))}
-          </View>
+          </UIThemeView>
 
           {error ? (
-            <TouchableOpacity style={styles.errorBox} onPress={refresh}>
+            <UIThemeTouchableOpacity style={styles.errorBox} onPress={refresh}>
               <Text style={styles.errorText}>{error}</Text>
               <Text style={styles.errorRetry}>{t("눌러서 다시 시도")}</Text>
-            </TouchableOpacity>
+            </UIThemeTouchableOpacity>
           ) : null}
           {loading && coins === null ? <ActivityIndicator color="#fff" style={styles.loading} /> : null}
 
@@ -493,8 +494,8 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
             label={t('상점 상품 목록')} scrollbarLabel={t('상점 세로 스크롤')} testID="shop-scroll">
             {indexed.filter(({ entry }) => !entry.section.preview).map(({ entry, index }) => renderSection(entry, index))}
             {lookSections.length > 0 ? (
-              <View style={[styles.look, compact && styles.lookCompact]} testID="shop-planet-look">
-                <View style={[styles.lookPreview, compact && styles.lookPreviewCompact]}>
+              <UIThemeView style={[styles.look, compact && styles.lookCompact]} testID="shop-planet-look">
+                <UIThemeView style={[styles.lookPreview, compact && styles.lookPreviewCompact]}>
                   <PlanetLookPreview
                     surfaceItem={items.find((i) => i.id === preview.surface)}
                     effectItem={items.find((i) => i.id === preview.effect)}
@@ -503,15 +504,15 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
                   <Text style={styles.previewHint}>
                     {t('표면 카드와 효과 카드를 누르면 함께 미리 볼 수 있어요. 한 번 더 누르면 빠져요. 감정으로 정해진 색과 무늬는 그대로예요.')}
                   </Text>
-                </View>
-                <View style={styles.lookRows}>
+                </UIThemeView>
+                <UIThemeView style={styles.lookRows}>
                   {lookSections.map(({ entry, index }) => renderSection(entry, index))}
-                </View>
-              </View>
+                </UIThemeView>
+              </UIThemeView>
             ) : null}
 
             {resetAllowed && items.length > 0 ? (
-              <TouchableOpacity
+              <UIThemeTouchableOpacity
                 style={styles.reset}
                 onPress={onReset}
                 disabled={busyId !== null}
@@ -522,11 +523,11 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
                 ) : (
                   <Text style={styles.resetText}>{t("↺ 내 상점 초기화 (테스트용)")}</Text>
                 )}
-              </TouchableOpacity>
+              </UIThemeTouchableOpacity>
             ) : null}
           </ScrollArea>
-        </View>
-      </View>
+        </UIThemeView>
+      </UIThemeView>
       {/* 적용하기 → 행성 고르기 → 미리보기 → 적용 */}
       <PlanetDecorator
         visible={decorating !== null}
