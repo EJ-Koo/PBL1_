@@ -17,6 +17,8 @@ class _FakeResponse:
 
 
 def _use_ai_service(monkeypatch, token=""):
+    # Isolate the HTTP boundary; production owns a pooled Client instead of this test shim.
+    monkeypatch.setattr(ai_client, "_get_client", lambda: httpx)
     monkeypatch.setattr(ai_client.settings, "ai_service_url", "http://ai.local")
     monkeypatch.setattr(ai_client.settings, "ai_service_token", token)
 

@@ -60,3 +60,22 @@ export function decorationTiers(ranked: readonly { id: string; d: number }[], o:
   }
   return out;
 }
+
+
+/** Share distance work across effect/surface/detail passes within one camera update. */
+export function createDecorationRanking<T extends {id:string}>() {
+  const distances=new Map<string,number>();
+  const lists=new Map<readonly T[],{id:string;d:number}[]>();
+  return {
+    reset() {distances.clear();lists.clear();},
+    rank(rows:readonly T[],distanceOf:(row:T)=>number) {
+      const cached=lists.get(rows);if(cached)return cached;
+      const ranked=rows.map(row=>{
+        let d=distances.get(row.id);
+        if(d===undefined){d=distanceOf(row);distances.set(row.id,d);}
+        return {id:row.id,d};
+      }).sort((a,b)=>a.d-b.d);
+      lists.set(rows,ranked);return ranked;
+    },
+  };
+}

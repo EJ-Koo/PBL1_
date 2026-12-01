@@ -1,4 +1,7 @@
 import logging
+from contextlib import asynccontextmanager
+
+from app.ai_client import close_ai_client
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,7 +33,15 @@ if not _app_log.handlers:
     _app_log.addHandler(_handler)
     _app_log.setLevel(logging.INFO)
 
-app = FastAPI(title="Diary Galaxy API")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        yield
+    finally:
+        close_ai_client()
+
+
+app = FastAPI(title="Diary Galaxy API", lifespan=lifespan)
 
 # 프론트엔드 배포 주소가 아직 확정되지 않아 전체 허용. 인증은 쿠키가 아니라
 # Authorization 헤더로 하므로 allow_credentials 없이도 안전하게 동작함.

@@ -59,3 +59,20 @@ test('상세 장식: 별자리 전환 중·별자리 밖(어둡게 한) 행성�
   const out = detailIds(r, { maxDetail: 5, detailDistance: 100, dimmed: new Set(['p0', 'p2']) });
   assert.deepEqual([...out], ['p1', 'p3', 'p4']);
 });
+
+
+test('effect, detail and surface ranking share work per update while camera changes invalidate it',async()=>{
+  const {createDecorationRanking}=await import('../src/lib/decoration-lod.ts');
+  const ranking=createDecorationRanking();
+  const rows=Array.from({length:60},(_,i)=>({id:String(i),distance:60-i}));
+  const effects=rows.slice(0,40),surfaces=rows.slice(20);
+  let calls=0;const distanceOf=row=>{calls++;return row.distance;};
+  const effectRank=ranking.rank(effects,distanceOf),detailRank=ranking.rank(effects,distanceOf),surfaceRank=ranking.rank(surfaces,distanceOf);
+  assert.equal(effectRank,detailRank);
+  assert.equal(calls,60,'Only distinct visible decorations require a distance calculation (previously 120)');
+  assert.deepEqual(effectRank,effects.map(row=>({id:row.id,d:row.distance})).sort((a,b)=>a.d-b.d));
+  assert.deepEqual(surfaceRank,surfaces.map(row=>({id:row.id,d:row.distance})).sort((a,b)=>a.d-b.d));
+  ranking.reset();
+  const moved=ranking.rank(effects,row=>row.distance*2);
+  assert.equal(moved[0].d,effectRank[0].d*2,'Moving camera and constellation positions must not reuse old distances');
+});

@@ -11,6 +11,11 @@
 AI 서비스 주소가 설정되지 않았거나 호출에 실패하면 None을 돌려주고, 호출한 쪽은 기존 방식
 (무작위 위치, stars 테이블 기본 색·밝기)으로 처리한다. 일기 저장은 AI 서비스 상태와 관계없이 항상 성공해야 한다.
 """
+import atexit
+import threading
+import time
+from concurrent.futures import Future, TimeoutError as FutureTimeout
+
 import hashlib
 import logging
 import math
@@ -26,9 +31,32 @@ _HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 BRIGHTNESS_RANGE = (0.0, 3.0)
 
 
+_HTTP_CLIENT: httpx.Client | None = None
+_HTTP_LOCK = threading.Lock()
+
+
+def _get_client() -> httpx.Client:
+    global _HTTP_CLIENT
+    with _HTTP_LOCK:
+        if _HTTP_CLIENT is None:
+            _HTTP_CLIENT = httpx.Client(limits=httpx.Limits(max_connections=8, max_keepalive_connections=4))
+        return _HTTP_CLIENT
+
+
+def close_ai_client() -> None:
+    global _HTTP_CLIENT
+    with _HTTP_LOCK:
+        client, _HTTP_CLIENT = _HTTP_CLIENT, None
+    if client is not None:
+        client.close()
+
+
+atexit.register(close_ai_client)
+
+
 def _post(path: str, payload: dict) -> httpx.Response:
     headers = {"X-AI-Token": settings.ai_service_token} if settings.ai_service_token else {}
-    response = httpx.post(
+    response = _get_client().post(
         f"{settings.ai_service_url.rstrip('/')}{path}",
         json=payload,
         headers=headers,
@@ -61,35 +89,72 @@ _VISUAL_CACHE_MAX = 2000
 # Keep interactive universe requests small; a 64-diary CPU inference can exceed
 # the service timeout and make every older planet fall back to gray at once.
 _VISUAL_BATCH = 8
+_VISUAL_LOCK = threading.Lock()
+_VISUAL_PENDING: dict[str, Future] = {}
 
 
 def planet_visuals(contents: list[str]) -> list[dict | None] | None:
     """일기 내용 목록 → 행성 외형(감정 대표색·보조색·무늬·고리 등) 목록. AI 서비스가 없거나 실패하면 None.
 
     DB 스키마를 바꾸지 않기 위해 저장하지 않고 조회할 때 계산한다. 같은 내용은 이 프로세스 메모리에
-    캐시한다(키 = 내용 해시, 서버를 다시 띄우면 비워짐). 크기는 여기서 정하지 않는다(프론트가 글자 수로 계산).
+    캐시한다(키 = 내용 해시, 서버를 다시 띄우면 비워짐). 동시에 들어온 동일 내용은 진행 중인 분석을 공유한다.
+    크기는 여기서 정하지 않는다(프론트가 글자 수로 계산).
     """
     if not settings.ai_service_url or not contents:
         return None
     keys = [hashlib.sha256(c.encode("utf-8")).hexdigest() for c in contents]
-    missing = sorted({(k, c) for k, c in zip(keys, contents) if k not in _VISUAL_CACHE})
-    for i in range(0, len(missing), _VISUAL_BATCH):
-        chunk = missing[i:i + _VISUAL_BATCH]
+    resolved, pending, owned = {}, {}, []
+    with _VISUAL_LOCK:
+        for key, content in zip(keys, contents):
+            if key in resolved or key in pending:
+                continue
+            if key in _VISUAL_CACHE:
+                resolved[key] = _VISUAL_CACHE[key]
+            elif key in _VISUAL_PENDING:
+                pending[key] = _VISUAL_PENDING[key]
+            else:
+                future = Future()
+                _VISUAL_PENDING[key] = pending[key] = future
+                owned.append((key, content, future))
+    try:
+        for i in range(0, len(owned), _VISUAL_BATCH):
+            chunk = owned[i:i + _VISUAL_BATCH]
+            visuals = {}
+            try:
+                results = _post("/analyze/batch", {"texts": [content for _, content, _ in chunk]}).json()["results"]
+                if len(results) != len(chunk):
+                    raise ValueError("AI result count mismatch")
+                for (key, _, _), result in zip(chunk, results):
+                    visual = result.get("visual") if isinstance(result, dict) else None
+                    if isinstance(visual, dict) and visual.get("state") in {"none", "muted", "soft", "clear"}:
+                        visuals[key] = visual
+            except Exception as exc:
+                logger.warning("행성 외형 일부 조회 실패 (%s), 다음 조회에서 다시 시도합니다", type(exc).__name__)
+            finally:
+                with _VISUAL_LOCK:
+                    for key, _, future in chunk:
+                        visual = visuals.get(key)
+                        if visual is not None:
+                            if len(_VISUAL_CACHE) >= _VISUAL_CACHE_MAX:
+                                _VISUAL_CACHE.pop(next(iter(_VISUAL_CACHE)))
+                            _VISUAL_CACHE[key] = visual
+                        _VISUAL_PENDING.pop(key, None)
+                        future.set_result(visual)
+    finally:
+        # A failed owner must release waiters too; failures never become cached analysis.
+        with _VISUAL_LOCK:
+            for key, _, future in owned:
+                if not future.done():
+                    _VISUAL_PENDING.pop(key, None)
+                    future.set_result(None)
+    # One shared wait budget, not one full timeout for every overlapping diary.
+    deadline = time.monotonic() + settings.ai_service_timeout
+    for key, future in pending.items():
         try:
-            results = _post("/analyze/batch", {"texts": [c for _, c in chunk]}).json()["results"]
-            if len(results) != len(chunk):
-                raise ValueError("AI result count mismatch")
-            for (k, _), r in zip(chunk, results):
-                visual = r.get("visual") if isinstance(r, dict) else None
-                if not isinstance(visual, dict) or visual.get("state") not in {"none", "muted", "soft", "clear"}:
-                    continue  # Missing analysis must be retried, never cached as a result.
-                if len(_VISUAL_CACHE) >= _VISUAL_CACHE_MAX:
-                    _VISUAL_CACHE.pop(next(iter(_VISUAL_CACHE)))
-                _VISUAL_CACHE[k] = visual
-        except Exception as exc:
-            # One failed batch must not erase existing or other successful visuals.
-            logger.warning("행성 외형 일부 조회 실패 (%s), 다음 조회에서 다시 시도합니다", type(exc).__name__)
-    return [_VISUAL_CACHE.get(k) for k in keys]
+            resolved[key] = future.result(timeout=max(0, deadline - time.monotonic()))
+        except FutureTimeout:
+            resolved[key] = None
+    return [resolved.get(key) for key in keys]
 
 
 _DESIGN_CACHE: dict[tuple[str, str, str], dict] = {}

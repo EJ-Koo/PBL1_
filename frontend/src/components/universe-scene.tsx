@@ -60,7 +60,7 @@ import {
   type SurfaceTier,
 } from '@/lib/surface-style';
 import { CLOUD_SHAPE, SURFACE_BODY_SHAPE, buildSurfaceFragmentShader, buildSurfaceVertexShader } from '@/lib/surface-shader';
-import { decorationTiers, detailIds } from '@/lib/decoration-lod';
+import { createDecorationRanking, decorationTiers, detailIds } from '@/lib/decoration-lod';
 import { createFacetedGeometry } from '@/components/surface-extras';
 import {
   CONSTELLATION_CONFIG,
@@ -700,9 +700,9 @@ function Planet({
     }
     dimNow.current += (dim - dimNow.current) * Math.min(1, delta * 4);
     if (Math.abs(dimNow.current - dim) < 0.001) dimNow.current = dim;
-    for (const m of [bodyMat.current, ringMat.current, atmoMat.current]) {
-      if (m && m.uniforms.uDim) m.uniforms.uDim.value = dimNow.current;
-    }
+    if (bodyMat.current?.uniforms.uDim) bodyMat.current.uniforms.uDim.value = dimNow.current;
+    if (ringMat.current?.uniforms.uDim) ringMat.current.uniforms.uDim.value = dimNow.current;
+    if (atmoMat.current?.uniforms.uDim) atmoMat.current.uniforms.uDim.value = dimNow.current;
     if (runtime && bodyRef.current) {
       const live = runtime.current.positions.get(id);
       const center = bodyRef.current.position;
@@ -1230,6 +1230,10 @@ export function UniverseScene({
   const specialEntries = useMemo(() => entries.filter((e) => effectToDraw(e.effect)), [entries]);
   // [2026-11-21] 표면 스타일 행성도 같은 방식으로 거리별 단계를 정한다(멀리 0 = 광택만)
   const surfaceEntries = useMemo(() => entries.filter((e) => surfaceToDraw(e.surface)), [entries]);
+  const ranking = useMemo(() => createDecorationRanking<DiaryEntry>(), []);
+  const lodPoint = useMemo(() => new Vector3(), []);
+  const dimmedEffects = useMemo(() => focusedIds ? new Set(specialEntries.filter(e => !focusedIds.has(e.id)).map(e => e.id)) : undefined, [specialEntries, focusedIds]);
+  const dimmedSurfaces = useMemo(() => focusedIds ? new Set(surfaceEntries.filter(e => !focusedIds.has(e.id)).map(e => e.id)) : undefined, [surfaceEntries, focusedIds]);
   const lodClock = useRef(0);
   const centerRef = useRef<[number, number, number]>([0, 0, 0]);
   useEffect(() => {
@@ -1274,24 +1278,19 @@ export function UniverseScene({
       lodClock.current = 0;
       const [cx, cy, cz] = centerRef.current;
       const m = groupRef.current.matrixWorld;
-      const tmp = new Vector3();
-      const rank = (list: DiaryEntry[]) =>
-        list
-          .map((e) => {
-            // [2026-11-12] 별자리로 옮긴 행성은 지금 화면 위치로 잰다
-            const p = livePosition(runtimeRef.current, e.id);
-            if (p) tmp.set(p.x - cx, p.y - cy, p.z - cz);
-            else tmp.set(e.position[0] - cx, e.position[1] - cy, e.position[2] - cz);
-            tmp.applyMatrix4(m);
-            return { id: e.id, d: tmp.distanceTo(state.camera.position) };
-          })
-          .sort((a, b) => a.d - b.d);
+      ranking.reset();
+      const tmp = lodPoint;
+      const rank = (list: DiaryEntry[]) => ranking.rank(list, e => {
+        const p = livePosition(runtimeRef.current, e.id);
+        if (p) tmp.set(p.x - cx, p.y - cy, p.z - cz);
+        else tmp.set(e.position[0] - cx, e.position[1] - cy, e.position[2] - cz);
+        tmp.applyMatrix4(m);
+        return tmp.distanceTo(state.camera.position);
+      });
       // [2026-11-12] 별자리 전환 중(여러 행성이 움직이는 동안)에는 입자·애니메이션을 잠시 멈춘다(효과의 바탕 층은 그대로 보임)
       const moving = runtimeRef.current.tracks.size > 0;
       // [2026-11-22] 꾸민 행성은 상점·꾸미기 미리보기와 같은 최고 단계로(기기별 상한까지, decoration-lod.ts).
       // 별자리 밖으로 어둡게 한 행성·전환 중에는 0(기존 별자리 가독성·성능 규칙 우선).
-      const dimmedOf = (list: DiaryEntry[]) =>
-        focusedIds ? new Set(list.filter((e) => !focusedIds.has(e.id)).map((e) => e.id)) : undefined;
       EFFECT_TIERS.clear();
       if (specialEntries.length) {
         const tiers = decorationTiers(rank(specialEntries), {
@@ -1300,7 +1299,7 @@ export function UniverseScene({
           maxNear: SPECIAL_EFFECT_SETTINGS.maxNear[quality],
           nearDistance: SPECIAL_EFFECT_SETTINGS.nearDistance,
           moving,
-          dimmed: dimmedOf(specialEntries),
+          dimmed: dimmedEffects,
         });
         for (const [id, tier] of tiers) EFFECT_TIERS.set(id, tier as EffectTier);
       }
@@ -1312,7 +1311,7 @@ export function UniverseScene({
           maxDetail: D.max[quality],
           detailDistance: D.distance,
           moving,
-          dimmed: dimmedOf(specialEntries),
+          dimmed: dimmedEffects,
         }))
           EFFECT_DETAIL.add(id);
       }
@@ -1324,7 +1323,7 @@ export function UniverseScene({
           maxNear: SURFACE_STYLE_SETTINGS.maxNear[quality],
           nearDistance: SURFACE_STYLE_SETTINGS.nearDistance,
           moving,
-          dimmed: dimmedOf(surfaceEntries),
+          dimmed: dimmedSurfaces,
         });
         for (const [id, tier] of tiers) SURFACE_TIERS.set(id, tier);
       }
