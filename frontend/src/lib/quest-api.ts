@@ -24,6 +24,20 @@ export type MeteorId = 1 | 2 | 3;
 export type MeteorQuest = { day: string; cycle: number; cleared: MeteorId[]; awarded: 0 | 3 };
 export type MeteorHit = { day: string; cycle: number; meteor: MeteorId };
 
+export type StarSmashStatus = { day: string; elapsed_ms: number | null; hits: number };
+export type StarSmashAction = { start: true } | { day: string; slot: number };
+
+export async function apiStarSmash(token: string, action?: StarSmashAction): Promise<StarSmashStatus> {
+  const response = await apiFetch(`${API_BASE_URL}/me/quests/star-smash`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(action ?? {}),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) throw new Error(typeof data?.detail === 'string' ? data.detail : '별 부수기 퀘스트를 불러오지 못했어요.');
+  return data;
+}
+
 export async function apiMeteorQuest(token: string, hit?: MeteorHit): Promise<MeteorQuest> {
   const response = await apiFetch(`${API_BASE_URL}/me/quests/meteors`, {
     method: hit ? 'POST' : 'GET',

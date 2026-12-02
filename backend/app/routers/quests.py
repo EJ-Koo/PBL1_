@@ -3,7 +3,7 @@ from postgrest.exceptions import APIError
 
 from app.db import supabase
 from app.dependencies import get_current_user_id
-from app.schemas.quest import DailyQuestStatus, MeteorQuestHit, MeteorQuestStatus
+from app.schemas.quest import DailyQuestStatus, MeteorQuestHit, MeteorQuestStatus, StarSmashAction, StarSmashStatus
 
 router = APIRouter(prefix='/me/quests', tags=['quests'])
 
@@ -64,3 +64,20 @@ def list_my_meteors(user_id: str = Depends(get_current_user_id)):
 @router.post('/meteors', response_model=MeteorQuestStatus)
 def clear_my_meteor(hit: MeteorQuestHit, user_id: str = Depends(get_current_user_id)):
     return sync_meteors(user_id, hit)
+
+
+@router.post('/star-smash', response_model=StarSmashStatus)
+def play_my_star_smash(action: StarSmashAction, user_id: str = Depends(get_current_user_id)):
+    try:
+        result = supabase.rpc('play_star_smash', {
+            'p_user': user_id, 'p_start': action.start,
+            'p_day': action.day.isoformat() if action.day else None,
+            'p_slot': action.slot,
+        }).execute().data
+        return StarSmashStatus.model_validate(result)
+    except APIError as error:
+        if error.code in ('PGRST202', 'PGRST205', '42883', '42P01'):
+            raise HTTPException(status_code=503, detail='별 부수기 퀘스트를 준비하고 있어요.')
+        raise HTTPException(status_code=502, detail='별 부수기 진행률을 저장하지 못했어요.')
+    except Exception:
+        raise HTTPException(status_code=502, detail='별 부수기 서버 연결을 확인해주세요.')

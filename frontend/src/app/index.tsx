@@ -39,6 +39,7 @@ import { GroupSpaceScreen } from '@/components/ui/group-space-screen';
 import { HomeHud } from '@/components/ui/home-hud';
 import { ConstellationModeToggle, ConstellationPanel } from '@/components/ui/constellation-panel';
 import { QuestPanel } from '@/components/ui/quest-panel';
+import { StarSmashGame } from '@/components/star-smash-game';
 import { UniverseBottomNav } from '@/components/ui/universe-bottom-nav';
 import type { ConstellationRequest } from '@/components/universe-scene';
 import { DesignPaint } from '@/constants/ui-design';
@@ -99,6 +100,9 @@ export default function HomeScreen() {
   const [newStar, setNewStar] = useState<NewStarHighlight | null>(null);
   const [homeOverlay, dispatchHomeOverlay] = useReducer(reduceHomeOverlay, null);
   const questVisible = homeOverlay?.kind === 'quest';
+  const [starSmashRevision, setStarSmashRevision] = useState<number | null>(null);
+  const starSmashOpen = questVisible && !!accessToken && starSmashRevision === authSession.getRevision();
+  const closeStarSmash = () => { setStarSmashRevision(null); void refreshShop(); };
   const questDay = diaryQuest?.day;
   const staleMeteors = !!questDay && !!meteorQuest && questDay > meteorQuest.day;
   useEffect(() => {
@@ -599,8 +603,9 @@ export default function HomeScreen() {
         onClose={() => setJoinVisible(false)} onJoin={handleJoinGroup} />
 
       {/* ===== 퀘스트 (서버 진행률·보상 기록) ===== */}
-      <Modal transparent visible={questVisible} animationType="fade" onRequestClose={() => setQuestVisible(false)}>
-        <QuestPanel scale={rScale}
+      <Modal transparent visible={questVisible} animationType="fade"
+        onRequestClose={starSmashOpen ? closeStarSmash : () => setQuestVisible(false)}>
+        {starSmashOpen && accessToken ? <StarSmashGame token={accessToken} onClose={closeStarSmash} onLateReward={refreshShop} /> : <QuestPanel scale={rScale}
           confirmedQuests={confirmedQuests}
           onConfirmQuest={(kind, key) => setConfirmedQuests(current => ({ ...current, [kind]: key }))}
           meteorQuest={staleMeteors ? null : meteorQuest}
@@ -608,7 +613,8 @@ export default function HomeScreen() {
           meteorError={meteorError}
           onRetryMeteors={() => { void requestMeteors(); }}
           onWriteDiary={() => navigateTab('diary')}
-          onClose={() => setQuestVisible(false)} />
+          onStarSmash={() => setStarSmashRevision(authSession.getRevision())}
+          onClose={() => setQuestVisible(false)} />}
       </Modal>
 
       {/* ===== 공통: 하단 네비게이션 (fffju 반응형 — 전체 뷰포트) ===== */}

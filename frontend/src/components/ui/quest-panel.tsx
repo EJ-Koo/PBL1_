@@ -19,11 +19,12 @@ type Props = {
   scale: number; onClose: () => void; onWriteDiary: () => void;
   meteorQuest: MeteorQuest | null; meteorBusy: boolean; meteorError: string | null;
   onRetryMeteors: () => void;
+  onStarSmash: () => void;
   confirmedQuests: Partial<Record<'diary' | 'meteor', string>>;
   onConfirmQuest: (kind: 'diary' | 'meteor', key: string) => void;
 };
 
-export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQuest, meteorBusy, meteorError, onRetryMeteors, confirmedQuests, onConfirmQuest }: Props) {
+export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQuest, meteorBusy, meteorError, onRetryMeteors, confirmedQuests, onConfirmQuest, onStarSmash }: Props) {
   const { t } = useLanguage();
   const [expandedQuest, setExpandedQuest] = useState<'diary' | 'meteor' | null>(null);
   const { quest, loading, error, refresh, reset } = useQuest();
@@ -159,6 +160,12 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
                 : t('내 우주에 떠다니는 운석 누르기'))}
             </Text>
           </Pressable>}
+          <Pressable accessibilityRole="button" onPress={onStarSmash}
+            style={({ pressed }) => ({ marginHorizontal: 5 * scale, marginBottom: 12 * scale, padding: 16 * scale, gap: 6 * scale, opacity: pressed ? 0.75 : 1 })}>
+            <QuestCardFrame scale={scale} />
+            <Text style={[styles.bold, { fontSize: 17 * scale, lineHeight: 25 * scale }]}>{t('별 부수기')}</Text>
+            <Text style={[styles.text, { fontSize: 13 * scale, lineHeight: 20 * scale }]}>{t('20초 · 별 하나당 1코인')}</Text>
+          </Pressable>
           <Text style={[styles.muted, { marginHorizontal: 14 * scale, marginBottom: 10 * scale, fontSize: 13 * scale, lineHeight: 20 * scale }]}>{t('다음 퀘스트')}</Text>
           <View style={{ gap: 12 * scale, marginHorizontal: 5 * scale }}>
             <UpcomingQuest scale={scale} title={t('친구 별에 좋아요 누르기')} target={2} />

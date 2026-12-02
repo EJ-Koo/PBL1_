@@ -7,7 +7,7 @@ from postgrest.exceptions import APIError
 
 from app.routers import quests, diaries
 from app.schemas.diary import DiaryCreate
-from app.schemas.quest import DailyQuestStatus, MeteorQuestHit
+from app.schemas.quest import DailyQuestStatus, MeteorQuestHit, StarSmashAction
 
 
 def status(**changes):
@@ -64,6 +64,20 @@ def test_meteor_hit_uses_authenticated_owner_and_retains_quest_day(monkeypatch):
         'p_user': 'owner-a', 'p_day': '2026-11-27', 'p_meteor': 3, 'p_cycle': 2,
     })
     assert result.cleared == [1, 2, 3] and result.awarded == 3
+
+
+def test_star_smash_sends_a_timed_hit_without_accepting_a_coin_amount(monkeypatch):
+    fake = Mock()
+    fake.rpc.return_value.execute.return_value.data = {
+        'day': '2026-12-03', 'elapsed_ms': 4200, 'hits': 16,
+    }
+    monkeypatch.setattr(quests, 'supabase', fake)
+    action = StarSmashAction.model_validate({'day': '2026-12-03', 'slot': 4, 'coins': 1000})
+    result = quests.play_my_star_smash(action, user_id='owner-a')
+    fake.rpc.assert_called_once_with('play_star_smash', {
+        'p_user': 'owner-a', 'p_start': False, 'p_day': '2026-12-03', 'p_slot': 4,
+    })
+    assert result.hits == 16
 
 
 @pytest.mark.parametrize('fail', [False, True])
