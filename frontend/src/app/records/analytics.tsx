@@ -17,7 +17,7 @@ export default function RecordAnalyticsRoute() {
     if (!isRestoring && !isLoggedIn) router.replace('/login');
   }, [isLoggedIn, isRestoring]);
 
-  if (isRestoring || !isLoggedIn) return <UIThemeView style={{ flex: 1, backgroundColor: '#070912' }} />;
+  if (isRestoring || !isLoggedIn) return <UIThemeView style={{ flex: 1, backgroundColor: '#000000' }} />;
 
   return <RecordAnalyticsScreen onBack={goBackSafe} onOpenEntry={(id) => router.push(`/planet/${id}`)} />;
 }

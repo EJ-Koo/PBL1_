@@ -7,10 +7,10 @@ type Props = { value: string; min?: string; max?: string; label: string; onChang
 
 export function DateField({ value, label, onChange, testID }: Props) {
   return <TextInput accessibilityLabel={label} testID={testID} value={value} onChangeText={onChange} placeholder="YYYY-MM-DD"
-    placeholderTextColor="#7E86A3" keyboardType="numbers-and-punctuation" maxLength={10} style={styles.input} />;
+    placeholderTextColor="#A6A6AD" keyboardType="numbers-and-punctuation" maxLength={10} style={styles.input} />;
 }
 
 const styles = StyleSheet.create({
-  input: { height: 44, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(184,174,255,0.35)',
-    backgroundColor: 'rgba(255,255,255,0.05)', color: '#EEF0FA', fontSize: 15 },
+  input: { height: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: '#606168',
+    backgroundColor: '#292A2E', color: '#F2F2F2', fontSize: 15 },
 });
