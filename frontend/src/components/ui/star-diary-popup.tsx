@@ -1,9 +1,9 @@
 import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { useFontScale } from '@/hooks/use-font-scale';
 import { useLanguage } from '@/lib/language';
-import { ScrollView } from '@/components/app-scroll-view';
+import { ScrollView, type ScrollViewHandle } from '@/components/app-scroll-view';
 import { DiaryHeart } from '@/components/diary-heart';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Image, Platform, StyleSheet } from 'react-native';
 import Svg from 'react-native-svg';
 
@@ -28,7 +28,12 @@ type Props = {
   onDecorate: () => void;
   reaction?: ReactNode;
   onComment?: () => void;
+  renderComments?: (onReveal: () => void) => ReactNode;
 };
+
+function InlineComments({render,onReveal}:{render:NonNullable<Props['renderComments']>;onReveal:()=>void}) {
+  return render(onReveal);
+}
 
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -51,16 +56,22 @@ function AuthorAvatar({ author, size }: { author: NonNullable<Props['author']>; 
   );
 }
 
-export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loading, error, onRetry, author, onClose, onEdit, onDecorate, groupId, reaction, onComment }: Props) {
+export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loading, error, onRetry, author, onClose, onEdit, onDecorate, groupId, reaction, onComment, renderComments }: Props) {
   const { t } = useLanguage();
   const fontScale = useFontScale();
+  const scroll = useRef<ScrollViewHandle>(null), pendingReveal = useRef(false);
+  const revealComments = useCallback(() => { pendingReveal.current = true; requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true })); }, []);
   useEffect(() => {
     if (Platform.OS === 'web') {
       const onKeyDown = (event: KeyboardEvent) => {
-        if (!event.defaultPrevented && event.key === 'Escape') onClose();
+        if(event.defaultPrevented||event.key!=='Escape')return;
+        // Let the native confirmation cancel by default, but keep its Escape
+        // from reaching this diary or any other underlying window listener.
+        if(document.querySelector('dialog[open]')){event.stopImmediatePropagation();return;}
+        onClose();
       };
-      window.addEventListener('keydown', onKeyDown);
-      return () => window.removeEventListener('keydown', onKeyDown);
+      window.addEventListener('keydown', onKeyDown, true);
+      return () => window.removeEventListener('keydown', onKeyDown, true);
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       onClose();
@@ -76,7 +87,9 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
   const bodyTop = above ? 1 : tailHeight;
   const bodyBottom = above ? bodyHeight : height - 1;
   const avatarSize = Math.min(112, width * 0.28);
-  const compactAuthor = !!author && width < 480;
+  const compactHeader = !!author && width < 480;
+  const headerFont = Math.min(26,Math.max(18,(width-68)/10));
+  const headerText = {fontSize:headerFont,lineHeight:Math.ceil(headerFont*1.3)};
   const corner = author ? avatarSize * 0.7 : 0;
   const bubbleTailBase = Math.max(corner + 28, Math.min(width - 40, tailBaseX));
   const tailHalf = groupId ? 16 : 26;
@@ -105,18 +118,19 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
       )}
       <View style={[styles.body, groupId && styles.groupBody, { top: above ? 0 : tailHeight, height: bodyHeight },
         ]}>
-        <View style={[styles.header, author && styles.authorHeader, compactAuthor && styles.compactAuthorHeader, author && { paddingLeft: avatarSize - 12, minHeight: avatarSize + 12 }, groupId && styles.groupHeader, groupId && { paddingLeft: Math.max(52, avatarSize - 20) }]}>
-          {author && <Text style={[styles.nickname, compactAuthor && styles.compactNickname, groupId && styles.groupNickname]} numberOfLines={1} adjustsFontSizeToFit
-            accessibilityRole="header" testID="star-diary-author">{author.nickname}</Text>}
-          <Text style={[author ? styles.authorDate : styles.date, compactAuthor && styles.compactAuthorDate, groupId && styles.groupDate, compactAuthor && { maxWidth: '100%' }]} numberOfLines={1} adjustsFontSizeToFit
-            accessibilityRole={author ? undefined : 'header'}>{dateLabel}</Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t("일기 팝업 닫기")}
-            style={[styles.close, author && styles.authorClose, groupId && styles.groupClose]}>
-            <Text style={styles.closeText}>×</Text>
-          </Pressable>
+        <View style={[styles.header, compactHeader && styles.compactHeader]}>
+          {author && <View style={[styles.headingName,{paddingLeft:Math.max(44,avatarSize-20)},compactHeader&&{width:'100%',flexGrow:0,minHeight:Math.max(64,avatarSize*.65)}]}>
+            <Text style={[styles.nickname,headerText]} numberOfLines={1} ellipsizeMode="tail" accessibilityRole="header" testID="star-diary-author">{author.nickname}</Text>
+          </View>}
+          <View style={[styles.dateControls,compactHeader&&{width:'100%'}]}>
+            <Text style={[styles.date,{fontSize:Math.round(headerFont*.85),lineHeight:Math.ceil(headerFont*1.15)},compactHeader&&{flex:1}]} numberOfLines={1} accessibilityRole={author?undefined:'header'} testID="star-diary-date">{dateLabel}</Text>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t("일기 팝업 닫기")} style={styles.close}>
+              <Text style={styles.closeText}>×</Text>
+            </Pressable>
+          </View>
         </View>
-        <ScrollView style={[styles.scroll, groupId && styles.groupScroll, groupId && {marginLeft:Math.max(0,avatarSize-32)}]} contentContainerStyle={[styles.content, groupId && styles.groupContent]} nestedScrollEnabled testID="star-diary-content">
-          {loading ? <Text style={[styles.text, groupId && styles.groupText]}>{t("일기를 불러오는 중…")}</Text> : error ? <View style={{ gap: 8 }}><Text style={[styles.text, groupId && styles.groupText]}>{error}</Text><Pressable accessibilityRole="button" accessibilityLabel="일기 다시 불러오기" onPress={onRetry}><Text style={styles.actionText}>{t("다시 불러오기")}</Text></Pressable></View> : <Text style={[styles.text, groupId && styles.groupText]} selectable>{entry.text}</Text>}
+        <ScrollView ref={scroll} onContentSizeChange={() => {if(pendingReveal.current){pendingReveal.current=false;scroll.current?.scrollToEnd({animated:true});}}} keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={[styles.content, groupId && styles.groupContent]} nestedScrollEnabled testID="star-diary-content">
+          {loading ? <Text style={[styles.text, groupId && styles.groupText]}>{t("일기를 불러오는 중…")}</Text> : error ? <View style={{ gap: 8 }}><Text style={[styles.text, groupId && styles.groupText]}>{error}</Text><Pressable accessibilityRole="button" accessibilityLabel="일기 다시 불러오기" onPress={onRetry}><Text style={styles.actionText}>{t("다시 불러오기")}</Text></Pressable></View> : <Text style={[styles.text, groupId && styles.groupText, groupId&&!compactHeader&&{marginLeft:Math.max(0,avatarSize-32)}]} selectable>{entry.text}</Text>}
           {!loading && !error && entry.photos.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.photos} nestedScrollEnabled>
               {entry.photos.map((photo, index) => (
@@ -124,10 +138,11 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
               ))}
             </ScrollView>
           )}
+          {!loading && !error && renderComments && <InlineComments render={renderComments} onReveal={revealComments}/>}
         </ScrollView>
         {(owned || groupId) && !loading && !error && <View style={[styles.actions, groupId && styles.groupActions]}>
           {groupId && <View style={styles.reactions}>{reaction ?? <DiaryHeart compact key={`${groupId}:${entry.id}`} groupId={groupId} diaryId={entry.id} />}
-          {groupId && onComment && <Pressable accessibilityRole="button" accessibilityLabel={t('답글 달기')} onPress={onComment} style={styles.action}><Text style={styles.actionText}>{t('답글 달기')}</Text></Pressable>}</View>}
+          {groupId && onComment && <Pressable accessibilityRole="button" accessibilityLabel={t('답글 달기')} onPress={() => {pendingReveal.current=true;onComment();}} style={styles.action}><Text style={styles.actionText}>{t('답글 달기')}</Text></Pressable>}</View>}
           {owned && <Pressable onPress={onDecorate} accessibilityRole="button" style={styles.action}>
             <Text style={styles.actionText}>{t("행성 꾸미기")}</Text>
           </Pressable>}
@@ -145,35 +160,29 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
 const styles = StyleSheet.create({
   popup: { position: 'absolute' },
   body: { position: 'absolute', left: 1, right: 1, paddingHorizontal: 18 },
-  header: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#D9D9D9', minHeight: 54 },
-  authorHeader: { minHeight: 66, alignItems: 'flex-end', gap: 8, paddingBottom: 8 },
-  nickname: { flexGrow: 1, flexShrink: 1, flexBasis: 0, color: '#FFF', fontFamily: DesignFonts.bold, fontSize: 26, lineHeight: 32 },
-  authorDate: { color: '#FFF', fontFamily: DesignFonts.regular, fontSize: 10, lineHeight: 16, maxWidth: '52%', marginBottom: 2 },
-  compactAuthorHeader: { flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-end', gap: 0, paddingBottom: 6 },
-  compactNickname: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minHeight: 28, fontSize: 21, lineHeight: 28, paddingRight: 20 },
-  compactAuthorDate: { alignSelf: 'flex-end', maxWidth: '100%', fontSize: 9, lineHeight: 12, marginBottom: 0 },
-  authorClose: { position: 'absolute', top: 0, right: -8, width: 32, height: 32, alignItems: 'center' },
-  avatar: { borderWidth: 2, borderColor: '#FFF', backgroundColor: '#000', overflow: 'hidden' },
-  avatarPhoto: { width: '100%', height: '100%', resizeMode: 'cover' },
-  date: { color: '#FFF', fontFamily: DesignFonts.regular, fontSize: 21, flex: 1, letterSpacing: -0.8 },
-  close: { width: 36, height: 44, alignItems: 'flex-end', justifyContent: 'center' },
-  closeText: { color: '#EEE', fontSize: 26, lineHeight: 30 },
-  scroll: { flex: 1, minHeight:48 },
-  content: { paddingTop: 14, paddingBottom: 12, gap: 14 },
-  text: { color: '#FFF', fontSize: 20, lineHeight: 30 },
-  photos: { gap: 10, paddingBottom: 6 },
-  photo: { width: 160, height: 120, resizeMode: 'cover' },
-  actions: { flexShrink:0, flexWrap:'wrap', flexDirection: 'row', justifyContent: 'flex-end', gap: 18, minHeight: 40 },
-  action: { minHeight: 40, justifyContent: 'center' },
-  actionText: { color: '#F2F2F2', fontSize: 14, lineHeight: 20 },
-  groupBody: { paddingHorizontal: 10 },
-  groupHeader: { minHeight: 42, paddingLeft: 52, paddingBottom: 4, gap: 4 },
-  groupNickname: { fontSize: 26, lineHeight: 34 },
-  groupDate: { fontSize: 11, lineHeight: 16, maxWidth: '52%', marginBottom: 2 },
-  groupClose: { top: 0, right: -4, width: 32, height: 32, opacity: 0.7 },
-  groupScroll: { marginLeft: 52 },
-  groupContent: { paddingTop: 8, paddingBottom: 6, gap: 8 },
-  groupText: { fontSize: 20, lineHeight: 30 },
-  groupActions: { gap: 10 },
+  header: { flexShrink:0,flexDirection:'row',alignItems:'center',gap:8,borderBottomWidth:1,borderBottomColor:'#D9D9D9',minHeight:76 },
+  compactHeader: {flexDirection:'column',alignItems:'stretch',gap:0},
+  headingName: {flex:1,minWidth:0,justifyContent:'center'},
+  dateControls: {flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:8,marginLeft:'auto'},
+  authorHeader: { paddingBottom:4 },
+  nickname: { color:'#fff',fontFamily:DesignFonts.bold,fontSize:26,lineHeight:34 },
+  dateRow: { paddingRight:44,paddingVertical:8 },
+  date: { color:'#fff',fontFamily:DesignFonts.regular,fontSize:26,lineHeight:34,textAlign:'right' },
+  avatar: { borderWidth:2,borderColor:'#fff',backgroundColor:'#000',overflow:'hidden' },
+  avatarPhoto: { width:'100%',height:'100%',resizeMode:'cover' },
+  close: { width:44,height:44,alignItems:'center',justifyContent:'center' },
+  closeText: { color:'#eee',fontSize:26,lineHeight:30 },
+  scroll: { flex:1,minHeight:48 },
+  content: { paddingTop:14,paddingBottom:12,gap:14 },
+  text: { color:'#fff',fontSize:20,lineHeight:30 },
+  photos: { gap:10,paddingBottom:6 },
+  photo: { width:160,height:120,resizeMode:'cover' },
+  actions: { flexShrink:0,flexWrap:'wrap',flexDirection:'row',justifyContent:'flex-end',gap:18,minHeight:40 },
+  action: { minHeight:40,justifyContent:'center' },
+  actionText: { color:'#f2f2f2',fontSize:14,lineHeight:20 },
+  groupBody: { paddingHorizontal:10 },
+  groupContent: { paddingTop:8,paddingBottom:6,gap:8 },
+  groupText: { fontSize:20,lineHeight:30 },
+  groupActions: { gap:10 },
   reactions: { flexGrow:1,flexDirection:'row',alignItems:'center',gap:10 },
 });

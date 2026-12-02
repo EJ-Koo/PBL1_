@@ -11,7 +11,8 @@ from app.routers.group_social import valid_push_endpoint
 def send(job):
     if not job.get('valid'):return 'skip'
     data={key:job[key] for key in ('user_id','group_id','source_id','kind')}
-    body='그룹에 새 메시지가 도착했어요.' if job['kind']=='chat' else '그룹에 새로운 별이 생겼어요.'
+    body={'chat':'그룹에 새 메시지가 도착했어요.','diary':'그룹에 새로운 별이 생겼어요.','poke':'그룹 멤버가 나를 콕 찔렀어요.'}.get(job['kind'])
+    if body is None:return 'skip'
     if job['platform']=='web':
         if not settings.web_push_private_key or not settings.web_push_subject:raise RuntimeError('web_push_not_configured')
         if not valid_push_endpoint(job['subscription'].get('endpoint','')):return 'invalid'

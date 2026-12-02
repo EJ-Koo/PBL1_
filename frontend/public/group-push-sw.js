@@ -17,7 +17,7 @@ function destination(data){
 self.addEventListener('push',event=>event.waitUntil((async()=>{
  let data;try{data=event.data.json();}catch{return;}
  if(!data||data.user_id!==await activeUser()||!destination(data))return;
- await self.registration.showNotification('오늘의 별일',{body:data.kind==='chat'?'그룹에 새 메시지가 도착했어요.':'그룹에 새로운 별이 생겼어요.',
+ await self.registration.showNotification('오늘의 별일',{body:data.kind==='poke'?'그룹 멤버가 나를 콕 찔렀어요.':data.kind==='chat'?'그룹에 새 메시지가 도착했어요.':'그룹에 새로운 별이 생겼어요.',
   icon:'/share-planet-v1.png',tag:'group-'+data.group_id+'-'+data.kind,data});
 })()));
 self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{

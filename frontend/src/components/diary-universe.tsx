@@ -59,8 +59,9 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
     return () => { alive = false; };
   }, [groupId, selectedId, accessToken, revision, attempt]);
   const verified = read?.id === selectedId && read.revision === revision && read.attempt === attempt ? read : null;
-  const close = useCallback(() => { setRead(null); updateSelection(null); }, [updateSelection]);
+  const close = useCallback(() => { setRead(null); setCommentTarget(null); updateSelection(null); }, [updateSelection]);
   const select = useCallback((id: string) => {
+    setCommentTarget(null);
     setRead(null);
     updateSelection(selectedId === id ? null : id);
     if (id === newStar?.id) onNewStarFound?.();
@@ -92,14 +93,14 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
       orbitInput={orbitInput}
       selectedEntryId={entry?.id} onStarPositionChange={setAnchor} onBackgroundPress={close} backgroundStarScale={backgroundStarScale} unreadIds={unreadIds}
       constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
-    {!commentsOpen && resolved && popupAnchor?.id === resolved.id && <StarDiaryPopup key={resolved.id} entry={resolved} anchor={popupAnchor}
+    {resolved && popupAnchor?.id === resolved.id && <StarDiaryPopup key={resolved.id} entry={resolved} anchor={popupAnchor}
       groupId={groupId} author={author} viewport={{ ...size, topInset: popupInsets?.top ?? headerTop + 84 * scale, bottomInset: popupInsets?.bottom ?? (groupId ? 20 : bottomSpace) }}
       owned={owned} editable={owned && isEditableToday(resolved.id)} loading={!!groupId && !verified} error={verified?.error}
       onRetry={() => setAttempt(value => value + 1)} onClose={close}
       onComment={groupId&&verified?.diary?()=>setCommentTarget({id:resolved.id,group:groupId,revision}):undefined}
+      renderComments={commentsOpen&&groupId?(onReveal)=><GroupDiaryComments key={`${revision}:${groupId}:${resolved.id}`} groupId={groupId} diaryId={resolved.id} onClose={closeComments} onReveal={onReveal}/>:undefined}
       onEdit={() => { close(); router.push(`/write?id=${resolved.id}`); }}
       onDecorate={() => { if (owned) setDecoratingId(resolved.id); }} />}
-    {commentsOpen&&commentTarget&&resolved&&groupId&&<GroupDiaryComments key={`${revision}:${groupId}:${resolved.id}`} groupId={groupId} diaryId={resolved.id} diaryText={resolved.text} onClose={closeComments}/>}
     <PlanetDecorator visible={decoratingId !== null} diaryId={decoratingId} onClose={() => setDecoratingId(null)} />
   </UIThemeView>;
 }

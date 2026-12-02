@@ -1,5 +1,5 @@
 import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 
 import { ScrollView } from '@/components/app-scroll-view';
@@ -24,6 +24,8 @@ import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import type { ApiGroup } from '@/lib/api';
 import { authSession } from '@/lib/auth-session';
 import { disableGroupPush, enableGroupPush, inspectGroupPush } from '@/lib/group-push';
+import * as Crypto from 'expo-crypto';
+import { sendGroupPoke } from '@/lib/group-pokes';
 import { markDiaryRead } from '@/lib/group-social-api';
 import { useLanguage } from '@/lib/language';
 import { confirmChoice, showNotice } from '@/lib/notice';
@@ -59,6 +61,8 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   const authorInfoMissing=entries.some(entry=>entry.authorAvailable===false);
   const [chatExpanded, setChatExpanded] = useState(initialChat);
   const chatOpen=chatExpanded&&!selection.id;
+  const [poking,setPoking]=useState<string|null>(null);
+  const pokeLock=useRef(false),pokeAttempt=useRef<{key:string;id:string}|null>(null);
   const [checkingPush,setCheckingPush]=useState(false);
   const [panel, setPanel] = useState<'members' | 'quest' | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
@@ -69,6 +73,16 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   const { data, error: socialError, refresh, forgetUnread } = useGroupSocial(group.id);
   const lastReload = useRef('');
   const alive = useRef(true);
+  const escapeRelease=useRef(false);
+  useLayoutEffect(()=>{
+    if(Platform.OS!=='web')return;
+    // The outer group Modal closes on keyup. A child dialog/diary/panel owns
+    // the whole Escape gesture, even if it unmounts before that keyup arrives.
+    const down=(event:KeyboardEvent)=>{if(event.key==='Escape'&&(selection.id||panel||document.querySelector('dialog[open]')))escapeRelease.current=true;};
+    const up=(event:KeyboardEvent)=>{if(event.key==='Escape'&&escapeRelease.current){escapeRelease.current=false;event.stopImmediatePropagation();}};
+    window.addEventListener('keydown',down,true);window.addEventListener('keyup',up,true);
+    return()=>{window.removeEventListener('keydown',down,true);window.removeEventListener('keyup',up,true);};
+  },[selection.id,panel]);
 
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
@@ -125,6 +139,21 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       clearHighlightsLock.current = false;
       if (isCurrent()) setClearingHighlights(false);
     }
+  };
+
+  const poke=async(member:{user_id:string;nickname:string})=>{
+    if(pokeLock.current||!accessToken||member.user_id===pushUser)return;
+    pokeLock.current=true;setPoking(member.user_id);
+    const key=`${revision}:${group.id}:${member.user_id}`;
+    if(pokeAttempt.current?.key!==key)pokeAttempt.current={key,id:Crypto.randomUUID()};
+    try{
+      await sendGroupPoke(accessToken,group.id,member.user_id,pokeAttempt.current.id);
+      if(alive.current&&revision===authSession.getRevision()){
+        pokeAttempt.current=null;
+        showNotice(t('콕 찌르기'),t('{name}님에게 콕 찌르기 알림을 요청했어요.',{name:member.nickname}));
+      }
+    }catch(reason){if(alive.current&&revision===authSession.getRevision())showNotice(t('콕 찌르기'),reason instanceof Error?reason.message:t('알림을 보내지 못했어요. 다시 시도해주세요.'));}
+    finally{pokeLock.current=false;if(alive.current&&revision===authSession.getRevision())setPoking(null);}
   };
 
   const push = async (reconnect=false) => {
@@ -249,13 +278,13 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       <Pressable style={styles.backdrop} accessibilityRole="button" accessibilityLabel={t('그룹 패널 닫기')} onPress={() => setPanel(null)} />
       <GroupMembersPanel left={layout.chromeLeft+layout.chromeWidth-panelWidth-10*s} top={panelTop}
         width={panelWidth} height={panelHeight} scale={s} code={group.invite_code} members={members} error={socialError} onRetry={()=>{refresh();onReload();}}
-        onReadMember={changeMember} recordsUnavailable={authorInfoMissing}>
+        onReadMember={changeMember} recordsUnavailable={authorInfoMissing} currentUserId={pushUser} onPokeMember={member=>{void poke(member);}} pokeBusy={poking!==null}>
             <View style={styles.panelActions}>
               <SpaceButton label={t(pushBusy ? '연결 중…' : pushEnabled ? '그룹 알림 끄기' : '그룹 알림 받기')}
-                onPress={() => void push()} disabled={pushBusy||checkingPush} scale={s} shape="cut" style={styles.notification} />
+                onPress={() => void push()} disabled={pushBusy||checkingPush} scale={s} shape="cut" compact style={[styles.notification,{width:'72%',alignSelf:'center'}]} />
               {pushEnabled&&<>
-                <SpaceButton label={t(checkingPush?'확인 중…':'알림 상태 확인')} onPress={()=>void checkPush()} disabled={pushBusy||checkingPush} scale={s} shape="cut" style={styles.notification}/>
-                <SpaceButton label={t('알림 다시 연결')} onPress={()=>void push(true)} disabled={pushBusy||checkingPush} scale={s} shape="cut" style={styles.notification}/>
+                <SpaceButton label={t(checkingPush?'확인 중…':'알림 상태 확인')} onPress={()=>void checkPush()} disabled={pushBusy||checkingPush} scale={s} shape="cut" compact style={[styles.notification,{width:'72%',alignSelf:'center'}]}/>
+                <SpaceButton label={t('알림 다시 연결')} onPress={()=>void push(true)} disabled={pushBusy||checkingPush} scale={s} shape="cut" compact style={[styles.notification,{width:'72%',alignSelf:'center'}]}/>
               </>}
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: leaving }} disabled={leaving} style={styles.leave}
                 onPress={() => confirmChoice(t('그룹 나가기'), t('이 그룹의 공유 우주와 채팅에서 나갈까요?'), t('나가기'), () => { void onLeave(); })}>

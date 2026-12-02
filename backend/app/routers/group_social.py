@@ -4,7 +4,7 @@ from typing import Literal
 from uuid import UUID
 from urllib.parse import urlparse
 from fastapi import Response, APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.db import supabase
 from app.dependencies import get_current_user_id
 from app.routers.profiles import _shape as shape_profile
@@ -26,6 +26,10 @@ def rpc(name: str, values: dict):
           ('comment_retry_conflict',409,'같은 요청으로 다른 답글을 보낼 수 없어요.'),
           ('comment_rate_limit',429,'답글을 너무 빠르게 보내고 있어요. 잠시 후 다시 보내주세요.'),
           ('invalid_comment',422,'답글은 1~1000자로 입력해주세요.'),
+          ('poke_self',422,'본인은 콕 찌를 수 없어요.'),
+          ('poke_retry_conflict',409,'같은 요청으로 다른 멤버를 콕 찌를 수 없어요.'),
+          ('poke_rate_limit',429,'잠시 기다려주세요. 같은 멤버는 1분 뒤 다시 콕 찌를 수 있어요.'),
+          ('poke_unavailable',409,'상대방이 먼저 그룹 알림 받기를 켜야 해요.'),
           ('device_conflict',409,'이 기기의 알림 등록을 다시 확인해주세요.')]:
             if code in message: raise HTTPException(status,detail) from None
         raise HTTPException(503,'그룹 기능을 연결하지 못했어요. 잠시 후 다시 시도해주세요.') from None
@@ -167,3 +171,17 @@ def push_status(device_id: UUID, user: str = Depends(get_current_user_id)):
         return result
     except Exception:
         raise HTTPException(503, '알림 상태를 확인하지 못했어요. 백엔드 배포와 DB 설정을 확인해주세요.') from None
+
+
+class PokeDraft(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    client_id: UUID
+
+class PokeResult(BaseModel):
+    id: str
+    queued: bool
+    cooldown_seconds: int
+
+@router.post('/groups/{group_id}/members/{member_id}/poke', response_model=PokeResult)
+def poke_member(group_id: UUID, member_id: UUID, draft: PokeDraft, user: str=Depends(get_current_user_id)):
+    return rpc('send_group_member_poke', {'p_user':user,'p_group':str(group_id),'p_recipient':str(member_id),'p_client':str(draft.client_id)})

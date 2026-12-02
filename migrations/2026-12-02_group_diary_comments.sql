@@ -35,7 +35,7 @@ begin
  if p_action='list' then
   v_before=coalesce((p_data->>'before')::bigint,9223372036854775807);
   select coalesce(jsonb_agg(jsonb_build_object('id',q.id::text,'author_id',q.author_id,'body',q.body,
-   'created_at',q.created_at,'nickname',coalesce(p.nickname,'탈퇴한 멤버')) order by q.id),'[]'::jsonb)
+   'created_at',q.created_at,'avatar_path',p.avatar_path,'nickname',coalesce(p.nickname,'탈퇴한 멤버')) order by q.id),'[]'::jsonb)
   into v_result from (select * from group_diary_comments where group_id=p_group and diary_id=p_diary
    and deleted_at is null and id<v_before order by id desc limit 30) q left join profiles p on p.user_id=q.author_id;
   return jsonb_build_object('items',v_result,'has_more',exists(select 1 from group_diary_comments
@@ -56,7 +56,7 @@ begin
     values(p_group,p_diary,p_user,(p_data->>'client_id')::uuid,v_body) returning id into v_id;
   end if;
   select jsonb_build_object('id',c.id::text,'author_id',c.author_id,'body',c.body,'created_at',c.created_at,
-   'nickname',coalesce(p.nickname,'멤버')) into v_result from group_diary_comments c
+   'avatar_path',p.avatar_path,'nickname',coalesce(p.nickname,'멤버')) into v_result from group_diary_comments c
    left join profiles p on p.user_id=c.author_id where c.id=v_id;
   return v_result;
  elsif p_action='delete' then

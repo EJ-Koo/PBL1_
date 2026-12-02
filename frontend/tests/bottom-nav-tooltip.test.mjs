@@ -11,6 +11,7 @@ function fixture(platform,width=1440){
   if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable'};
   if(name==='@/components/app-text')return {Text:'Text'};
   if(name==='@/lib/language')return {useLanguage:()=>({t:x=>x})};
+  if(name==='@/hooks/use-font-scale')return {useFontScale:()=>1};
   if(name==='@/hooks/use-responsive-layout')return {useResponsiveLayout:()=>getResponsiveLayout(width,900,{top:0,left:0,right:0,bottom:0})};
   if(name==='./design-decoration')return {BottomNavFrame:'BottomNavFrame'};
   throw Error(name);
@@ -33,4 +34,16 @@ test('keyboard focus gets the same explanation and touch-only app UI remains unc
  f.button('그룹 우주').props.onHoverOut();assert.equal(f.tooltip().props.children.props.children,'나의 우주');
  f.button('나의 우주').props.onBlur();assert.equal(f.tooltip(),undefined);
  const app=fixture('android');app.button('일기 작성').props.onHoverIn();assert.equal(app.tooltip(),undefined);
+});
+
+
+for(const width of [320,390,768,1440])test(`small hints keep their original horizontal anchor and clear both visible controls at ${width}px`,()=>{
+ const f=fixture('web',width),layout=getResponsiveLayout(width,900,{top:0,left:0,right:0,bottom:0});
+ for(const label of ['일기 작성','나의 우주','그룹 우주']){
+  f.button(label).props.onHoverIn();const tip=f.tooltip().props.style[1];
+  assert.ok(tip.top>=-12*layout.scale+1);
+  assert.ok(tip.top+tip.height<layout.navLayout.artworkTop+45.5*layout.navLayout.scale);
+  assert.ok(tip.left>=0&&tip.left+tip.width<=width);assert.equal(tip.width,88);assert.equal(tip.height,18);
+  f.button(label).props.onHoverOut();
+ }
 });

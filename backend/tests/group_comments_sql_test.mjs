@@ -5,14 +5,14 @@ const db=new PGlite();let checks=0;const ok=(value,message)=>{assert.ok(value,me
 const a=randomUUID(),b=randomUUID(),outside=randomUUID(),rate=randomUUID(),g=randomUUID(),g2=randomUUID(),d=randomUUID(),privateD=randomUUID(),unshared=randomUUID();
 await db.exec(`create schema auth;create role anon;create role authenticated;create role service_role;
  create table auth.users(id uuid primary key);create table groups(id uuid primary key);
- create table profiles(user_id uuid primary key,nickname text);
+ create table profiles(user_id uuid primary key,nickname text,avatar_path text);
  create table group_members(group_id uuid references groups(id),user_id uuid references auth.users(id),primary key(group_id,user_id));
  create table diaries(id uuid primary key,user_id uuid references auth.users(id),visibility text);
  create table diary_groups(diary_id uuid references diaries(id),group_id uuid references groups(id),primary key(diary_id,group_id));`);
 const sql=await readFile(new URL('../../migrations/2026-12-02_group_diary_comments.sql',import.meta.url),'utf8');await db.exec(sql);await db.exec(sql);
 for(const id of [a,b,outside,rate])await db.query('insert into auth.users values($1)',[id]);
 for(const id of [g,g2]){await db.query('insert into groups values($1)',[id]);for(const user of [a,b,rate])await db.query('insert into group_members values($1,$2)',[id,user]);}
-await db.query('insert into profiles values($1,$2),($3,$4)',[a,'A',b,'B']);
+await db.query('insert into profiles(user_id,nickname) values($1,$2),($3,$4)',[a,'A',b,'B']);
 await db.query("insert into diaries values($1,$2,'friends'),($3,$2,'private'),($4,$2,'friends')",[d,a,privateD,unshared]);
 await db.query('insert into diary_groups values($1,$2),($1,$3),($4,$2)',[d,g,g2,privateD]);
 const rpc=async(user,action,data={},group=g,diary=d)=>(await db.query('select group_diary_comments_action($1,$2,$3,$4,$5::jsonb) as v',[user,group,diary,action,JSON.stringify(data)])).rows[0].v;

@@ -28,7 +28,7 @@ test('member filtering uses stable IDs, never a duplicated nickname or a missing
 function fixture(width=1440,oldServer=false){
   const entries=Array.from({length:30},(_,i)=>({id:String(i),authorId:oldServer?'':i<15?'a':'b',authorAvailable:!oldServer,topic:'travel',topicAvailable:true,text:'shared',createdAt:i,color:'#fff'}));
   const slots=[],reads=[];let cursor=0,selected=null;
-  const react={useMemo:fn=>fn(),useEffect(){},useCallback:fn=>fn,
+  const react={useMemo:fn=>fn(),useEffect(){},useLayoutEffect(){},useCallback:fn=>fn,
     useState:initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==='function'?initial():initial;return [slots[index],next=>{slots[index]=typeof next==='function'?next(slots[index]):next;}];},
     useRef:initial=>{const index=cursor++;return slots[index]??(slots[index]={current:initial});}};
   const members=[{user_id:'a',nickname:'same',avatar_url:null,bio:''},{user_id:'b',nickname:'same',avatar_url:null,bio:''}];
@@ -57,6 +57,8 @@ function fixture(width=1440,oldServer=false){
     if(name==='@/lib/auth-session')return {authSession:{getRevision:()=>1,getSnapshot:()=>({session:{user_id:'viewer'}})}};
     if(name==='@/store/diary-context')return {useDiary:()=>({accessToken:'test',profile:{user_id:'viewer'}})};
     if(name==='@/lib/language')return {useLanguage:()=>({t:(key,params={})=>key.replace(/\{(\w+)\}/g,(_,key)=>params[key])})};
+    if(name==='expo-crypto')return {randomUUID:()=>"test-poke-request"};
+    if(name==='@/lib/group-pokes')return {sendGroupPoke:async()=>({queued:true})};
     if(name==='@/lib/group-social-api')return {markDiaryRead:async(token,group,id)=>{reads.push(id);}};
     if(name==='@/lib/push-device')return {groupPushOptIn:async()=>false};
     if(['@/lib/group-push','@/lib/notice'].includes(name))return {};

@@ -54,3 +54,17 @@ def test_http_routes_validate_cursors_and_strip_unexpected_response_fields(monke
         assert len(db.calls)==before
     finally:
         app.dependency_overrides.pop(get_current_user_id,None)
+
+
+def test_profile_photos_are_signed_once_per_author_and_raw_paths_removed(monkeypatch):
+    calls=[]
+    def shape(row,author):
+        calls.append((author,row['avatar_path']))
+        return {'avatar_url':'signed-photo'}
+    monkeypatch.setattr(comments,'shape_profile',shape)
+    cache={}
+    for _ in range(2):
+        row=comments.with_avatar({'author_id':'A','avatar_path':'A/profile/test.png'},cache)
+        assert row['avatar_url']=='signed-photo' and 'avatar_path' not in row
+    assert len(calls)==1
+    assert comments.with_avatar({'author_id':None,'avatar_path':None})['avatar_url'] is None

@@ -18,7 +18,7 @@ function nodes(node){if(!node||typeof node!=='object')return [];if(Array.isArray
 const uiRequire=name=>{
   if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable',UIThemeTouchableOpacity:'TouchableOpacity',UIThemePath:'Path',UIThemeRect:'Rect',UIThemeCircle:'Circle',UIThemeG:'G'};
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx,Fragment:'Fragment'};
-  if(name==='react')return {useState:initial=>[initial,()=>{}],useEffect(){}};
+  if(name==='react')return {useState:initial=>[initial,()=>{}],useEffect(){},useRef:initial=>({current:initial}),useCallback:fn=>fn};
   if(name==='react-native')return {View:'View',Pressable:'Pressable',ActivityIndicator:'ActivityIndicator',Image:'Image',Platform:{OS:'web'},StyleSheet:{create:value=>value,absoluteFill:{position:'absolute',top:0,right:0,bottom:0,left:0}}};
   if(name==='@/components/app-text')return {Text:'Text'};
   if(name==='@/components/app-scroll-view')return {ScrollView:'ScrollView'};
@@ -125,4 +125,17 @@ test('practice diary popup overrides API heart while normal group popup retains 
   const practice=nodes(StarDiaryPopup({...props,reaction:jsx('PracticeHeart',{})}));
   assert.ok(practice.some(node=>node.type==='PracticeHeart'));
   assert.ok(!practice.some(node=>node.type==='ApiDiaryHeart'));
+  const inline=nodes(StarDiaryPopup({...props,renderComments:()=>jsx('InlineReplies',{})}));
+  const date=inline.find(node=>node.props.testID==='star-diary-date'),name=inline.find(node=>node.props.testID==='star-diary-author');
+  const font=node=>Object.assign({},...[node.props.style].flat()).fontSize;assert.equal(font(date),22);assert.equal(font(name),26);
+  const content=inline.find(node=>node.props.testID==='star-diary-content');const host=nodes(content).find(node=>typeof node.type==='function'&&node.props.render);assert.ok(nodes(host.type(host.props)).some(node=>node.type==='InlineReplies'));
+  const home=nodes(StarDiaryPopup({...props,groupId:undefined,author:undefined}));assert.equal(font(home.find(node=>node.props.testID==='star-diary-date')),22);
+});
+
+
+test('member poke buttons sit beside records, exclude self and respect busy state',()=>{
+ const pokes=[],props={left:0,top:0,width:300,height:500,scale:1,code:'demo',members:[{user_id:'me',nickname:'Me',bio:'',avatar_url:null},{user_id:'other',nickname:'Friend',bio:'',avatar_url:null}],onReadMember(){},currentUserId:'me',onPokeMember:member=>pokes.push(member.user_id)};
+ let tree=nodes(GroupMembersPanel(props));const buttons=tree.filter(node=>node.props.accessibilityLabel?.endsWith('님 콕 찌르기'));
+ assert.equal(buttons.length,1);buttons[0].props.onPress();assert.deepEqual(pokes,['other']);
+ tree=nodes(GroupMembersPanel({...props,pokeBusy:true}));assert.equal(tree.find(node=>node.props.accessibilityLabel==='Friend님 콕 찌르기').props.disabled,true);
 });

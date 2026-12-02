@@ -1,5 +1,5 @@
 import {socialRequest} from './group-social-api';
-export type DiaryComment={id:string;author_id:string|null;nickname:string;body:string;created_at:string};
+export type DiaryComment={id:string;author_id:string|null;nickname:string;avatar_url?:string|null;body:string;created_at:string};
 export type CommentPage={items:DiaryComment[];has_more:boolean};
 const path=(group:string,diary:string)=>`/groups/${encodeURIComponent(group)}/diaries/${encodeURIComponent(diary)}/comments`;
 export const listDiaryComments=(token:string,group:string,diary:string,before?:string)=>socialRequest<CommentPage>(token,path(group,diary)+(before?`?before=${encodeURIComponent(before)}`:''));
