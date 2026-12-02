@@ -30,7 +30,7 @@ def test_reset_does_not_accept_reward_amount_or_other_user(monkeypatch):
     fake.rpc.return_value.execute.return_value.data = status(cycle=1, progress=0, completed=False, awarded=0, after_reset=True)
     monkeypatch.setattr(quests, 'supabase', fake)
     result = quests.reset_my_quest(user_id='owner-a')
-    fake.rpc.assert_called_once_with('reset_daily_quests', {'p_user': 'owner-a'})
+    fake.rpc.assert_called_once_with('reset_all_daily_quests', {'p_user': 'owner-a'})
     assert result.cycle == 1 and result.awarded == 0 and result.coins == 1004
 
 
@@ -69,14 +69,15 @@ def test_meteor_hit_uses_authenticated_owner_and_retains_quest_day(monkeypatch):
 def test_star_smash_passes_the_owned_planet_target_without_accepting_a_coin_amount(monkeypatch):
     fake = Mock()
     diary_id = 'a6d78f6e-ace1-4917-b064-c676dd97470e'
+    round_id = 'be5e5e2b-f224-4dcb-9631-cf48b164dea9'
     fake.rpc.return_value.execute.return_value.data = {
-        'day': '2026-12-03', 'elapsed_ms': 4200, 'hits': 1, 'destroyed_ids': [diary_id],
+        'day': '2026-12-03', 'elapsed_ms': 4200, 'hits': 1, 'destroyed_ids': [diary_id], 'round_id': round_id,
     }
     monkeypatch.setattr(quests, 'supabase', fake)
-    action = StarSmashAction.model_validate({'day': '2026-12-03', 'diary_id': diary_id, 'coins': 1000})
+    action = StarSmashAction.model_validate({'day': '2026-12-03', 'diary_id': diary_id, 'round_id': round_id, 'coins': 1000})
     result = quests.play_my_star_smash(action, user_id='owner-a')
     fake.rpc.assert_called_once_with('play_star_smash_diaries', {
-        'p_user': 'owner-a', 'p_start': False, 'p_day': '2026-12-03', 'p_diary': diary_id,
+        'p_user': 'owner-a', 'p_start': False, 'p_day': '2026-12-03', 'p_diary': diary_id, 'p_round_id': round_id,
     })
     assert result.hits == 1 and [str(target) for target in result.destroyed_ids] == [diary_id]
 

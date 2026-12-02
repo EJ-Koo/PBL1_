@@ -49,7 +49,7 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
   const meteorConfirmed = meteorsComplete && confirmedQuests.meteor === meteorKey;
   const resetQuest = () => confirmChoice(
     t('퀘스트 초기화'),
-    t('일기와 코인은 유지돼요. 일기와 운석 퀘스트 진행률을 초기화하고, 완료하면 보상을 다시 받을 수 있어요.'),
+    t('일기와 코인은 유지돼요. 일기, 운석, 별 부수기 퀘스트를 초기화하고 보상을 다시 받을 수 있어요.'),
     t('초기화'),
     async () => { if (await reset()) onRetryMeteors(); },
   );

@@ -47,11 +47,16 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
       const result = await apiStarSmash(token, action);
       if (!active.current || revision !== authSession.getRevision()) return;
       if (hit) {
-        setRound(previous => previous?.day === result.day ? {
+        setRound(previous => previous?.day === result.day && previous.round_id === result.round_id ? {
           ...previous,
           hits: previous.hits | result.hits,
           destroyed_ids: [...new Set([...previous.destroyed_ids, ...result.destroyed_ids])],
         } : previous);
+        if (hit.day !== result.day || hit.round_id !== result.round_id) {
+          setError(t('게임 진행이 바뀌었어요. 퀘스트를 다시 열어주세요.'));
+          setStartedAt(null);
+          setRound(null);
+        }
         return;
       }
       const receivedAt = Date.now();
@@ -97,7 +102,7 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
   const smashPlanet = useCallback((diaryId: string) => {
     if (!playing || startedAt === null || Date.now() - startedAt >= roundMs || !round ||
       destroyed.has(diaryId) || score + pendingHits.current.size >= 20) return;
-    void request({ day: round.day, diary_id: diaryId });
+    void request({ day: round.day, diary_id: diaryId, round_id: round.round_id });
   }, [playing, startedAt, round, destroyed, score, request]);
   const close = () => { if (!requestPending.current) onClose(); };
   const nextPlanet = playing && score + pendingPlanets.size < 20
