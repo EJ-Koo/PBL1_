@@ -27,7 +27,7 @@ import { disableGroupPush, enableGroupPush, inspectGroupPush } from '@/lib/group
 import { markDiaryRead } from '@/lib/group-social-api';
 import { useLanguage } from '@/lib/language';
 import { confirmChoice, showNotice } from '@/lib/notice';
-import { savedPush } from '@/lib/push-device';
+import { groupPushOptIn } from '@/lib/push-device';
 import { useDiary, type DiaryEntry } from '@/store/diary-context';
 
 type Props = {
@@ -45,8 +45,9 @@ type Props = {
 
 export function GroupExperience({ group, entries, loading, error, onReload, onBack, onLeave, leaving, selection, initialChat = false }: Props) {
   const { t } = useLanguage();
-  const { accessToken, profile } = useDiary();
+  const { accessToken } = useDiary();
   const revision = authSession.getRevision();
+  const pushUser = authSession.getSnapshot().session?.user_id;
   const { width, height } = useWindowDimensions();
   const layout = useResponsiveLayout();
   const s = layout.scale;
@@ -72,9 +73,9 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     let active = true;
-    void savedPush().then(saved => { if (active) setPushEnabled(saved?.user_id === profile?.user_id); });
+    if(pushUser)void groupPushOptIn(pushUser).then(enabled=>{if(active&&revision===authSession.getRevision())setPushEnabled(enabled);}).catch(()=>{});
     return () => { active = false; };
-  }, [profile?.user_id]);
+  }, [pushUser,revision]);
   const currentIds = entries.map(item => item.id).sort().join(',');
   const serverIds = data?.diary_ids?.slice().sort().join(',');
   useEffect(() => {
@@ -127,11 +128,11 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   };
 
   const push = async (reconnect=false) => {
-    if (pushBusy || !accessToken || !profile?.user_id) return;
+    if (pushBusy || !accessToken || !pushUser) return;
     setPushBusy(true);
     try {
-      if (pushEnabled&&!reconnect) await disableGroupPush(accessToken, profile.user_id);
-      else await enableGroupPush(accessToken, profile.user_id);
+      if (pushEnabled&&!reconnect) await disableGroupPush(accessToken, pushUser);
+      else await enableGroupPush(accessToken, pushUser);
       if (alive.current && revision === authSession.getRevision()) setPushEnabled(reconnect||!pushEnabled);
     } catch (reason) {
       if (alive.current && revision === authSession.getRevision()) showNotice(t('그룹 알림'), reason instanceof Error ? reason.message : t('알림을 연결하지 못했어요.'));
@@ -139,9 +140,9 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   };
 
  const checkPush=async()=>{
-  if(checkingPush||!accessToken||!profile?.user_id)return;setCheckingPush(true);
+  if(checkingPush||!accessToken||!pushUser)return;setCheckingPush(true);
   try{
-   const status=await inspectGroupPush(accessToken,profile.user_id);
+   const status=await inspectGroupPush(accessToken,pushUser);
    if(!alive.current||revision!==authSession.getRevision())return;
    const server=status.server;
    const lines=[t('브라우저/기기 권한: {value}',{value:status.permission}),t('이 기기의 구독: {value}',{value:t(status.subscription?'있음':'없음')}),
@@ -251,10 +252,10 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
         onReadMember={changeMember} recordsUnavailable={authorInfoMissing}>
             <View style={styles.panelActions}>
               <SpaceButton label={t(pushBusy ? '연결 중…' : pushEnabled ? '그룹 알림 끄기' : '그룹 알림 받기')}
-                onPress={() => void push()} disabled={pushBusy||checkingPush} scale={s} style={styles.notification} />
+                onPress={() => void push()} disabled={pushBusy||checkingPush} scale={s} shape="cut" style={styles.notification} />
               {pushEnabled&&<>
-                <SpaceButton label={t(checkingPush?'확인 중…':'알림 상태 확인')} onPress={()=>void checkPush()} disabled={pushBusy||checkingPush} scale={s} style={styles.notification}/>
-                <SpaceButton label={t('알림 다시 연결')} onPress={()=>void push(true)} disabled={pushBusy||checkingPush} scale={s} style={styles.notification}/>
+                <SpaceButton label={t(checkingPush?'확인 중…':'알림 상태 확인')} onPress={()=>void checkPush()} disabled={pushBusy||checkingPush} scale={s} shape="cut" style={styles.notification}/>
+                <SpaceButton label={t('알림 다시 연결')} onPress={()=>void push(true)} disabled={pushBusy||checkingPush} scale={s} shape="cut" style={styles.notification}/>
               </>}
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: leaving }} disabled={leaving} style={styles.leave}
                 onPress={() => confirmChoice(t('그룹 나가기'), t('이 그룹의 공유 우주와 채팅에서 나갈까요?'), t('나가기'), () => { void onLeave(); })}>
@@ -263,7 +264,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
             </View>
       </GroupMembersPanel>
     </>}
-    {panel !== 'members' && <GroupQuestDrawer open={panel === 'quest'} scale={s} top={panelTop}
+    {!selection.id && panel !== 'members' && <GroupQuestDrawer open={panel === 'quest'} scale={s} top={panelTop}
       right={Math.max(0, width - layout.navLeft - layout.navWidth)} width={questPanelWidth} height={panelHeight}
       quest={data?.quest ?? null} error={socialError} onRetry={refresh}
       onToggle={() => togglePanel('quest')} onClose={() => setPanel(null)} />}
@@ -276,8 +277,8 @@ const styles = StyleSheet.create({
   text: { color: '#f4f4fa', fontSize: 13, lineHeight: 20 },
   readError: { position: 'absolute', left: 24, right: 24, color: '#ffd3df', fontSize: 11 },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5 },
-  panelActions: { paddingHorizontal: 4 },
-  notification: { borderColor: '#ffffffa0', backgroundColor: '#ffffff0a' },
+  panelActions: { paddingHorizontal: 4, paddingTop: 10, gap: 12 },
+  notification: { width: '100%' },
   leave: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   leaveText: { color: '#c5c5ce', fontSize: 10 },
 });

@@ -19,7 +19,7 @@ export function groupUniverseLayout(layout:ReturnType<typeof getResponsiveLayout
   const toggleBottom=chatBottom+56*s+38+(chatOpen?chatHistoryHeight:0);
   const infoBottom=toggleBottom+Math.max(44,32*s)+8;
   const infoWidth=layout.wide?Math.min(400*s,layout.chromeWidth*.42):layout.chromeWidth-24;
-  const popupBottom=chatBottom+68*s+(chatOpen?chatHistoryHeight:20*s);
+  const popupBottom=infoBottom;
   return {titleFontSize,titleWidth,titleHeight,headerHeight,controlsTop,panelTop,panelWidth,
     chatWidth,chatLeft,chatBottom,chatHistoryHeight,panelHeight,questPanelWidth,toggleBottom,infoBottom,infoWidth,popupBottom,infoLeft:layout.chromeLeft+12};
 }

@@ -1,6 +1,24 @@
 export type Language = 'ko' | 'en';
 
 export const ENGLISH: Readonly<Record<string, string>> = {
+  "답글 달기": "Add a comment",
+  "일기 답글": "Diary comments",
+  "답글 닫기": "Close comments",
+  "답글 새로고침": "Refresh comments",
+  "새로고침": "Refresh",
+  "답글을 불러오는 중…": "Loading comments\u2026",
+  "답글을 불러오지 못했어요.": "Could not load comments.",
+  "이전 답글 더 보기": "Load older comments",
+  "이 일기의 답글을 볼 수 없어요.": "These comments are no longer available.",
+  "첫 답글을 남겨보세요.": "Leave the first comment.",
+  "내 답글 삭제": "Delete my comment",
+  "답글 삭제": "Delete comment",
+  "이 답글을 삭제할까요?": "Delete this comment?",
+  "답글 입력": "Comment",
+  "답글을 남겨주세요.": "Leave a comment.",
+  "답글 등록": "Post comment",
+  "처리 중…": "Processing\u2026",
+
   '작성한 글 보기': 'View diaries',
   '{name}님이 작성한 글 보기': 'View diaries by {name}',
   '작성자 정보를 불러오지 못했어요. 다시 불러오기': 'Author details could not be loaded. Reload',

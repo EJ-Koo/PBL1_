@@ -54,11 +54,12 @@ function fixture(width=1440,oldServer=false){
     if(name==='@/hooks/use-group-social')return {useGroupSocial:()=>({data:{members,unread_diary_ids:entries.map(e=>e.id),diary_ids:entries.map(e=>e.id)},refresh(){},forgetUnread(){}})};
     if(name==='@/hooks/use-font-scale')return {useFontScale:()=>1};
     if(name==='@/hooks/use-responsive-layout')return {useResponsiveLayout:()=>getResponsiveLayout(width,900,{top:0,bottom:0,left:0,right:0})};
-    if(name==='@/lib/auth-session')return {authSession:{getRevision:()=>1}};
+    if(name==='@/lib/auth-session')return {authSession:{getRevision:()=>1,getSnapshot:()=>({session:{user_id:'viewer'}})}};
     if(name==='@/store/diary-context')return {useDiary:()=>({accessToken:'test',profile:{user_id:'viewer'}})};
     if(name==='@/lib/language')return {useLanguage:()=>({t:(key,params={})=>key.replace(/\{(\w+)\}/g,(_,key)=>params[key])})};
     if(name==='@/lib/group-social-api')return {markDiaryRead:async(token,group,id)=>{reads.push(id);}};
-    if(['@/lib/group-push','@/lib/notice','@/lib/push-device'].includes(name))return {};
+    if(name==='@/lib/push-device')return {groupPushOptIn:async()=>false};
+    if(['@/lib/group-push','@/lib/notice'].includes(name))return {};
     throw Error(name);
   });
   const render=()=>{cursor=0;return nodes(GroupExperience({group:{id:'g',name:'group',members},entries,loading:false,error:null,onReload(){},onBack(){},onLeave(){},leaving:false,selection:{id:selected,onChange:id=>{selected=id;}}}));};

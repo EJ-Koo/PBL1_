@@ -7,14 +7,14 @@ export type StarPopupAnchor = {
 };
 
 export function starPopupMinimumHeight(width: number, author: boolean, actions: boolean, fontScale = 1) {
-  const avatar = Math.min(88, width * 0.22);
-  const authorText = width < 340 ? (28 + 12) * fontScale + 6 : 32 * fontScale + 8;
+  const avatar = Math.min(112, width * 0.28);
+  const authorText = width < 480 ? (34 + 16) * fontScale + 10 : 34 * fontScale + 8;
   const header = author ? Math.max(avatar + 12, authorText) : Math.max(54, 30 * fontScale);
-  return Math.ceil(header + (actions ? Math.max(40, 24 * fontScale + 12) : 0) + 26 + 48 * fontScale + 4);
+  return Math.ceil(header + (actions ? Math.max(width < 420 ? 80 : 48, 28 * fontScale + 16) : 0) + 26 + 64 * fontScale + 4);
 }
 
 export function starPopupWidth(width: number, variant: 'personal' | 'group' = 'personal') {
-  return variant === 'group' ? Math.min(320, Math.max(212, width * 0.58), width - 64) : Math.min(440, width - 32);
+  return variant === 'group' ? Math.min(320 * 1.8, Math.max(212, width * 0.58) * 1.8, width - 64) : Math.min(440 * 1.8, width - 32);
 }
 
 /** Keep the diary readable inside the screen, with its tail pointing at the star. */
@@ -43,7 +43,7 @@ export function getStarPopupLayout(
   const belowSpace = bottom - belowBodyTop;
   // Prefer the reference's upward placement; flip only when there isn't room to read.
   const above = aboveSpace >= minimum || (belowSpace < minimum && aboveSpace >= belowSpace);
-  const bodyHeight = Math.min(Math.max(240, minimum), Math.max(minimum, above ? aboveSpace : belowSpace), bottom - top - 12);
+  const bodyHeight = Math.min(Math.max(240 * 1.8, minimum), Math.max(minimum, above ? aboveSpace : belowSpace), bottom - top - 12);
   const bodyTop = Math.max(top, Math.min(bottom - bodyHeight, above ? aboveBodyBottom - bodyHeight : belowBodyTop));
   const tailHeight = Math.max(12, above ? aboveTip - bodyTop - bodyHeight : bodyTop - belowTip);
   if (popupWidth < 180 || bodyHeight < 120) return null;

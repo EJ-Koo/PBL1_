@@ -22,6 +22,10 @@ def rpc(name: str, values: dict):
           ('diary_not_found',404,'공유된 일기를 찾을 수 없어요.'),
           ('message_retry_conflict',409,'같은 메시지 요청으로 다른 내용을 전송할 수 없어요.'),
           ('message_rate_limit',429,'메시지를 너무 빠르게 보내고 있어요. 잠시 후 다시 보내주세요.'),
+          ('comment_not_found',404,'답글을 찾을 수 없거나 삭제할 수 없어요.'),
+          ('comment_retry_conflict',409,'같은 요청으로 다른 답글을 보낼 수 없어요.'),
+          ('comment_rate_limit',429,'답글을 너무 빠르게 보내고 있어요. 잠시 후 다시 보내주세요.'),
+          ('invalid_comment',422,'답글은 1~1000자로 입력해주세요.'),
           ('device_conflict',409,'이 기기의 알림 등록을 다시 확인해주세요.')]:
             if code in message: raise HTTPException(status,detail) from None
         raise HTTPException(503,'그룹 기능을 연결하지 못했어요. 잠시 후 다시 시도해주세요.') from None

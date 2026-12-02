@@ -7,7 +7,7 @@ import {authSession} from '@/lib/auth-session';
 import {getHeart,setHeart,type HeartState} from '@/lib/group-social-api';
 import {useDiary} from '@/store/diary-context';
 
-export function DiaryHeart({groupId,diaryId}:{groupId:string;diaryId:string}){
+export function DiaryHeart({groupId,diaryId,compact=false}:{groupId:string;diaryId:string;compact?:boolean}){
  const { t } = useLanguage();
  const {accessToken}=useDiary();const revision=authSession.getRevision();const key=`${revision}:${groupId}:${diaryId}`;
  const [record,setRecord]=useState<{key:string;value:HeartState|null;error:boolean}>({key:'',value:null,error:false});
@@ -26,7 +26,7 @@ export function DiaryHeart({groupId,diaryId}:{groupId:string;diaryId:string}){
   catch{if(alive.current&&revision===authSession.getRevision())setRecord(old=>({...old,error:true}));}
   finally{locked.current=false;if(alive.current)setBusy(false);}
  };
- return <UIThemeView style={{flex:1,alignItems:'flex-start'}}>
+ return <UIThemeView style={{flex:compact?undefined:1,alignItems:'flex-start'}}>
   <UIThemePressable accessibilityRole="button" accessibilityLabel={error?t('하트 다시 불러오기'):t(value?.liked?'하트 취소, {count}개':'하트 누르기, {count}개',{count:value?.count??'…'})}
    accessibilityState={{selected:value?.liked??false,busy,disabled:busy||(!value&&!error)}} disabled={busy||(!value&&!error)}
    onPress={()=>{if(error)setRetry(v=>v+1);else void toggle();}} style={{minHeight:40,minWidth:64,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:4}}>

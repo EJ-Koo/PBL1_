@@ -15,6 +15,7 @@ from app.routers import (
     diaries,
     groups,
     group_social,
+    group_comments,
     legal,
     profiles,
     quests,
@@ -61,6 +62,7 @@ app.include_router(profiles.router)
 app.include_router(diaries.router)
 app.include_router(groups.router)
 app.include_router(group_social.router)
+app.include_router(group_comments.router)
 app.include_router(stars.router)
 app.include_router(constellations.router)
 app.include_router(uploads.router)

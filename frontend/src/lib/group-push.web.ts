@@ -1,7 +1,7 @@
 import {publicPushKey,samePushKey} from './push-subscription';
 import {pushDeliveryStatus,socialRequest,type PushDiagnostics} from './group-social-api';
 import {authSession} from './auth-session';
-import {forgetPush,pushIdentity,savedPush,savePush,serialPush,revokePushRegistration} from './push-device';
+import {forgetPush,pushIdentity,savedPush,savePush,serialPush,revokePushRegistration,groupPushOptIn,saveGroupPushOptIn} from './push-device';
 
 export function syncPushUser(user:string|null):Promise<void>{
   return new Promise((resolve,reject)=>{
@@ -31,7 +31,7 @@ async function connect(token:string,user:string){
     await socialRequest(token,'/me/group-push/device','PUT',{...value,enabled:true});
     const active=authSession.getSnapshot().session?.user_id;
     if(active&&active!==user)throw new Error('로그인 계정이 변경됐어요.');
-    await syncPushUser(user);await savePush(value);
+    await syncPushUser(user);await savePush(value);await saveGroupPushOptIn(user,true);
   }catch(error){
     // A failed revalidation must not destroy a previously working subscription.
     if(created)await subscription.unsubscribe();
@@ -51,25 +51,30 @@ export function restoreGroupPush(token:string,user:string){return serialPush(asy
   if(!supported())return;
   const current=authSession.getSnapshot();
   if(!current.ready||current.session?.user_id!==user)return;
-  const saved=await savedPush();
-  if(!saved){await syncPushUser(null);return;}
-  if(saved.user_id!==user||saved.enabled===false){
-    // Switching accounts is different from logout: suppress old-account pushes
-    // locally first, then retire the old device without retaining its auth token.
+  let saved=await savedPush();
+  const opted=await groupPushOptIn(user);
+  if(saved&&(saved.user_id!==user||saved.enabled===false||!opted)){
+    // Retiring a different account's installation must not erase its previous opt-in.
+    await saveGroupPushOptIn(saved.user_id,await groupPushOptIn(saved.user_id));
     await syncPushUser(null);
     await savePush({...saved,enabled:false});
     const registration=await navigator.serviceWorker.getRegistration('/');
     await (await registration?.pushManager.getSubscription())?.unsubscribe();
-    await revokePushRegistration(saved);await forgetPush();return;
+    await revokePushRegistration(saved);await forgetPush();saved=null;
   }
-  // Keep the durable receiver while the login/API is temporarily unavailable.
+  if(!opted){await syncPushUser(null);return;}
+  await saveGroupPushOptIn(user,true);
   await syncPushUser(user);
   if(Notification.permission!=='granted')return;
   await connect(token,user);
 });}
 export function disableGroupPush(_token:string,user:string){return serialPush(async()=>{
+  const active=authSession.getSnapshot().session?.user_id;
+  if(active&&active!==user)return;
+  await saveGroupPushOptIn(user,false);
+  const saved=await savedPush();if(saved&&saved.user_id!==user)return;
   await syncPushUser(null).catch(()=>{});
-  const saved=await savedPush();if(!saved||saved.user_id!==user)return;
+  if(!saved)return;
   // Persist the choice before network I/O so an offline retry cannot turn it on.
   await savePush({...saved,enabled:false});
   const registration=await navigator.serviceWorker?.getRegistration('/');

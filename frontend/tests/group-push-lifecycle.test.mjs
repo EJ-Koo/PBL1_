@@ -16,11 +16,12 @@ function fixture(native=false){
   const state={ready:true,session:{user_id:'A',access_token:'access-A'}};
   const calls=[],identities=[],events=new Map();
   let saved={id:'device',secret:'test-device-secret',user_id:'A',platform:native?'expo':'web',subscription:{endpoint:'old'}};
+  const preferences=new Map();
   let subscription,permissions='granted',fail=false,revokeFail=false,keyMatches=true,subscribes=0,unsubscribes=0,prompts=0,handler;
   const makeSub=(endpoint)=>({options:{applicationServerKey:new Uint8Array([1])},toJSON:()=>({endpoint}),unsubscribe:async()=>{unsubscribes++;subscription=null;return true;}});
   subscription=makeSub('old');
   const registration={pushManager:{getSubscription:async()=>subscription,subscribe:async()=>{subscribes++;return subscription=makeSub('new');}}};
-  const device={savedPush:async()=>saved,savePush:async value=>{saved=value;},forgetPush:async()=>{saved=null;},pushIdentity:async()=>({id:'device',secret:'test-device-secret'}),serialPush:work=>work(),revokePushRegistration:async value=>{calls.push({revoke:value.user_id});if(revokeFail)throw Error('offline');}};
+  const device={groupPushOptIn:async user=>preferences.has(user)?preferences.get(user):saved?.user_id===user&&saved.enabled!==false,saveGroupPushOptIn:async(user,on)=>{preferences.set(user,on);},savedPush:async()=>saved,savePush:async value=>{saved=value;},forgetPush:async()=>{saved=null;},pushIdentity:async()=>({id:'device',secret:'test-device-secret'}),serialPush:work=>work(),revokePushRegistration:async value=>{calls.push({revoke:value.user_id});if(revokeFail)throw Error('offline');}};
   const authSession={getSnapshot:()=>state};
   const socialRequest=async(token,path,method,body)=>{
     calls.push({token,path,method,body});
@@ -50,7 +51,7 @@ function fixture(native=false){
   const indexedDB={open(){const request={result:{createObjectStore(){},close(){},transaction(){const tx={objectStore:()=>({put:user=>{identities.push(user);queueMicrotask(()=>tx.oncomplete?.());}})};return tx;}}};queueMicrotask(()=>request.onsuccess?.());return request;}};
   const notification={get permission(){return permissions;},requestPermission:async()=>{prompts++;return permissions;}};
   const api=compile(native?'../src/lib/group-push.ts':'../src/lib/group-push.web.ts',require,{window,navigator:{serviceWorker:{register:async()=>registration,ready:Promise.resolve(registration),getRegistration:async()=>registration}},Notification:notification,indexedDB});
-  return {api,state,calls,identities,events,get saved(){return saved;},get prompts(){return prompts;},get subscribes(){return subscribes;},get unsubscribes(){return unsubscribes;},setFail:v=>{fail=v;},setRevokeFail:v=>{revokeFail=v;},setPermission:v=>{permissions=v;},setKeys:v=>{keyMatches=v;},notificationHandler:()=>handler};
+  return {api,state,calls,identities,events,preferences,get saved(){return saved;},get prompts(){return prompts;},get subscribes(){return subscribes;},get unsubscribes(){return unsubscribes;},setFail:v=>{fail=v;},setRevokeFail:v=>{revokeFail=v;},setPermission:v=>{permissions=v;},setKeys:v=>{keyMatches=v;},notificationHandler:()=>handler};
 }
 test('web reload waits for auth restoration and silently restores an existing opt-in',async()=>{
   const f=fixture();f.state.ready=false;f.state.session=null;
@@ -121,4 +122,20 @@ test('guard unmount/reload/logout cleanup never disables a push subscription',()
   compile('../src/components/group-push-guard.tsx',require).GroupPushGuard();
   const cleanups=effects.map(fn=>fn());state.session=null;cleanups.forEach(fn=>fn?.());
   assert.ok(calls.includes('restore'));assert.ok(!calls.includes('disable'));assert.ok(!calls.includes('clear'));
+});
+
+for(const native of [false,true])test(`${native?'native':'web'} account opt-in survives logout, retirement and signing back in`,async()=>{
+ const f=fixture(native);await f.api.restoreGroupPush('token','A');assert.equal(f.preferences.get('A'),true);
+ f.state.session=null;await f.api.restoreGroupPush('token','A');assert.equal(f.saved.user_id,'A');assert.equal(f.preferences.get('A'),true);
+ f.state.session={user_id:'B',access_token:'B'};await f.api.restoreGroupPush('B','B');assert.equal(f.saved,null);assert.equal(f.preferences.get('A'),true);
+ f.state.session={user_id:'A',access_token:'A-new'};await f.api.restoreGroupPush('A-new','A');assert.equal(f.saved.user_id,'A');assert.equal(f.prompts,0);
+ await f.api.disableGroupPush('A-new','A');assert.equal(f.preferences.get('A'),false);
+ await f.api.restoreGroupPush('A-new','A');assert.equal(f.saved,null);
+});
+
+for(const native of [false,true])test(`${native?'native':'web'} explicit off still wins if logout happens first, and cannot disable another account`,async()=>{
+ const f=fixture(native);await f.api.restoreGroupPush('token','A');f.state.session=null;
+ await f.api.disableGroupPush('token','A');assert.equal(f.preferences.get('A'),false);assert.equal(f.saved,null);
+ const other=fixture(native);other.state.session={user_id:'B'};await other.api.disableGroupPush('old-A','A');
+ assert.equal(other.saved.user_id,'A');assert.equal(other.saved.enabled,undefined);assert.equal(other.calls.length,0);
 });

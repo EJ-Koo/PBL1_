@@ -4,11 +4,11 @@ import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from '@/components/app-text';
 import Svg, { Defs, LinearGradient, Stop } from 'react-native-svg';
 
-export function SpaceDialogFrame({ footer = false }: { footer?: boolean }) {
+export function SpaceDialogFrame({ footer = false, ornament = true }: { footer?: boolean; ornament?: boolean }) {
   return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
     <Svg width="100%" height="100%" viewBox="0 0 520 300" preserveAspectRatio="none">
       <Path d="M20 1H500L519 20V280L500 299H20L1 280V20Z" fill="#0c0e14" fillOpacity={0.85} stroke="#cfd1d9" strokeWidth={1.2} />
-      <Path d="M30 18H354L370 34H490 M30 282H120L136 291H480" fill="none" stroke="#a8acb7" strokeWidth={0.8} />
+      {ornament && <Path d="M30 18H354L370 34H490 M30 282H120L136 291H480" fill="none" stroke="#a8acb7" strokeWidth={0.8} />}
       {footer && <Path d="M50 289L59 280H67L58 289Z M66 289L75 280H83L74 289Z M82 289L91 280H99L90 289Z" fill="#d7d9e0" />}
     </Svg>
   </View>;

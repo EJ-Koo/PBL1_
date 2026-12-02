@@ -1,7 +1,7 @@
 import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { CoinIcon } from '@/components/coin-icon';
 import { Text } from '@/components/app-text';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Svg from 'react-native-svg';
 
@@ -18,15 +18,20 @@ export function SpaceSurface({ children, style, testID }: { children: ReactNode;
   );
 }
 
-export function SpaceButton({ label, onPress, disabled = false, primary = false, scale = 1, style, accessibilityLabel }: {
+export function SpaceButton({ label, onPress, disabled = false, primary = false, scale = 1, style, accessibilityLabel, shape = 'round' }: {
   label: string; onPress: () => void; disabled?: boolean; primary?: boolean; scale?: number;
-  style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>; accessibilityLabel?: string; shape?: 'round' | 'cut';
 }) {
+  const [frame,setFrame]=useState({width:100,height:44});
+  const {width:w,height:h}=frame;const cut=Math.min(7,h/4,w/8);
+  const outline=`M${cut} 1H${w-cut}L${w-1} ${cut}V${h-cut}L${w-cut} ${h-1}H${cut}L1 ${h-cut}V${cut}Z`;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || label} accessibilityState={{ disabled }}
       disabled={disabled} onPress={onPress}
+      onLayout={shape==='cut'?event=>{const {width,height}=event.nativeEvent.layout;setFrame(old=>old.width===width&&old.height===height?old:{width,height});}:undefined}
       style={({ pressed }) => [styles.button, { minHeight: Math.max(44, 44 * scale), paddingVertical: 8 * scale, paddingHorizontal: 14 * scale, borderRadius: 22 * scale,
-        backgroundColor: primary ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.06)', opacity: disabled ? 0.4 : pressed ? 0.65 : 1 }, style]}>
+        backgroundColor: primary ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.06)', opacity: disabled ? 0.4 : pressed ? 0.65 : 1 }, style, shape==='cut'&&{borderWidth:0,borderRadius:0,backgroundColor:'transparent'}]}>
+      {shape==='cut'&&<Svg width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} pointerEvents="none" style={StyleSheet.absoluteFill}><Path d={outline} fill={primary?'rgba(255,255,255,0.85)':'rgba(255,255,255,0.06)'} stroke="#ffffffa0" strokeWidth={1}/></Svg>}
       <Text style={{ color: primary ? '#080b11' : DesignPaint.ink, fontFamily: DesignFonts.bold, fontSize: 14 * scale, lineHeight: 21 * scale, textAlign: 'center' }}>{label}</Text>
     </Pressable>
   );

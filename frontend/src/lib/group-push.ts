@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import {Platform} from 'react-native';
 import {socialRequest} from './group-social-api';
 import {authSession} from './auth-session';
-import {forgetPush,pushIdentity,savedPush,savePush,serialPush,revokePushRegistration} from './push-device';
+import {forgetPush,pushIdentity,savedPush,savePush,serialPush,revokePushRegistration,groupPushOptIn,saveGroupPushOptIn} from './push-device';
 export async function syncPushUser(_user:string|null){}
 export function enableGroupPush(token:string,user:string){return serialPush(async()=>{
   if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('groups',{name:'그룹 소식',importance:Notifications.AndroidImportance.DEFAULT});
@@ -14,21 +14,30 @@ export function enableGroupPush(token:string,user:string){return serialPush(asyn
   if(!projectId)throw new Error('모바일 푸시 설정이 아직 준비되지 않았어요.');
   const {data}=await Notifications.getExpoPushTokenAsync({projectId});
   const value={...await pushIdentity(),platform:'expo' as const,subscription:{token:data},user_id:user};
-  await socialRequest(token,'/me/group-push/device','PUT',{...value,enabled:true});await savePush(value);
+  await socialRequest(token,'/me/group-push/device','PUT',{...value,enabled:true});await savePush(value);await saveGroupPushOptIn(user,true);
 });}
 export function restoreGroupPush(token:string,user:string){return serialPush(async()=>{
   const current=authSession.getSnapshot();
   if(!current.ready||current.session?.user_id!==user)return;
-  const saved=await savedPush();if(!saved)return;
-  if(saved.user_id!==user||saved.enabled===false){await savePush({...saved,enabled:false});await revokePushRegistration(saved);await forgetPush();return;}
+  let saved=await savedPush();
+  const opted=await groupPushOptIn(user);
+  if(saved&&(saved.user_id!==user||saved.enabled===false||!opted)){
+    await saveGroupPushOptIn(saved.user_id,await groupPushOptIn(saved.user_id));
+    await savePush({...saved,enabled:false});await revokePushRegistration(saved);await forgetPush();saved=null;
+  }
+  if(!opted)return;
+  await saveGroupPushOptIn(user,true);
   const permission=await Notifications.getPermissionsAsync();if(!permission.granted)return;
   const projectId=Constants.expoConfig?.extra?.eas?.projectId??Constants.easConfig?.projectId;
   if(!projectId)return;
   const {data}=await Notifications.getExpoPushTokenAsync({projectId});
-  const value={...saved,subscription:{token:data}};
+  const value={...await pushIdentity(),platform:'expo' as const,subscription:{token:data},user_id:user};
   await socialRequest(token,'/me/group-push/device','PUT',{...value,enabled:true});await savePush(value);
 });}
 export function disableGroupPush(_token:string,user:string){return serialPush(async()=>{
+  const active=authSession.getSnapshot().session?.user_id;
+  if(active&&active!==user)return;
+  await saveGroupPushOptIn(user,false);
   const saved=await savedPush();if(!saved||saved.user_id!==user)return;
   await savePush({...saved,enabled:false});
   await revokePushRegistration(saved);await forgetPush();

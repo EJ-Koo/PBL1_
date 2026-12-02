@@ -35,7 +35,7 @@ test('a star near the top opens below, without covering the header or bottom nav
 
 test('desktop cards keep a readable width, and small phones keep scrollable body space', () => {
   const desktop = getStarPopupLayout({ ...anchor, x: 720 }, { ...viewport, width: 1440 });
-  assert.equal(desktop.width, 440);
+  assert.equal(desktop.width, 440 * 1.8);
   const phone = getStarPopupLayout({ ...anchor, x: 160, y: 310, radius: 15 },
     { width: 320, height: 568, topInset: 100, bottomInset: 60 });
   assert.equal(phone.width, 288);
@@ -77,9 +77,9 @@ test('group author and action controls leave two text lines even at extreme zoom
   }
 });
 
-test('group diaries use a compact card with space for the overlapping profile', () => {
+test('group diaries use a larger responsive card with space for the overlapping profile', () => {
   const layout = getStarPopupLayout(anchor, viewport, 'group');
-  assert.ok(layout.width < 260);
+  assert.equal(layout.width, viewport.width - 64);
   assert.ok(layout.bodyHeight >= 164);
   assert.equal(layout.tailHeight, 20);
   assert.equal(layout.left + layout.tailX, anchor.x);
@@ -112,4 +112,13 @@ test('compact group cards retain readable author/action/text space after the UI 
     assert.ok(layout.bodyHeight>=minBodyHeight);
     assert.ok(layout.left-32>=16);
   }
+});
+
+test('desktop diary cards grow up to 1.8x while small screens retain safe margins',()=>{
+ assert.equal(starPopupWidth(1440,'group'),320*1.8);
+ assert.equal(starPopupWidth(1440,'personal'),440*1.8);
+ for(const width of [280,320,393,768]){
+  assert.ok(starPopupWidth(width,'group')<=width-64);
+  assert.ok(starPopupWidth(width,'personal')<=width-32);
+ }
 });

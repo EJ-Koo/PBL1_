@@ -13,7 +13,7 @@ export async function socialRequest<T>(token: string,path: string,method='GET',b
     const response = await apiFetch(`${API_BASE_URL}${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal });
     const data = await response.json().catch(() => null);
-    if (!response.ok || data === null) throw new Error(typeof data?.detail === 'string' ? data.detail : '그룹 연결을 확인해주세요.');
+    if (!response.ok || data === null) throw Object.assign(new Error(typeof data?.detail === 'string' ? data.detail : '그룹 연결을 확인해주세요.'), {status:response.status});
     return data as T;
   } finally { clearTimeout(timer); }
 }

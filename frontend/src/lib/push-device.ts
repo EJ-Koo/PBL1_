@@ -28,3 +28,13 @@ export async function revokePushRegistration(registration: PushRegistration) {
     if (!response.ok) throw new Error('알림 해제를 저장하지 못했어요. 연결을 확인하고 다시 시도해주세요.');
   } finally { clearTimeout(timer); }
 }
+
+
+// The user's opt-in survives logout and temporary device retirement on account switches.
+const preferenceKey=(user:string)=>`group-push:opt-in:${encodeURIComponent(user)}`;
+export async function groupPushOptIn(user:string):Promise<boolean>{
+ const stored=await AsyncStorage.getItem(preferenceKey(user));
+ if(stored==='on'||stored==='off')return stored==='on';
+ const saved=await savedPush();return saved?.user_id===user&&saved.enabled!==false;
+}
+export const saveGroupPushOptIn=(user:string,on:boolean)=>AsyncStorage.setItem(preferenceKey(user),on?'on':'off');

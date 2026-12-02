@@ -1,3 +1,4 @@
+import { GroupDiaryComments } from '@/components/group-diary-comments';
 import { UIThemeView } from '@/components/ui-themed';
 import { useFontScale } from '@/hooks/use-font-scale';
 import { router } from 'expo-router';
@@ -41,6 +42,8 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
   const [anchor, setAnchor] = useState<StarPopupAnchor | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [decoratingId, setDecoratingId] = useState<string | null>(null);
+  const [commentTarget,setCommentTarget]=useState<{id:string;group:string;revision:number}|null>(null);
+  const closeComments=useCallback(()=>setCommentTarget(null),[]);
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<{ id: string; revision: number; attempt: number; diary?: ApiDiary; error?: string } | null>(null);
   const entry = entries.find(item => item.id === selectedId);
@@ -83,17 +86,20 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
     avatarUrl: verified?.diary?.author_profile?.avatar_url,
   } : undefined;
   const owned = !!entry && isOwnEntry(entry.id);
+  const commentsOpen=!!commentTarget&&groupId===commentTarget.group&&resolved?.id===commentTarget.id&&!!verified?.diary&&revision===commentTarget.revision;
   return <UIThemeView style={styles.fill} onLayout={event => setSize(event.nativeEvent.layout)}>
     <UniverseCanvas entries={entries} sceneKey={sceneKey} onStarPress={select} newStar={newStar} floatStars={floatStars}
       orbitInput={orbitInput}
       selectedEntryId={entry?.id} onStarPositionChange={setAnchor} onBackgroundPress={close} backgroundStarScale={backgroundStarScale} unreadIds={unreadIds}
       constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
-    {resolved && popupAnchor?.id === resolved.id && <StarDiaryPopup key={resolved.id} entry={resolved} anchor={popupAnchor}
+    {!commentsOpen && resolved && popupAnchor?.id === resolved.id && <StarDiaryPopup key={resolved.id} entry={resolved} anchor={popupAnchor}
       groupId={groupId} author={author} viewport={{ ...size, topInset: popupInsets?.top ?? headerTop + 84 * scale, bottomInset: popupInsets?.bottom ?? (groupId ? 20 : bottomSpace) }}
       owned={owned} editable={owned && isEditableToday(resolved.id)} loading={!!groupId && !verified} error={verified?.error}
       onRetry={() => setAttempt(value => value + 1)} onClose={close}
+      onComment={groupId&&verified?.diary?()=>setCommentTarget({id:resolved.id,group:groupId,revision}):undefined}
       onEdit={() => { close(); router.push(`/write?id=${resolved.id}`); }}
       onDecorate={() => { if (owned) setDecoratingId(resolved.id); }} />}
+    {commentsOpen&&commentTarget&&resolved&&groupId&&<GroupDiaryComments key={`${revision}:${groupId}:${resolved.id}`} groupId={groupId} diaryId={resolved.id} diaryText={resolved.text} onClose={closeComments}/>}
     <PlanetDecorator visible={decoratingId !== null} diaryId={decoratingId} onClose={() => setDecoratingId(null)} />
   </UIThemeView>;
 }

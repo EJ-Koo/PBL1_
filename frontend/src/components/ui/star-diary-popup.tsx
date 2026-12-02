@@ -27,6 +27,7 @@ type Props = {
   onEdit: () => void;
   onDecorate: () => void;
   reaction?: ReactNode;
+  onComment?: () => void;
 };
 
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -50,13 +51,13 @@ function AuthorAvatar({ author, size }: { author: NonNullable<Props['author']>; 
   );
 }
 
-export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loading, error, onRetry, author, onClose, onEdit, onDecorate, groupId, reaction }: Props) {
+export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loading, error, onRetry, author, onClose, onEdit, onDecorate, groupId, reaction, onComment }: Props) {
   const { t } = useLanguage();
   const fontScale = useFontScale();
   useEffect(() => {
     if (Platform.OS === 'web') {
       const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') onClose();
+        if (!event.defaultPrevented && event.key === 'Escape') onClose();
       };
       window.addEventListener('keydown', onKeyDown);
       return () => window.removeEventListener('keydown', onKeyDown);
@@ -74,8 +75,8 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
   const height = bodyHeight + tailHeight;
   const bodyTop = above ? 1 : tailHeight;
   const bodyBottom = above ? bodyHeight : height - 1;
-  const avatarSize = groupId ? 88 : Math.min(88, width * 0.22);
-  const compactAuthor = !!author && width < 340 && !groupId;
+  const avatarSize = Math.min(112, width * 0.28);
+  const compactAuthor = !!author && width < 480;
   const corner = author ? avatarSize * 0.7 : 0;
   const bubbleTailBase = Math.max(corner + 28, Math.min(width - 40, tailBaseX));
   const tailHalf = groupId ? 16 : 26;
@@ -104,17 +105,17 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
       )}
       <View style={[styles.body, groupId && styles.groupBody, { top: above ? 0 : tailHeight, height: bodyHeight },
         ]}>
-        <View style={[styles.header, author && styles.authorHeader, compactAuthor && styles.compactAuthorHeader, author && { paddingLeft: avatarSize - 12, minHeight: avatarSize + 12 }, groupId && styles.groupHeader]}>
+        <View style={[styles.header, author && styles.authorHeader, compactAuthor && styles.compactAuthorHeader, author && { paddingLeft: avatarSize - 12, minHeight: avatarSize + 12 }, groupId && styles.groupHeader, groupId && { paddingLeft: Math.max(52, avatarSize - 20) }]}>
           {author && <Text style={[styles.nickname, compactAuthor && styles.compactNickname, groupId && styles.groupNickname]} numberOfLines={1} adjustsFontSizeToFit
             accessibilityRole="header" testID="star-diary-author">{author.nickname}</Text>}
-          <Text style={[author ? styles.authorDate : styles.date, compactAuthor && styles.compactAuthorDate, groupId && styles.groupDate]} numberOfLines={1} adjustsFontSizeToFit
+          <Text style={[author ? styles.authorDate : styles.date, compactAuthor && styles.compactAuthorDate, groupId && styles.groupDate, compactAuthor && { maxWidth: '100%' }]} numberOfLines={1} adjustsFontSizeToFit
             accessibilityRole={author ? undefined : 'header'}>{dateLabel}</Text>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t("일기 팝업 닫기")}
             style={[styles.close, author && styles.authorClose, groupId && styles.groupClose]}>
             <Text style={styles.closeText}>×</Text>
           </Pressable>
         </View>
-        <ScrollView style={[styles.scroll, groupId && styles.groupScroll]} contentContainerStyle={[styles.content, groupId && styles.groupContent]} nestedScrollEnabled testID="star-diary-content">
+        <ScrollView style={[styles.scroll, groupId && styles.groupScroll, groupId && {marginLeft:Math.max(0,avatarSize-32)}]} contentContainerStyle={[styles.content, groupId && styles.groupContent]} nestedScrollEnabled testID="star-diary-content">
           {loading ? <Text style={[styles.text, groupId && styles.groupText]}>{t("일기를 불러오는 중…")}</Text> : error ? <View style={{ gap: 8 }}><Text style={[styles.text, groupId && styles.groupText]}>{error}</Text><Pressable accessibilityRole="button" accessibilityLabel="일기 다시 불러오기" onPress={onRetry}><Text style={styles.actionText}>{t("다시 불러오기")}</Text></Pressable></View> : <Text style={[styles.text, groupId && styles.groupText]} selectable>{entry.text}</Text>}
           {!loading && !error && entry.photos.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.photos} nestedScrollEnabled>
@@ -125,7 +126,8 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
           )}
         </ScrollView>
         {(owned || groupId) && !loading && !error && <View style={[styles.actions, groupId && styles.groupActions]}>
-          {groupId && (reaction ?? <DiaryHeart key={`${groupId}:${entry.id}`} groupId={groupId} diaryId={entry.id} />)}
+          {groupId && <View style={styles.reactions}>{reaction ?? <DiaryHeart compact key={`${groupId}:${entry.id}`} groupId={groupId} diaryId={entry.id} />}
+          {groupId && onComment && <Pressable accessibilityRole="button" accessibilityLabel={t('답글 달기')} onPress={onComment} style={styles.action}><Text style={styles.actionText}>{t('답글 달기')}</Text></Pressable>}</View>}
           {owned && <Pressable onPress={onDecorate} accessibilityRole="button" style={styles.action}>
             <Text style={styles.actionText}>{t("행성 꾸미기")}</Text>
           </Pressable>}
@@ -158,19 +160,20 @@ const styles = StyleSheet.create({
   closeText: { color: '#EEE', fontSize: 26, lineHeight: 30 },
   scroll: { flex: 1, minHeight:48 },
   content: { paddingTop: 14, paddingBottom: 12, gap: 14 },
-  text: { color: '#FFF', fontSize: 16, lineHeight: 24 },
+  text: { color: '#FFF', fontSize: 20, lineHeight: 30 },
   photos: { gap: 10, paddingBottom: 6 },
   photo: { width: 160, height: 120, resizeMode: 'cover' },
   actions: { flexShrink:0, flexWrap:'wrap', flexDirection: 'row', justifyContent: 'flex-end', gap: 18, minHeight: 40 },
   action: { minHeight: 40, justifyContent: 'center' },
-  actionText: { color: '#F2F2F2', fontSize: 12 },
+  actionText: { color: '#F2F2F2', fontSize: 14, lineHeight: 20 },
   groupBody: { paddingHorizontal: 10 },
   groupHeader: { minHeight: 42, paddingLeft: 52, paddingBottom: 4, gap: 4 },
-  groupNickname: { fontSize: 19, lineHeight: 26 },
-  groupDate: { fontSize: 6, lineHeight: 10, maxWidth: '43%', marginBottom: 1 },
+  groupNickname: { fontSize: 26, lineHeight: 34 },
+  groupDate: { fontSize: 11, lineHeight: 16, maxWidth: '52%', marginBottom: 2 },
   groupClose: { top: 0, right: -4, width: 32, height: 32, opacity: 0.7 },
   groupScroll: { marginLeft: 52 },
   groupContent: { paddingTop: 8, paddingBottom: 6, gap: 8 },
-  groupText: { fontSize: 14, lineHeight: 22 },
+  groupText: { fontSize: 20, lineHeight: 30 },
   groupActions: { gap: 10 },
+  reactions: { flexGrow:1,flexDirection:'row',alignItems:'center',gap:10 },
 });
