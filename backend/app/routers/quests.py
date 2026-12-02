@@ -69,10 +69,10 @@ def clear_my_meteor(hit: MeteorQuestHit, user_id: str = Depends(get_current_user
 @router.post('/star-smash', response_model=StarSmashStatus)
 def play_my_star_smash(action: StarSmashAction, user_id: str = Depends(get_current_user_id)):
     try:
-        result = supabase.rpc('play_star_smash', {
+        result = supabase.rpc('play_star_smash_diaries', {
             'p_user': user_id, 'p_start': action.start,
             'p_day': action.day.isoformat() if action.day else None,
-            'p_slot': action.slot,
+            'p_diary': str(action.diary_id) if action.diary_id else None,
         }).execute().data
         return StarSmashStatus.model_validate(result)
     except APIError as error:

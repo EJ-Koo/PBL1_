@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from uuid import UUID
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -35,10 +36,11 @@ class MeteorQuestStatus(BaseModel):
 class StarSmashAction(BaseModel):
     start: bool = False
     day: date | None = None
-    slot: int | None = Field(default=None, ge=0, le=19)
+    diary_id: UUID | None = None
 
 
 class StarSmashStatus(BaseModel):
     day: date
     elapsed_ms: int | None = Field(ge=0, le=20000)
     hits: int = Field(ge=0, le=1048575)
+    destroyed_ids: list[UUID] = Field(default_factory=list)

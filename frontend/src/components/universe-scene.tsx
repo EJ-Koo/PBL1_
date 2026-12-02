@@ -977,6 +977,34 @@ const DIM_OTHERS_LINEAR = 1 - Math.pow(CONSTELLATION_CONFIG.dimOthers, 2.2);
 /** 이동 중 카메라 쪽으로 떠오르는 높이: 행성마다 달라 경로가 교차해도 같은 높이에서 만나지 않는다 */
 const liftFor = (i: number) => 0.35 + (i % 5) * 0.3;
 
+type SmashScene = { destroyed: ReadonlySet<string>; bursts: ReadonlySet<string> };
+
+function PlanetFragments({ entry, radius }: { entry: DiaryEntry; radius: number }) {
+  const group = useRef<Group>(null);
+  const elapsed = useRef(0);
+  useFrame((_, delta) => {
+    if (!group.current?.visible) return;
+    elapsed.current += delta;
+    const progress = elapsed.current / 0.65;
+    group.current.visible = progress < 1;
+    group.current.children.forEach((fragment, index) => {
+      const angle = index * 2.39996;
+      const spread = radius * (0.4 + progress * 4.5);
+      fragment.position.set(Math.cos(angle) * spread, Math.sin(angle) * spread, ((index % 3) - 1) * spread * 0.7);
+      fragment.rotation.set(progress * 4 + index, progress * 6, index * 0.4);
+      fragment.scale.setScalar(Math.max(0, 1 - progress * 0.85));
+    });
+  });
+  return <group ref={group} position={entry.position}>
+    {Array.from({ length: 9 }, (_, index) => (
+      <mesh key={index}>
+        <icosahedronGeometry args={[radius * (0.14 + (index % 3) * 0.08), 0]} />
+        <meshBasicMaterial color={index % 3 === 0 ? '#fff1cf' : entry.planet?.base_color ?? entry.color ?? '#c4d9f9'} />
+      </mesh>
+    ))}
+  </group>;
+}
+
 export function UniverseScene({
   entries,
   onStarPress,
@@ -986,9 +1014,11 @@ export function UniverseScene({
   constellation = null,
   frontViewRequest = 0,
   backgroundStarScale = 1,
+  smash,
   selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds, topicFilter, authorFilter,
 }: {
   entries: DiaryEntry[];
+  smash?: SmashScene;
   onStarPress: (id: string) => void;
   /** 화면 위치를 기억할 이름 (홈 'home', 그룹 우주는 그룹 id) */
   sceneKey?: string;
@@ -1386,7 +1416,9 @@ export function UniverseScene({
         <group position={[-center[0], -center[1], -center[2]]}>
           <ConstellationLines runtimeRef={runtimeRef} maxLines={sceneKey.includes(':group-') ? 120 : CONSTELLATION_CONFIG.maxLines} />
           <ConstellationTrails runtimeRef={runtimeRef} maxPlanets={sceneKey.includes(':group-') ? 60 : CONSTELLATION_CONFIG.thresholds[3]} />
-          {entries.map((entry) => (
+          {entries.map((entry) => smash?.destroyed.has(entry.id)
+            ? (smash.bursts.has(entry.id) ? <PlanetFragments key={entry.id} entry={entry} radius={radiusOf(entry.id)} /> : null)
+            : (
             <Planet
               key={entry.id}
               id={entry.id}
@@ -1436,9 +1468,11 @@ export function UniverseCanvas({
   constellation,
   frontViewRequest,
   backgroundStarScale = 1,
+  smash,
   selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds, topicFilter, authorFilter,
 }: {
   entries: DiaryEntry[];
+  smash?: SmashScene;
   onStarPress: (id: string) => void;
   sceneKey?: string;
   /** [2026-11-12] 별자리 보기(홈 우주에서만 사용). 없으면 예전과 같다. */
@@ -1471,7 +1505,7 @@ export function UniverseCanvas({
     <View ref={container} style={{ flex: 1 }} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
       {/* 시야각 50도(기본 75도): 화면 가장자리 행성이 타원처럼 늘어나는 왜곡과 가까운 행성만 크게 보이는 차이를 줄인다 */}
       <Canvas style={{ flex: 1 }} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>
-        <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput}
+        <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput} smash={smash}
           selectedEntryId={selectedEntryId} onStarPositionChange={onStarPositionChange} onBackgroundPress={onBackgroundPress} newStar={newStar} unreadIds={unreadIds}
           constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
       </Canvas>

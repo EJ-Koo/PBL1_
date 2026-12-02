@@ -66,18 +66,19 @@ def test_meteor_hit_uses_authenticated_owner_and_retains_quest_day(monkeypatch):
     assert result.cleared == [1, 2, 3] and result.awarded == 3
 
 
-def test_star_smash_sends_a_timed_hit_without_accepting_a_coin_amount(monkeypatch):
+def test_star_smash_passes_the_owned_planet_target_without_accepting_a_coin_amount(monkeypatch):
     fake = Mock()
+    diary_id = 'a6d78f6e-ace1-4917-b064-c676dd97470e'
     fake.rpc.return_value.execute.return_value.data = {
-        'day': '2026-12-03', 'elapsed_ms': 4200, 'hits': 16,
+        'day': '2026-12-03', 'elapsed_ms': 4200, 'hits': 1, 'destroyed_ids': [diary_id],
     }
     monkeypatch.setattr(quests, 'supabase', fake)
-    action = StarSmashAction.model_validate({'day': '2026-12-03', 'slot': 4, 'coins': 1000})
+    action = StarSmashAction.model_validate({'day': '2026-12-03', 'diary_id': diary_id, 'coins': 1000})
     result = quests.play_my_star_smash(action, user_id='owner-a')
-    fake.rpc.assert_called_once_with('play_star_smash', {
-        'p_user': 'owner-a', 'p_start': False, 'p_day': '2026-12-03', 'p_slot': 4,
+    fake.rpc.assert_called_once_with('play_star_smash_diaries', {
+        'p_user': 'owner-a', 'p_start': False, 'p_day': '2026-12-03', 'p_diary': diary_id,
     })
-    assert result.hits == 16
+    assert result.hits == 1 and [str(target) for target in result.destroyed_ids] == [diary_id]
 
 
 @pytest.mark.parametrize('fail', [False, True])

@@ -456,7 +456,7 @@ export default function HomeScreen() {
           <BackgroundTint effects={activeEffects} />
           {/* Comets sit behind the transparent 3D canvas so planets occlude them. */}
           <CometLayer effects={activeEffects} />
-          <DiaryUniverse
+          {!starSmashOpen && <DiaryUniverse
             sceneKey={`${authSession.getRevision()}:home`}
             floatStars={!constellationOn}
             orbitInput={orbitInput}
@@ -468,7 +468,7 @@ export default function HomeScreen() {
             topicFilter={constellationOn?constellationTopic:null}
             frontViewRequest={frontViewRequest}
             popupInsets={{ top: headerTop + responsive.hudHeight + 9 * rScale, bottom: constellationToggleBottom + constellationToggleHeight + 12 }}
-          />
+          />}
           {!homeOverlay && !staleMeteors && meteorQuest && meteorQuest.cleared.length < 3 && (
               <MeteorQuestField quest={meteorQuest} busy={meteorBusy} error={meteorError}
                 top={headerTop + responsive.hudHeight + 12}
@@ -605,7 +605,7 @@ export default function HomeScreen() {
       {/* ===== 퀘스트 (서버 진행률·보상 기록) ===== */}
       <Modal transparent visible={questVisible} animationType="fade"
         onRequestClose={starSmashOpen ? closeStarSmash : () => setQuestVisible(false)}>
-        {starSmashOpen && accessToken ? <StarSmashGame token={accessToken} onClose={closeStarSmash} onLateReward={refreshShop} /> : <QuestPanel scale={rScale}
+        {starSmashOpen && accessToken ? <StarSmashGame token={accessToken} entries={entries} onClose={closeStarSmash} onLateReward={refreshShop} /> : <QuestPanel scale={rScale}
           confirmedQuests={confirmedQuests}
           onConfirmQuest={(kind, key) => setConfirmedQuests(current => ({ ...current, [kind]: key }))}
           meteorQuest={staleMeteors ? null : meteorQuest}
