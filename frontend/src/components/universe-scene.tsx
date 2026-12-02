@@ -29,6 +29,7 @@ import {
   ZeroFactor,
   type Group,
   type Mesh,
+  type MeshBasicMaterial,
   type Points,
   type ShaderMaterial,
   type Sprite,
@@ -977,31 +978,119 @@ const DIM_OTHERS_LINEAR = 1 - Math.pow(CONSTELLATION_CONFIG.dimOthers, 2.2);
 /** 이동 중 카메라 쪽으로 떠오르는 높이: 행성마다 달라 경로가 교차해도 같은 높이에서 만나지 않는다 */
 const liftFor = (i: number) => 0.35 + (i % 5) * 0.3;
 
-type SmashScene = { destroyed: ReadonlySet<string>; bursts: ReadonlySet<string> };
+type SmashScene = { destroyed: ReadonlySet<string>; bursts: ReadonlySet<string>; shots: ReadonlySet<string> };
 
-function PlanetFragments({ entry, radius }: { entry: DiaryEntry; radius: number }) {
-  const group = useRef<Group>(null);
+const LASER_AXIS = new Vector3(0, 1, 0);
+
+function PlanetLaser({ position, radius }: { position: DiaryEntry['position']; radius: number }) {
+  const anchor = useRef<Group>(null);
+  const beam = useRef<Group>(null);
   const elapsed = useRef(0);
-  useFrame((_, delta) => {
-    if (!group.current?.visible) return;
-    elapsed.current += delta;
-    const progress = elapsed.current / 0.65;
-    group.current.visible = progress < 1;
-    group.current.children.forEach((fragment, index) => {
-      const angle = index * 2.39996;
-      const spread = radius * (0.4 + progress * 4.5);
-      fragment.position.set(Math.cos(angle) * spread, Math.sin(angle) * spread, ((index % 3) - 1) * spread * 0.7);
-      fragment.rotation.set(progress * 4 + index, progress * 6, index * 0.4);
-      fragment.scale.setScalar(Math.max(0, 1 - progress * 0.85));
-    });
+  const origin = useMemo(() => new Vector3(), []);
+  const direction = useMemo(() => new Vector3(), []);
+  useFrame(({ camera }, dt) => {
+    if (!anchor.current || !beam.current) return;
+    elapsed.current += dt;
+    origin.set(0.88, -0.86, -0.82).unproject(camera);
+    anchor.current.worldToLocal(origin);
+    direction.copy(origin).normalize();
+    const progress = Math.min(1, elapsed.current / 0.17);
+    const tail = Math.max(0, progress - 0.35);
+    beam.current.position.copy(origin).multiplyScalar(1 - (progress + tail) / 2);
+    beam.current.quaternion.setFromUnitVectors(LASER_AXIS, direction);
+    beam.current.scale.y = Math.max(0.001, origin.length() * (progress - tail));
   });
-  return <group ref={group} position={entry.position}>
-    {Array.from({ length: 9 }, (_, index) => (
-      <mesh key={index}>
-        <icosahedronGeometry args={[radius * (0.14 + (index % 3) * 0.08), 0]} />
-        <meshBasicMaterial color={index % 3 === 0 ? '#fff1cf' : entry.planet?.base_color ?? entry.color ?? '#c4d9f9'} />
+  const width = Math.max(0.025, radius * 0.09);
+  return <group ref={anchor} position={position}>
+    <group ref={beam} scale={[1, 0.001, 1]}>
+      <mesh>
+        <cylinderGeometry args={[width, width, 1, 8]} />
+        <meshBasicMaterial color="#d9ffff" toneMapped={false} />
       </mesh>
-    ))}
+      <mesh>
+        <cylinderGeometry args={[width * 2.6, width * 2.6, 1, 8]} />
+        <meshBasicMaterial color="#49ddff" transparent opacity={0.32} depthWrite={false} toneMapped={false} />
+      </mesh>
+    </group>
+  </group>;
+}
+
+const SMASH_SHARDS = Array.from({ length: 23 }, (_, index) => {
+  const angle = index * 2.39996;
+  const z = 1 - 2 * (index + 0.5) / 23;
+  const xy = Math.sqrt(1 - z * z);
+  return {
+    direction: new Vector3(Math.cos(angle) * xy, Math.sin(angle) * xy, z),
+    size: index < 7 ? 0.24 + (index % 3) * 0.065 : 0.055 + (index % 5) * 0.024,
+    speed: index < 7 ? 1.5 + (index % 4) * 0.33 : 2.6 + (index % 5) * 0.37,
+    spin: 3 + (index % 6) * 1.8,
+  };
+});
+
+function PlanetFragments({ entry, radius, reducedMotion }: { entry: DiaryEntry; radius: number; reducedMotion: boolean }) {
+  const shards = useRef<Group>(null);
+  const wave = useRef<Mesh>(null);
+  const waveMaterial = useRef<MeshBasicMaterial>(null);
+  const flash = useRef<Mesh>(null);
+  const flashMaterial = useRef<MeshBasicMaterial>(null);
+  const elapsed = useRef(0);
+  const [finished, setFinished] = useState(false);
+  const color = entry.planet?.base_color ?? entry.color ?? '#c4d9f9';
+  const palette = useMemo(() => {
+    const base = new Color(color);
+    return [base.clone().multiplyScalar(0.55), base, base.clone().lerp(new Color('#fff3dc'), 0.55)];
+  }, [color]);
+
+  useFrame(({ camera }, delta) => {
+    if (!shards.current) return;
+    elapsed.current += delta;
+    const time = elapsed.current;
+    if (time >= (reducedMotion ? 0.65 : 1.15)) {
+      setFinished(true);
+      return;
+    }
+    const travel = (1 - Math.exp(-time * 6)) * 0.75 + time * 0.65;
+    shards.current.children.forEach((fragment, index) => {
+      const shard = SMASH_SHARDS[index];
+      const distance = radius * (0.3 + travel * shard.speed * (reducedMotion ? 0.45 : 1));
+      fragment.position.copy(shard.direction).multiplyScalar(distance);
+      if (!reducedMotion) fragment.rotation.set(index + time * shard.spin, time * shard.spin * 0.6, index * 0.4);
+      const end = reducedMotion ? 0.65 : index < 7 ? 1.15 : 0.72;
+      const shrink = Math.max(0, Math.min(1, (end - time) * 4));
+      fragment.scale.set(shrink, shrink * (index % 2 ? 0.58 : 0.82), shrink * (index % 2 ? 1.25 : 0.66));
+    });
+    if (wave.current && waveMaterial.current) {
+      wave.current.lookAt(camera.position);
+      wave.current.scale.setScalar(0.7 + time * 10);
+      waveMaterial.current.opacity = 0.72 * Math.max(0, 1 - time / 0.26) ** 2;
+    }
+    if (flash.current && flashMaterial.current) {
+      flash.current.scale.setScalar(0.75 + time * 5);
+      flashMaterial.current.opacity = 0.8 * Math.max(0, 1 - time / 0.12) ** 2;
+    }
+  });
+  if (finished) return null;
+
+  return <group position={entry.position}>
+    <group ref={shards}>
+      {SMASH_SHARDS.map((shard, index) => (
+        <mesh key={index}>
+          {index < 7 ? <octahedronGeometry args={[radius * shard.size, 0]} />
+            : <tetrahedronGeometry args={[radius * shard.size, 0]} />}
+          <meshBasicMaterial color={palette[index % palette.length]} />
+        </mesh>
+      ))}
+    </group>
+    {!reducedMotion && <>
+      <mesh ref={wave}>
+        <ringGeometry args={[radius * 0.92, radius, 36]} />
+        <meshBasicMaterial ref={waveMaterial} color="#ffd9a1" side={DoubleSide} transparent depthWrite={false} opacity={0.72} />
+      </mesh>
+      <mesh ref={flash}>
+        <icosahedronGeometry args={[radius * 0.65, 0]} />
+        <meshBasicMaterial ref={flashMaterial} color="#ffe9c2" transparent depthWrite={false} opacity={0.8} />
+      </mesh>
+    </>}
   </group>;
 }
 
@@ -1416,8 +1505,11 @@ export function UniverseScene({
         <group position={[-center[0], -center[1], -center[2]]}>
           <ConstellationLines runtimeRef={runtimeRef} maxLines={sceneKey.includes(':group-') ? 120 : CONSTELLATION_CONFIG.maxLines} />
           <ConstellationTrails runtimeRef={runtimeRef} maxPlanets={sceneKey.includes(':group-') ? 60 : CONSTELLATION_CONFIG.thresholds[3]} />
-          {entries.map((entry) => smash?.destroyed.has(entry.id)
-            ? (smash.bursts.has(entry.id) ? <PlanetFragments key={entry.id} entry={entry} radius={radiusOf(entry.id)} /> : null)
+          {smash && entries.map(entry => smash.shots.has(entry.id)
+            ? <PlanetLaser key={`laser:${entry.id}`} position={entry.position} radius={radiusOf(entry.id)} />
+            : null)}
+          {entries.map((entry) => smash?.destroyed.has(entry.id) && !smash.shots.has(entry.id)
+            ? (smash.bursts.has(entry.id) ? <PlanetFragments key={entry.id} entry={entry} radius={radiusOf(entry.id)} reducedMotion={reducedMotion} /> : null)
             : (
             <Planet
               key={entry.id}
