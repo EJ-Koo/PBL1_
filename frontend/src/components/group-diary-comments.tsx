@@ -34,8 +34,17 @@ export function GroupDiaryComments({groupId,diaryId,diaryText,onClose}:{groupId:
   const root=typeof document==='undefined'?null:document.getElementById('root');
   const wasInert=root?.inert;
   if(root)root.inert=true;
-  const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();onClose();}};
-  window.addEventListener('keydown',escape,true);return()=>{window.removeEventListener('keydown',escape,true);if(root)root.inert=wasInert??false;};
+  let confirmationEscape=false;
+  const escape=(event:KeyboardEvent)=>{
+   if(event.key!=='Escape')return;
+   // The browser's confirmation owns this Escape, including its keyup: RN Web
+   // otherwise handles that keyup as a request to close the underlying Modal.
+   if(typeof document!=='undefined'&&document.querySelector('dialog[open]')){confirmationEscape=true;return;}
+   event.preventDefault();event.stopImmediatePropagation();onClose();
+  };
+  const release=(event:KeyboardEvent)=>{if(event.key==='Escape'&&confirmationEscape){confirmationEscape=false;event.stopImmediatePropagation();}};
+  window.addEventListener('keydown',escape,true);window.addEventListener('keyup',release,true);
+  return()=>{window.removeEventListener('keydown',escape,true);window.removeEventListener('keyup',release,true);if(root)root.inert=wasInert??false;};
  },[onClose]);
  useEffect(()=>{
   if(!accessToken)return;
