@@ -195,7 +195,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   };
   const members = data?.members ?? group.members.map(item => ({ user_id: item.user_id, nickname: item.nickname ?? t('멤버'), bio: '', avatar_url: null }));
   const fontScale = useFontScale();
-  const geometry = groupUniverseLayout(layout,fontScale,height,chatOpen);
+  const geometry = groupUniverseLayout(layout,fontScale,height,chatOpen,!!memberFilter);
   const {panelTop,panelWidth,chatWidth,chatLeft,chatBottom,panelHeight,questPanelWidth,toggleBottom,infoBottom,infoWidth,infoLeft}=geometry;
   const recordsTop=panelTop+(memberFilter?64*s:0);
   const constellationInsets = {
@@ -266,13 +266,13 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
         onOpenEntry={selectDiary} onFrontView={constellation.front} />
       {visibleEntries.length > topicHealth.classified && <SpaceButton label={loading ? '불러오는 중…' : '주제 다시 불러오기'} onPress={onReload} disabled={loading} scale={s} />}
     </ScrollView>}
-    {memberFilter&&!constellation.enabled&&!panel&&!selection.id&&!chatOpen&&!loading&&!error&&<GroupMemberRecordsPanel entries={visibleEntries} name={memberFilter.name}
-      left={infoLeft} bottom={infoBottom} width={infoWidth} maxHeight={Math.max(80,Math.min(height*.43,360*s,height-recordsTop-infoBottom-12))} scale={s}
+    {memberFilter&&!constellation.enabled&&!panel&&!selection.id&&!loading&&!error&&<GroupMemberRecordsPanel entries={visibleEntries} name={memberFilter.name}
+      left={infoLeft} bottom={infoBottom} width={infoWidth} maxHeight={geometry.memberRecordsMaxHeight} scale={s}
       onOpen={openRecord}/>}
 
     {readError && <Text accessibilityRole="alert" style={[styles.readError, { top: panelTop }]}>{readError}</Text>}
-    <GroupChatDock key={group.id} groupId={group.id} bottom={chatBottom} left={chatLeft} width={chatWidth} scale={s}
-      unread={data?.chat_unread_count ?? 0} onRead={refresh} initialExpanded={initialChat} expanded={chatOpen} onExpandedChange={expanded=>{if(expanded){selection.onChange(null);setPanel(null);constellation.setEnabled(false);}setChatExpanded(expanded);}} />
+    {!memberFilter && <GroupChatDock key={group.id} groupId={group.id} bottom={chatBottom} left={chatLeft} width={chatWidth} scale={s}
+      unread={data?.chat_unread_count ?? 0} onRead={refresh} initialExpanded={initialChat} expanded={chatOpen} onExpandedChange={expanded=>{if(expanded){selection.onChange(null);setPanel(null);constellation.setEnabled(false);}setChatExpanded(expanded);}} />}
 
     {panel === 'members' && <>
       <Pressable style={styles.backdrop} accessibilityRole="button" accessibilityLabel={t('그룹 패널 닫기')} onPress={() => setPanel(null)} />
@@ -293,7 +293,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
             </View>
       </GroupMembersPanel>
     </>}
-    {!selection.id && panel !== 'members' && <GroupQuestDrawer open={panel === 'quest'} scale={s} top={panelTop}
+    {!memberFilter && !selection.id && panel !== 'members' && <GroupQuestDrawer open={panel === 'quest'} scale={s} top={panelTop}
       right={Math.max(0, width - layout.navLeft - layout.navWidth)} width={questPanelWidth} height={panelHeight}
       quest={data?.quest ?? null} error={socialError} onRetry={refresh}
       onToggle={() => togglePanel('quest')} onClose={() => setPanel(null)} />}

@@ -73,6 +73,8 @@ for(const width of [390,1440])test(`member diaries, constellation, read-all and 
   const f=fixture(width);
   assert.equal(f.find('DiaryUniverse').props.entries.length,30);
   assert.equal(f.find('DiaryUniverse').props.floatStars,true);
+  assert.ok(f.find('GroupChatDock'));
+  assert.ok(f.find('GroupQuestDrawer'));
   f.find('GroupUniverseHeader').props.onMembers();
   f.find('GroupMembersPanel').props.onReadMember({user_id:'a',nickname:'same'});
   let universe=f.find('DiaryUniverse');
@@ -80,9 +82,14 @@ for(const width of [390,1440])test(`member diaries, constellation, read-all and 
   assert.equal(universe.props.authorFilter,'a');
   assert.equal(universe.props.sceneKey,'1:group-g','Changing member focus preserves the group camera');
   assert.equal(f.find('GroupMemberRecordsPanel').props.entries.length,15);
+  assert.ok(f.find('GroupMemberRecordsPanel').props.maxHeight<=900*.2);
+  assert.equal(f.find('GroupChatDock'),undefined);
+  assert.equal(f.find('GroupQuestDrawer'),undefined);
   assert.equal(f.reads.length,0,'Opening a member filter never marks a diary read');
   f.find('ConstellationModeToggle').props.onChange(true);
   assert.equal(f.find('DiaryUniverse').props.floatStars,false);
+  assert.equal(f.find('GroupChatDock'),undefined);
+  assert.equal(f.find('GroupQuestDrawer'),undefined);
   const panel=f.find('ConstellationPanel');
   assert.equal(panel.props.statuses.find(item=>item.topic==='travel').count,15);
   panel.props.onSelectTemplate(panel.props.statuses.find(item=>item.topic==='travel').levels[0].template);
@@ -99,6 +106,8 @@ for(const width of [390,1440])test(`member diaries, constellation, read-all and 
   assert.equal(f.reads.length,15);assert.ok(f.reads.every(id=>Number(id)<15));
   f.find('GroupUniverseHeader').props.onBack();
   universe=f.find('DiaryUniverse');assert.equal(universe.props.entries.length,30);assert.equal(universe.props.authorFilter,null);
+  assert.ok(f.find('GroupChatDock'));
+  assert.ok(f.find('GroupQuestDrawer'));
   f.find('ConstellationModeToggle').props.onChange(true);
   assert.equal(f.find('ConstellationPanel').props.statuses.find(item=>item.topic==='travel').levels[0].template.requiredPlanets,15,'Whole-group thresholds stay unchanged');
 });
