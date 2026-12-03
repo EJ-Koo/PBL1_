@@ -12,7 +12,7 @@ def send(job):
     if not job.get('valid'):return 'skip'
     data={key:job[key] for key in ('user_id','group_id','source_id','kind')}
     if job['kind'] in ('comment','heart'):data['diary_id']=job['diary_id']
-    body={'heart':'내 일기에 좋아요가 눌렸어요.','comment':'내 일기에 새로운 답글이 달렸어요.','chat':'그룹에 새 메시지가 도착했어요.','diary':'그룹에 새로운 별이 생겼어요.','poke':'그룹 멤버가 나를 콕 찔렀어요.'}.get(job['kind'])
+    body={'heart':'내 일기에 좋아요가 눌렸어요.','comment':'내 일기에 답글이 달렸어요.','chat':'그룹에 새 메시지가 도착했어요.','diary':'그룹에 새 별이 올라왔어요.','poke':'그룹 멤버가 나를 콕 찔렀어요.'}.get(job['kind'])
     if body is None:raise RuntimeError('push_kind_not_supported')
     if job['platform']=='web':
         if not settings.web_push_private_key or not settings.web_push_subject:raise RuntimeError('web_push_not_configured')

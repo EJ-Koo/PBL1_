@@ -66,7 +66,7 @@ def test_worker_error_codes_are_actionable_and_do_not_echo_secrets(error,code):
     assert worker.failure_code(error)==code
 
 
-@pytest.mark.parametrize('kind,body',[('comment','내 일기에 새로운 답글이 달렸어요.'),('heart','내 일기에 좋아요가 눌렸어요.')])
+@pytest.mark.parametrize('kind,body',[('comment','내 일기에 답글이 달렸어요.'),('heart','내 일기에 좋아요가 눌렸어요.')])
 def test_comment_worker_sends_generic_message_and_diary_target(monkeypatch,kind,body):
     sent=[]
     monkeypatch.setattr(worker.httpx,'post',lambda _url,**kw:(sent.append(kw['json']) or SimpleNamespace(raise_for_status=lambda:None,json=lambda:{'data':{'status':'ok'}})))
