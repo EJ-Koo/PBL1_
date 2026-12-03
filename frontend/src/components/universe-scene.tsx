@@ -1130,8 +1130,8 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
   return <group scale={radius}>
     <group ref={shards}>
       {chunks.map(({ geometry, pivot, meshOffset }) => (
-        <group key={geometry.uuid} position={pivot}>
-          <mesh geometry={geometry} material={material} position={meshOffset} dispose={null} />
+        <group key={geometry.uuid} position={[pivot.x, pivot.y, pivot.z]}>
+          <mesh geometry={geometry} material={material} position={[meshOffset.x, meshOffset.y, meshOffset.z]} dispose={null} />
         </group>
       ))}
     </group>
