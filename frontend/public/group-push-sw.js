@@ -11,13 +11,14 @@ function destination(data){
  if(typeof data.group_id!=='string'||!/^[0-9a-f-]{36}$/i.test(data.group_id))return null;
  const params=new URLSearchParams({groupId:data.group_id});
  if(data.kind==='chat')params.set('chat','1');
+ if(data.kind==='comment'&&typeof data.diary_id==='string'&&/^[0-9a-f-]{36}$/i.test(data.diary_id))params.set('diaryId',data.diary_id);
  if(data.kind==='diary'&&typeof data.source_id==='string'&&/^[0-9a-f-]{36}$/i.test(data.source_id))params.set('diaryId',data.source_id);
  return '/?'+params;
 }
 self.addEventListener('push',event=>event.waitUntil((async()=>{
  let data;try{data=event.data.json();}catch{return;}
  if(!data||data.user_id!==await activeUser()||!destination(data))return;
- await self.registration.showNotification('오늘의 별일',{body:data.kind==='poke'?'그룹 멤버가 나를 콕 찔렀어요.':data.kind==='chat'?'그룹에 새 메시지가 도착했어요.':'그룹에 새로운 별이 생겼어요.',
+ await self.registration.showNotification('오늘의 별일',{body:data.kind==='comment'?'내 일기에 새로운 답글이 달렸어요.':data.kind==='poke'?'그룹 멤버가 나를 콕 찔렀어요.':data.kind==='chat'?'그룹에 새 메시지가 도착했어요.':'그룹에 새로운 별이 생겼어요.',
   requireInteraction:true,icon:'/share-planet-v1.png',tag:'group-'+data.group_id+'-'+data.kind,data});
 })()));
 self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{

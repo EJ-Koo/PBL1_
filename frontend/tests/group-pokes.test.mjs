@@ -19,4 +19,9 @@ test('web poke alert keeps recipient isolation and opens the group without a dia
  events.push({data:{json:()=>({...data,user_id:'B'})},waitUntil:p=>work=p});await work;assert.equal(shown.length,3);
  events.notificationclick({notification:{data,close(){}},waitUntil:p=>work=p});await work;
  assert.equal(opened[0],`https://example.test/?groupId=${group}`);
+ const diary='20000000-0000-0000-0000-000000000002',reply={...data,kind:'comment',source_id:'9007199254740992',diary_id:diary};
+ events.push({data:{json:()=>reply},waitUntil:p=>work=p});await work;
+ assert.equal(shown.at(-1)[1].body,'내 일기에 새로운 답글이 달렸어요.');assert.equal(shown.at(-1)[1].requireInteraction,true);
+ events.notificationclick({notification:{data:reply,close(){}},waitUntil:p=>work=p});await work;
+ assert.equal(opened.at(-1),`https://example.test/?groupId=${group}&diaryId=${diary}`);
 });

@@ -64,3 +64,12 @@ def test_worker_logs_bounded_error_code_and_retries_without_leaking_provider_exc
 @pytest.mark.parametrize('error,code',[(RuntimeError('web_push_not_configured'),'web_push_not_configured'),(ValueError('secret'),'push_key_or_subscription_invalid'),(ModuleNotFoundError('hidden-path'),'push_dependency_missing')])
 def test_worker_error_codes_are_actionable_and_do_not_echo_secrets(error,code):
     assert worker.failure_code(error)==code
+
+
+def test_comment_worker_sends_generic_message_and_diary_target(monkeypatch):
+    sent=[]
+    monkeypatch.setattr(worker.httpx,'post',lambda _url,**kw:(sent.append(kw['json']) or SimpleNamespace(raise_for_status=lambda:None,json=lambda:{'data':{'status':'ok'}})))
+    job={'valid':True,'user_id':'owner','group_id':'group','source_id':'9007199254740992','kind':'comment','diary_id':'diary','platform':'expo','subscription':{'token':'test-token'}}
+    assert worker.send(job)=='sent'
+    assert sent[0]['body']=='내 일기에 새로운 답글이 달렸어요.'
+    assert sent[0]['data']=={k:job[k] for k in ('user_id','group_id','source_id','kind','diary_id')}
