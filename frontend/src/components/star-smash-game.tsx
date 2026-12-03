@@ -22,7 +22,6 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
   const requestPending = useRef(false);
   const pendingHits = useRef(new Set<string>());
   const [pendingPlanets, setPendingPlanets] = useState<ReadonlySet<string>>(new Set());
-  const [bursts, setBursts] = useState<ReadonlySet<string>>(new Set());
   const [shots, setShots] = useState<ReadonlySet<string>>(new Set());
   const shotTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [round, setRound] = useState<StarSmashStatus | null>(null);
@@ -42,7 +41,6 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
       shotTimers.current.set(id, setTimeout(() => {
         shotTimers.current.delete(id);
         setShots(current => new Set([...current].filter(shot => shot !== id)));
-        setBursts(current => new Set([...current, id]));
       }, 190));
     } else {
       if (requestPending.current) return;
@@ -110,7 +108,7 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
 
   const score = Math.max(round?.destroyed_ids.length ?? 0, (round?.hits ?? 0).toString(2).replaceAll('0', '').length);
   const destroyed = useMemo(() => new Set([...(round?.destroyed_ids ?? []), ...pendingPlanets]), [round?.destroyed_ids, pendingPlanets]);
-  const smash = useMemo(() => ({ destroyed, bursts, shots }), [destroyed, bursts, shots]);
+  const smash = useMemo(() => ({ destroyed, shots }), [destroyed, shots]);
   const smashPlanet = useCallback((diaryId: string) => {
     if (!playing || startedAt === null || Date.now() - startedAt >= roundMs || !round ||
       destroyed.has(diaryId)) return;
