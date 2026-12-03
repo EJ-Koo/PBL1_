@@ -994,6 +994,7 @@ const liftFor = (i: number) => 0.35 + (i % 5) * 0.3;
 type SmashScene = { destroyed: ReadonlySet<string>; shots: ReadonlySet<string>; roundId: string | null };
 
 const LASER_AXIS = new Vector3(0, 1, 0);
+const LASER_MUZZLE = new Vector3(0, -0.94, 0.65);
 
 function PlanetLaser({ position, radius, reducedMotion }: {
   position: DiaryEntry['position']; radius: number; reducedMotion: boolean;
@@ -1009,7 +1010,7 @@ function PlanetLaser({ position, radius, reducedMotion }: {
     const origin = originRef.current;
     if (elapsed.current === 0) {
       // Start at the lower center of the view, just ahead of the near plane.
-      origin.set(0, -0.94, 0.65).unproject(camera);
+      origin.copy(LASER_MUZZLE).unproject(camera);
       anchor.current.worldToLocal(origin);
       beam.current.quaternion.setFromUnitVectors(LASER_AXIS, origin.clone().normalize());
     }
@@ -1092,7 +1093,7 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
   useFrame(({ camera }, delta) => {
     if (!shards.current || !materialRef.current) return;
     if (elapsed.current === 0) {
-      camera.getWorldPosition(impactDirection.current);
+      impactDirection.current.copy(LASER_MUZZLE).unproject(camera);
       shards.current.worldToLocal(impactDirection.current).normalize();
     }
     elapsed.current += delta;
@@ -1101,6 +1102,9 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
     materialRef.current.uniforms.uTime.value = surfaceClock.current;
     const driftTime = time / (1 + time * 0.135);
     const driftBlend = 1 - Math.exp(-time * 0.95);
+    // The initial impulse moves the debris away from the incoming shot.
+    const recoil = reducedMotion ? 0 : 0.64 * (1 - Math.exp(-time * 35)) * Math.exp(-time * 4.5);
+    shards.current.position.copy(impactDirection.current).multiplyScalar(-recoil);
     shards.current.children.forEach((fragment, index) => {
       const { direction, pivot, spread, driftVelocity, driftPace, driftPhase, angularVelocity } = chunks[index];
       const facing = Math.max(0, direction.dot(impactDirection.current));
@@ -1133,8 +1137,11 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
 }
 
 function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number; color: Color }) {
+  const impact = useRef<Group>(null);
   const cloud = useRef<Points>(null);
   const material = useRef<PointsMaterial>(null);
+  const wave = useRef<Mesh>(null);
+  const waveMaterial = useRef<MeshBasicMaterial>(null);
   const elapsed = useRef(0);
   const direction = useRef(new Vector3());
   const grains = useMemo(() => {
@@ -1151,29 +1158,40 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
   }, [id]);
 
   useFrame(({ camera }, delta) => {
-    if (!cloud.current || !material.current || elapsed.current >= 0.85) return;
+    if (!impact.current || !cloud.current || !material.current || !wave.current || !waveMaterial.current || elapsed.current >= 0.85) return;
     if (elapsed.current === 0) {
-      camera.getWorldPosition(direction.current);
-      cloud.current.parent?.worldToLocal(direction.current);
+      direction.current.copy(LASER_MUZZLE).unproject(camera);
+      impact.current.parent?.worldToLocal(direction.current);
       direction.current.normalize();
-      cloud.current.quaternion.setFromUnitVectors(LASER_AXIS, direction.current);
-      cloud.current.position.copy(direction.current).multiplyScalar(0.82);
+      impact.current.quaternion.setFromUnitVectors(LASER_AXIS, direction.current);
+      impact.current.position.copy(direction.current).multiplyScalar(0.82);
     }
     elapsed.current += delta;
     const time = elapsed.current;
+    const waveProgress = Math.min(1, time / 0.32);
+    wave.current.scale.setScalar(0.17 + 1.93 * (1 - (1 - waveProgress) ** 2));
+    waveMaterial.current.opacity = 0.35 * (1 - waveProgress) ** 1.5;
+    wave.current.visible = waveProgress < 1;
     cloud.current.scale.setScalar(0.18 + 1.65 * (1 - Math.exp(-time * 6)));
     material.current.opacity = 0.58 * Math.max(0, 1 - time / 0.85) ** 1.5;
     cloud.current.visible = time < 0.85;
   });
 
   return (
-    <points ref={cloud} scale={0.18}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[grains, 3]} />
-      </bufferGeometry>
-      <pointsMaterial ref={material} color={color} size={Math.min(radius * 0.05, 0.065)}
-        transparent opacity={0} depthWrite={false} />
-    </points>
+    <group ref={impact}>
+      <mesh ref={wave} rotation={[-Math.PI / 2, 0, 0]} scale={0.17}>
+        <ringGeometry args={[0.94, 1, 32]} />
+        <meshBasicMaterial ref={waveMaterial} color={color} side={DoubleSide}
+          transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <points ref={cloud} scale={0.18}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[grains, 3]} />
+        </bufferGeometry>
+        <pointsMaterial ref={material} color={color} size={Math.min(radius * 0.05, 0.065)}
+          transparent opacity={0} depthWrite={false} />
+      </points>
+    </group>
   );
 }
 
