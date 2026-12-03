@@ -90,7 +90,9 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
   const compactHeader = !!author && width < 480;
   const headerFont = Math.min(26,Math.max(18,(width-68)/10));
   const headerText = {fontSize:headerFont,lineHeight:Math.ceil(headerFont*1.3)};
-  const corner = author ? avatarSize * 0.7 : 0;
+  // The original group frame used an 88px avatar. Keep its cut independent
+  // of the larger profile image so resizing the image never clips more frame.
+  const corner = author ? (groupId ? 88 : avatarSize) * 0.7 : 0;
   const bubbleTailBase = Math.max(corner + 28, Math.min(width - 40, tailBaseX));
   const tailHalf = groupId ? 16 : 26;
   const tail = above
