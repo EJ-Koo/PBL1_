@@ -37,6 +37,7 @@ import {
   LIGHT_DIR_GLSL,
   NO_DIM,
   effectColors,
+  nebulaColors,
   type EffectProps,
 } from './planet-effects-shared';
 export {
@@ -88,6 +89,32 @@ const OVER_A = {
   blendSrcAlpha: OneFactor,
   blendDstAlpha: OneMinusSrcAlphaFactor,
 } as const;
+// [2026-12-03] 성운: 미리 곱한 알파로 덮으면서 캔버스 알파도 쌓는다.
+// 예전 성운은 색만 더하고(ADDITIVE) 캔버스 알파를 0으로 두어, 행성 바깥 빈 우주에서는 '색 > 알파'인 픽셀이 됐다.
+// WebGL 규격상 이런 픽셀을 페이지에 합성한 결과는 브라우저·GPU마다 달라도 된다(정의되지 않음) → 어떤 PC에서는 안 보일 수 있다.
+const PREMULT_A = {
+  transparent: true,
+  depthWrite: false,
+  blending: CustomBlending,
+  blendEquation: AddEquation,
+  blendSrc: OneFactor,
+  blendDst: OneMinusSrcAlphaFactor,
+  blendSrcAlpha: OneFactor,
+  blendDstAlpha: OneMinusSrcAlphaFactor,
+} as const;
+// [2026-12-03] 빛을 더하면서 알파도 더한다(성운의 오로라·빛 입자). 셰이더가 알파 = 가장 밝은 채널로 써서(VALID_ALPHA) 색 ≤ 알파를 지킨다.
+const GLOW_A = {
+  transparent: true,
+  depthWrite: false,
+  blending: CustomBlending,
+  blendEquation: AddEquation,
+  blendSrc: OneFactor,
+  blendDst: OneFactor,
+  blendSrcAlpha: OneFactor,
+  blendDstAlpha: OneFactor,
+} as const;
+// 색 쓰기(#include <colorspace_fragment>) 바로 뒤에 둔다: 알파를 가장 밝은 채널 이상으로 → 올바른 미리 곱한 색
+const VALID_ALPHA = 'gl_FragColor.a = clamp(max(gl_FragColor.a, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b))), 0.0, 1.0);';
 // 반투명하게 덮는다(구름). 캔버스 알파는 그대로.
 const OVER = {
   transparent: true,
@@ -203,8 +230,9 @@ const AURORA_FRAGMENT = `
     float curtain = smoothstep(0.35, 0.85, fbm3(vec3(lon * 4.0 + sway * 2.0, p.y * 5.0 - uTime * 0.25, uTime * 0.08) + uSeed.zxy));
     vec3 col = mix(uC1, uC2, smoothstep(0.55, 0.9, lat));
     float f = band * (0.35 + 0.65 * curtain) * (0.6 + 0.4 * sway);
-    gl_FragColor = vec4(col * f * 0.3 * uIntensity * sceneFade(vViewPos.z), 1.0);
+    gl_FragColor = vec4(col * f * 0.3 * uIntensity * sceneFade(vViewPos.z), 0.0);
     #include <colorspace_fragment>
+    ${VALID_ALPHA}
   }
 `;
 
@@ -429,6 +457,7 @@ function buildStreamGeometry(radius: number, segments: number) {
 
 // ---------------------------------------------------------------- 성운: 행성 뒤의 화면 정렬 판(빌보드)
 // 판은 행성 중심을 지나므로 행성 앞면이 판을 가린다 → 성운은 행성 둘레와 뒤로만 보인다.
+// (구름 효과의 둘레 판도 이 정점 셰이더를 쓴다)
 const NEBULA_VERTEX = `
   uniform float uSize;
   varying vec2 vLocal;
@@ -441,6 +470,12 @@ const NEBULA_VERTEX = `
     gl_Position = projectionMatrix * mv;
   }
 `;
+// [REWRITE 2026-12-03] 성운 2차: 행성 둘레의 얇은 띠(행성 반지름의 1.0~1.5배, 아주 옅음) → 행성을 품은 기체 구름.
+//  - 모양: 행성 가장자리에서 가장 짙고 바깥으로 옅어진다. 한쪽(uLobe, 행성마다 다름)으로 길게 뻗고 외곽은 들쭉날쭉(최대 약 2.3R).
+//  - 결: 비틀린 기체 덩어리(도메인 워핑) + 밝은 필라멘트(능선 노이즈) + 빛을 가리는 어두운 먼지띠 + 성운 속 반짝이는 별.
+//  - 색: 대표색 기체(uGas)와 보조 감정 기체(uGas2)가 섞이고, 필라멘트·행성 가장자리는 밝은 빛(uCore). nebulaColors 참고.
+//  - 움직임: 안쪽이 조금 더 빨리 도는 느린 소용돌이, 기체 결이 천천히 흐른다(멀리 있으면 멈춤 = 기존 단계 규칙).
+//  - 섞기: PREMULT_A(위 설명). 기체는 엷게 덮고, 먼지띠는 뒤쪽 별빛을 조금 가린다.
 const NEBULA_FRAGMENT = `
   ${NOISE_GLSL}
   ${FADE_GLSL}
@@ -448,25 +483,50 @@ const NEBULA_FRAGMENT = `
   uniform float uIntensity;
   uniform float uInner;
   uniform vec3 uSeed;
-  uniform vec3 uC1;
-  uniform vec3 uC2;
-  uniform vec3 uC3;
+  uniform vec2 uLobe;
+  uniform vec3 uGas;
+  uniform vec3 uGas2;
+  uniform vec3 uCore;
   varying vec2 vLocal;
   varying vec3 vViewPos;
   void main() {
-    float r = length(vLocal);
-    float ang = atan(vLocal.y, vLocal.x);
-    // 느리게 도는 성운 결: 각도 방향으로 끌린 노이즈
-    vec3 q = vec3(cos(ang + uTime * 0.03) * r * 2.0, sin(ang + uTime * 0.03) * r * 2.0, r * 1.5 + uTime * 0.04) + uSeed;
-    float n1 = fbm3(q);
-    float n2 = fbm3(q * 2.1 + 4.0);
-    float mask = smoothstep(uInner * 0.9, uInner * 1.25, r) * (1.0 - smoothstep(0.55, 1.0, r));
-    float wisp = smoothstep(0.42, 0.85, n1) * (0.6 + 0.4 * n2);
-    vec3 col = mix(uC1, uC2, smoothstep(0.3, 0.8, n2));
-    col = mix(col, uC3, 0.4 * smoothstep(0.6, 0.95, n1));
-    float f = mask * wisp;
-    gl_FragColor = vec4(col * f * 0.6 * uIntensity * sceneFade(vViewPos.z), 1.0);
+    vec2 p = vLocal / uInner;                     // 행성 반지름 단위(행성 가장자리 = 1)
+    float r = length(p);
+    vec2 dir = p / max(r, 1e-3);
+    float t = uTime;
+    float rag = vnoise(vec3(dir * 1.8, t * 0.02) + uSeed.zxy);
+    float reach = 1.45 + 0.55 * smoothstep(-0.3, 1.0, dot(dir, uLobe)) + 0.32 * rag;
+    float env = smoothstep(0.92, 1.04, r) * pow(1.0 - smoothstep(1.0, reach, r), 1.25);
+    if (env < 0.002) discard;
+    float sw = t * 0.02 + 0.4 / (r + 0.4);
+    vec2 q = mat2(cos(sw), sin(sw), -sin(sw), cos(sw)) * p;
+    vec2 warp = vec2(vnoise(vec3(q * 0.9, t * 0.03) + uSeed), vnoise(vec3(q * 0.9 + 7.3, t * 0.03) + uSeed.yzx)) - 0.5;
+    vec2 qw = q + warp * 1.5;
+    float gas = fbm3(vec3(qw * 1.05, t * 0.02) + uSeed.zxy);
+    float fil = 1.0 - abs(2.0 * fbm3(vec3(qw * 2.3 + 11.0, t * 0.025) + uSeed) - 1.0);
+    fil = fil * fil * fil;
+    float dust = smoothstep(0.5, 0.76, fbm3(vec3(qw * 1.7 + 23.0, t * 0.015) + uSeed.yzx));
+    float tint = vnoise(vec3(qw * 0.75 + 31.0, t * 0.02) + uSeed);
+    float cloud = smoothstep(0.38, 0.78, gas);
+    float body = env * cloud;
+    float ridge = env * fil * smoothstep(0.32, 0.66, gas);
+    float rim = env * exp(-max(r - 1.0, 0.0) * 9.0);
+    float glow = (body * 0.6 + ridge * 0.6 + rim * 0.16) * (1.0 - 0.82 * dust);
+    vec3 col = mix(uGas, uGas2, smoothstep(0.3, 0.72, tint));
+    col = mix(col, uCore, clamp(ridge * 0.4 + rim * 0.25, 0.0, 1.0));
+    // 성운 속 별: 드문드문, 천천히 반짝인다
+    vec2 sp = vLocal * 20.0 + uSeed.xy;
+    vec2 cid = floor(sp);
+    float h = hash(vec3(cid, uSeed.z));
+    vec2 off = vec2(hash(vec3(cid, 1.7)), hash(vec3(cid, 5.3))) * 0.6 + 0.2;
+    float d = length(fract(sp) - off);
+    float star = step(0.88, h) * smoothstep(0.13, 0.0, d) * (0.55 + 0.45 * sin(t * (0.8 + 1.6 * h) + h * 40.0)) * smoothstep(0.0, 0.25, env);
+    float fade = sceneFade(vViewPos.z);
+    vec3 rgb = (col * glow + vec3(1.0, 0.97, 0.93) * star) * uIntensity * fade;
+    float cover = clamp(body * 0.3 + dust * env * 0.35, 0.0, 0.55) * min(fade, 1.0);
+    gl_FragColor = vec4(rgb, cover);
     #include <colorspace_fragment>
+    ${VALID_ALPHA}
   }
 `;
 
@@ -587,8 +647,9 @@ const PARTICLE_FRAGMENT = `
     float a = pow(max(1.0 - d, 0.0), 2.0) * vAlpha;
     if (a < 0.01) discard;
     vec3 col = mix(uC1, uC2, vMix);
-    gl_FragColor = vec4(col * a * uIntensity * sceneFade(vViewZ), 1.0);
+    gl_FragColor = vec4(col * a * uIntensity * sceneFade(vViewZ), 0.0);
     #include <colorspace_fragment>
+    ${VALID_ALPHA}
   }
 `;
 
@@ -660,6 +721,7 @@ function ClassicEffect({ id, type, radius, palette, intensity, speed, quality, h
   const crystalMesh = useRef<InstancedMesh>(null);
   const time = useRef(0);
   const colors = useMemo(() => effectColors(palette), [palette]);
+  const nebula = useMemo(() => nebulaColors(palette), [palette]);
   const rand = useMemo(() => seededRandoms(`${id}:fx`, 3), [id]);
   const segs = quality === 'low' ? 20 : quality === 'medium' ? 32 : 40;
 
@@ -697,13 +759,15 @@ function ClassicEffect({ id, type, radius, palette, intensity, speed, quality, h
       },
       aurora: { ...common, uC1: { value: colors.light }, uC2: { value: colors.accent.clone().lerp(colors.light, 0.4) } },
       lava: { ...common, uHot: { value: colors.hot }, uRock: { value: colors.base.clone().lerp(colors.deep, 0.7).multiplyScalar(0.22) } },
+      // [2026-12-03] 성운 판 크기 = 반지름 × 4.8 → 판 좌표 1 = 2.4R, 행성 가장자리 = 1/2.4. 뻗는 방향은 행성마다 고정 난수.
       nebula: {
         ...common,
-        uSize: { value: radius * 3.4 },
-        uInner: { value: 1 / 3.4 },
-        uC1: { value: colors.base },
-        uC2: { value: colors.light },
-        uC3: { value: colors.accent },
+        uSize: { value: radius * 4.8 },
+        uInner: { value: 1 / 2.4 },
+        uLobe: { value: [Math.cos(rand[0] * Math.PI * 2), Math.sin(rand[0] * Math.PI * 2)] },
+        uGas: { value: nebula.gas },
+        uGas2: { value: nebula.gas2 },
+        uCore: { value: nebula.core },
       },
       orbit: { ...common, uInner: { value: radius * 1.56 }, uOuter: { value: radius * 1.64 }, uHot: { value: colors.hot }, uCool: { value: colors.base } },
       crystal: { ...common, uOrbit: { value: radius * 1.7 }, uC1: { value: colors.crystalA }, uC2: { value: colors.crystalB } },
@@ -715,7 +779,7 @@ function ClassicEffect({ id, type, radius, palette, intensity, speed, quality, h
         uC2: { value: type === 'nebula' ? colors.accent : type === 'lava' ? colors.base : new Color('#ffffff') },
       },
     }),
-    [common, colors, radius, type]
+    [common, colors, nebula, radius, type, rand]
   );
 
   const particleSeeds = useMemo(() => {
@@ -746,7 +810,7 @@ function ClassicEffect({ id, type, radius, palette, intensity, speed, quality, h
     if (crystalMesh.current) crystalMesh.current.count = tier === 0 ? 3 : CRYSTAL_COUNT;
   });
 
-  const shell = (scale: number, frag: string, uniforms: Record<string, IUniform>, ref: typeof mat0, blend: typeof ADDITIVE | typeof OVER | typeof PREMULT) => (
+  const shell = (scale: number, frag: string, uniforms: Record<string, IUniform>, ref: typeof mat0, blend: typeof ADDITIVE | typeof OVER | typeof PREMULT | typeof GLOW_A) => (
     <mesh raycast={() => null} renderOrder={2}>
       <sphereGeometry args={[radius * scale, segs, Math.round(segs * 0.75)]} />
       <shaderMaterial ref={ref} uniforms={uniforms} vertexShader={SHELL_VERTEX} fragmentShader={frag} {...blend} />
@@ -764,7 +828,8 @@ function ClassicEffect({ id, type, radius, palette, intensity, speed, quality, h
         uniforms={shellUniforms.particle}
         vertexShader={PARTICLE_VERTEX(MOTION[type])}
         fragmentShader={PARTICLE_FRAGMENT}
-        {...ADDITIVE}
+        // [2026-12-03] 성운 입자는 빈 우주 위에 떠 있어 알파도 쌓는다(GLOW_A). 다른 효과는 예전 그대로.
+        {...(type === 'nebula' ? GLOW_A : ADDITIVE)}
       />
     </points>
   );
@@ -832,10 +897,10 @@ function ClassicEffect({ id, type, radius, palette, intensity, speed, quality, h
               vertexShader={NEBULA_VERTEX}
               fragmentShader={NEBULA_FRAGMENT}
               side={DoubleSide}
-              {...ADDITIVE}
+              {...PREMULT_A}
             />
           </mesh>
-          {shell(1.03, AURORA_FRAGMENT, shellUniforms.aurora, mat1, ADDITIVE)}
+          {shell(1.03, AURORA_FRAGMENT, shellUniforms.aurora, mat1, GLOW_A)}
           {particles}
         </group>
       );

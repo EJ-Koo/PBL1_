@@ -13,7 +13,8 @@ import { Text } from '@/components/app-text';
 //  - [ADDED 2026-11-12] slot=planet_effect → 소모품 탭 '행성 효과' 줄 (바다·구름·수정·성운·용암)
 //      위에 샘플 행성 미리보기(카드를 누르면 그 효과로 바뀜). 소모품: 1개 = 행성 1개.
 //      [구매]로 개수를 늘리고, 남은 개수가 있으면 [적용]으로 원하는 일기 행성에 적용(해제·변경하면 1개가 돌아온다)
-//  - [ADDED 2026-11-21] slot=planet_surface → 소모품 탭 '행성 표면' 줄 (오팔 유리·솜사탕 구름·진주 실크·크리스탈 프리즘·오로라 리본)
+//  - [ADDED 2026-11-21] slot=planet_surface → 소모품 탭 '행성 표면' 줄 (오팔 유리·진주 실크·크리스탈 프리즘·오로라 리본)
+//      [2026-12-03] 솜사탕 구름은 상점에서 내렸다(shop-catalog.ts, 이미 적용한 행성은 그대로)
 //      행성 효과와 같은 규칙(소모품, 1개 = 행성 1개). 행성 하나에 표면 하나 + 효과 하나를 따로 고른다.
 import { useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Modal, Platform, StyleSheet, useWindowDimensions, type ImageSourcePropType } from 'react-native';

@@ -16,6 +16,14 @@ test('the cancelled effect is hidden even if an administrator used a different i
   assert.deepEqual(visibleShopItems([{ id: 'milky_way', effect: null }]), []);
 });
 
+test('the cotton candy (pastel cloud) surface is hidden from the shop, even for owners', () => {
+  const opal = { id: 'sf_opal_glass', slot: 'planet_surface', effect: { type: 'planet_surface', surface: 'opal_glass' }, quantity: 0, on_sale: true };
+  const cotton = { id: 'sf_pastel_cloud', slot: 'planet_surface', effect: { type: 'planet_surface', surface: 'pastel_cloud' }, quantity: 2, on_sale: true };
+  assert.deepEqual(visibleShopItems([opal, cotton]), [opal]);
+  assert.deepEqual(visibleShopItems([opal, { ...cotton, id: 'sf_cotton_custom' }]), [opal]);
+  assert.deepEqual(visibleShopItems([opal, { ...cotton, effect: null }]), [opal]);
+});
+
 test('normal shop records and their ownership remain unchanged and input data is not mutated', () => {
   const items = Object.freeze([
     Object.freeze({ id: 'comet', effect: { type: 'comet' }, quantity: 1, equipped: true }),
