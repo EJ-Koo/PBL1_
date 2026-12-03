@@ -530,6 +530,7 @@ function Planet({
   runtime,
   floating = false,
   fractured = false,
+  fractureRound,
   reducedMotion = true,
 }: {
   id: string;
@@ -569,6 +570,7 @@ function Planet({
   runtime?: RuntimeRef;
   floating?: boolean;
   fractured?: boolean;
+  fractureRound?: string | null;
   reducedMotion?: boolean;
 }) {
   const bodyRef = useRef<Group>(null);
@@ -751,7 +753,7 @@ function Planet({
       {!fractured && (unread ? <NewStarHalo radius={radius} startedAt={0} persistent reducedMotion={reducedMotion} /> : newStar && <NewStarHalo radius={radius} startedAt={newStar.startedAt} reducedMotion={reducedMotion} />)}
       <group ref={spinRef}>
         {fractured ? (
-          <PlanetFragments id={id} radius={radius} reducedMotion={reducedMotion} uniforms={bodyUniforms}
+          <PlanetFragments id={`${id}:${fractureRound ?? ''}`} radius={radius} reducedMotion={reducedMotion} uniforms={bodyUniforms}
             vertexShader={vertexShader} fragmentShader={fragmentShader} octaves={q.octaves}
             surfaceTier={surfaceTierNow} surfaceClock={surfaceClock} />
         ) : (
@@ -989,7 +991,7 @@ const DIM_OTHERS_LINEAR = 1 - Math.pow(CONSTELLATION_CONFIG.dimOthers, 2.2);
 /** 이동 중 카메라 쪽으로 떠오르는 높이: 행성마다 달라 경로가 교차해도 같은 높이에서 만나지 않는다 */
 const liftFor = (i: number) => 0.35 + (i % 5) * 0.3;
 
-type SmashScene = { destroyed: ReadonlySet<string>; shots: ReadonlySet<string> };
+type SmashScene = { destroyed: ReadonlySet<string>; shots: ReadonlySet<string>; roundId: string | null };
 
 const LASER_AXIS = new Vector3(0, 1, 0);
 
@@ -1597,6 +1599,7 @@ export function UniverseScene({
               radius={radiusOf(entry.id)}
               visual={entry.planet}
               fractured={smash?.destroyed.has(entry.id) && !smash.shots.has(entry.id)}
+              fractureRound={smash?.roundId}
               brightness={entry.brightness}
               quality={quality}
               selected={entry.id === selectedId}

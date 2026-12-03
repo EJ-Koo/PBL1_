@@ -108,7 +108,8 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
 
   const score = Math.max(round?.destroyed_ids.length ?? 0, (round?.hits ?? 0).toString(2).replaceAll('0', '').length);
   const destroyed = useMemo(() => new Set([...(round?.destroyed_ids ?? []), ...pendingPlanets]), [round?.destroyed_ids, pendingPlanets]);
-  const smash = useMemo(() => ({ destroyed, shots }), [destroyed, shots]);
+  const roundId = round?.round_id ?? null;
+  const smash = useMemo(() => ({ destroyed, shots, roundId }), [destroyed, shots, roundId]);
   const smashPlanet = useCallback((diaryId: string) => {
     if (!playing || startedAt === null || Date.now() - startedAt >= roundMs || !round ||
       destroyed.has(diaryId)) return;
