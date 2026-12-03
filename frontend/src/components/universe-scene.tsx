@@ -999,16 +999,12 @@ function PlanetLaser({ position, radius, reducedMotion }: {
   const material = useRef<MeshBasicMaterial>(null);
   const elapsed = useRef(0);
   const originRef = useRef(new Vector3());
-  const cameraPosition = useRef(new Vector3());
   useFrame(({ camera }, delta) => {
     if (!anchor.current || !beam.current || !material.current) return;
     const origin = originRef.current;
     if (elapsed.current === 0) {
-      // Offset the muzzle from the camera so the pulse travels into the scene.
-      anchor.current.getWorldPosition(origin).project(camera);
-      origin.set(0.72, -0.72, origin.z).unproject(camera);
-      camera.getWorldPosition(cameraPosition.current);
-      origin.lerp(cameraPosition.current, 0.62);
+      // Start at the lower center of the view, just ahead of the near plane.
+      origin.set(0, -0.94, 0.65).unproject(camera);
       anchor.current.worldToLocal(origin);
       beam.current.quaternion.setFromUnitVectors(LASER_AXIS, origin.clone().normalize());
     }
