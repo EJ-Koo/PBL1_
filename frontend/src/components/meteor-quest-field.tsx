@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/app-text';
 import { useLanguage } from '@/lib/language';
@@ -8,6 +8,8 @@ const spots = [
   { id: 1, left: '18%', top: '24%', driftX: 28, driftY: 16, duration: 3300, size: 26 },
   { id: 2, left: '63%', top: '39%', driftX: -32, driftY: 24, duration: 4600, size: 33 },
   { id: 3, left: '34%', top: '67%', driftX: 34, driftY: -18, duration: 3900, size: 29 },
+  { id: 4, left: '22%', top: '47%', driftX: -21, driftY: 17, duration: 4200, size: 28 },
+  { id: 5, left: '71%', top: '62%', driftX: 24, driftY: -29, duration: 3700, size: 25 },
 ] as const;
 
 export function MeteorQuestField({ quest, busy, error, top, bottom, onHit }: {
@@ -29,7 +31,7 @@ export function MeteorQuestField({ quest, busy, error, top, bottom, onHit }: {
   return (
     <View pointerEvents="box-none" style={[styles.field, { top, bottom }]}>
       {error && <Text pointerEvents="none" accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      {spots.filter(spot => !quest.cleared.includes(spot.id)).map(spot => (
+      {spots.filter(spot => spot.id <= quest.target && !quest.cleared.includes(spot.id)).map(spot => (
         <DriftingMeteor key={spot.id} spot={spot} busy={busy} reducedMotion={reducedMotion} onHit={onHit} />
       ))}
     </View>
@@ -40,7 +42,7 @@ function DriftingMeteor({ spot, busy, reducedMotion, onHit }: {
   spot: (typeof spots)[number]; busy: boolean; reducedMotion: boolean; onHit: (meteor: MeteorId) => void;
 }) {
   const { t } = useLanguage();
-  const drift = useRef(new Animated.Value(0)).current;
+  const [drift] = useState(() => new Animated.Value(0));
   const { id, left, top, driftX, driftY, duration, size } = spot;
   useEffect(() => {
     if (reducedMotion) {

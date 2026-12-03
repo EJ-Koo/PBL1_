@@ -260,7 +260,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "개발용 퀘스트 초기화": "Reset quest (development)",
   "한국 시간 기준 매일 자정에 새 퀘스트로 바뀝니다.": "A new quest starts daily at midnight in Korea.",
   "다음 퀘스트": "Next quest",
-  "운석 3개 치우기": "Clear 3 meteors",
+  "운석 {count}개 치우기": "Clear {count} meteors",
   "별 부수기": "Star Smash",
   "20초 · 별 하나당 1코인": "20 seconds · 1 coin per star",
   "남은 시간": "Time left",

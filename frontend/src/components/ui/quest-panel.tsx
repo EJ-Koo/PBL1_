@@ -41,7 +41,9 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
     Math.max(0, height - top - bottomSpace),
   );
   const todayComplete = quest?.completed ?? false;
-  const meteorsComplete = meteorQuest?.cleared.length === 3;
+  const meteorTarget = meteorQuest?.target ?? 5;
+  const meteorReward = meteorQuest?.reward ?? 5;
+  const meteorsComplete = !!meteorQuest && meteorQuest.cleared.length >= meteorTarget;
   const revision = authSession.getRevision();
   const diaryKey = `${revision}:${quest?.day}:${quest?.cycle}`;
   const meteorKey = `${revision}:${meteorQuest?.day}:${meteorQuest?.cycle}`;
@@ -124,21 +126,21 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
           {expandedQuest === 'meteor' ? <View style={{ marginBottom: 12 * scale, paddingHorizontal: 26 * scale, paddingTop: 19 * scale, paddingBottom: 22 * scale }}>
             <QuestCardFrame scale={scale} highlighted />
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: true }}
-              accessibilityLabel={t('운석 3개 치우기')} onPress={() => setExpandedQuest(null)}
+              accessibilityLabel={t('운석 {count}개 치우기', { count: meteorTarget })} onPress={() => setExpandedQuest(null)}
               style={[styles.headingRow, { gap: 8 * scale, alignItems: 'flex-start', minHeight: 44 }]}>
-              <Text style={[styles.bold, { flex: 1, fontSize: 21 * scale, lineHeight: 29 * scale }]}>{t('운석 3개 치우기')}</Text>
-              <QuestRewardBadge scale={scale} reward={3} />
+              <Text style={[styles.bold, { flex: 1, fontSize: 21 * scale, lineHeight: 29 * scale }]}>{t('운석 {count}개 치우기', { count: meteorTarget })}</Text>
+              <QuestRewardBadge scale={scale} reward={meteorReward} />
             </Pressable>
             <Text style={[styles.muted, { fontSize: 15 * scale, lineHeight: 22 * scale, marginTop: 6 * scale }]}>
               {t('내 우주에 떠다니는 운석 누르기')}
             </Text>
             {meteorQuest && <View style={{ marginTop: 4 * scale, marginBottom: 17 * scale }}>
-              <QuestProgress scale={scale} progress={meteorQuest.cleared.length} target={3} />
+              <QuestProgress scale={scale} progress={meteorQuest.cleared.length} target={meteorTarget} />
             </View>}
             {meteorsComplete && <View accessibilityLiveRegion="polite" style={[styles.heading, { gap: 5 * scale, marginBottom: 10 * scale }]}>
               <SpaceIcon kind="check" size={16 * scale} color={colors.text} />
               <Text style={[styles.text, { flex: 1, fontSize: 11 * scale, lineHeight: 18 * scale }]}>
-                {t('완료 · {reward}코인 지급됨', { reward: 3 })}
+                {t('완료 · {reward}코인 지급됨', { reward: meteorReward })}
               </Text>
             </View>}
             {meteorError && <Text accessibilityRole="alert" style={[styles.text, { fontSize: 12 * scale, lineHeight: 19 * scale, marginBottom: 8 * scale }]}>{meteorError}</Text>}
@@ -152,11 +154,11 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
               gap: 8 * scale, opacity: pressed ? 0.75 : 1,
             })}>
             <QuestCardFrame scale={scale} />
-            <Text style={[styles.bold, { fontSize: 17 * scale, lineHeight: 25 * scale }]}>{t('운석 3개 치우기')}</Text>
-            {meteorQuest && <QuestProgress scale={scale} progress={meteorQuest.cleared.length} target={3} />}
+            <Text style={[styles.bold, { fontSize: 17 * scale, lineHeight: 25 * scale }]}>{t('운석 {count}개 치우기', { count: meteorTarget })}</Text>
+            {meteorQuest && <QuestProgress scale={scale} progress={meteorQuest.cleared.length} target={meteorTarget} />}
             <Text style={[styles.text, { fontSize: 13 * scale, lineHeight: 20 * scale }]}>
               {meteorError ?? (meteorsComplete
-                ? t('완료 · {reward}코인 지급됨', { reward: 3 })
+                ? t('완료 · {reward}코인 지급됨', { reward: meteorReward })
                 : t('내 우주에 떠다니는 운석 누르기'))}
             </Text>
           </Pressable>}

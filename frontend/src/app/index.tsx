@@ -469,7 +469,7 @@ export default function HomeScreen() {
             frontViewRequest={frontViewRequest}
             popupInsets={{ top: headerTop + responsive.hudHeight + 9 * rScale, bottom: constellationToggleBottom + constellationToggleHeight + 12 }}
           />}
-          {!homeOverlay && !staleMeteors && meteorQuest && meteorQuest.cleared.length < 3 && (
+          {!homeOverlay && !staleMeteors && meteorQuest && meteorQuest.cleared.length < meteorQuest.target && (
               <MeteorQuestField quest={meteorQuest} busy={meteorBusy} error={meteorError}
                 top={headerTop + responsive.hudHeight + 12}
                 bottom={constellationToggleBottom + constellationToggleHeight + 12}
