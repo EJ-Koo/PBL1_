@@ -20,7 +20,7 @@ const migration=await readFile(new URL('../../migrations/2026-11-17_group_social
 const pokeSql=await readFile(new URL('../../migrations/2026-12-02_group_member_pokes.sql',import.meta.url),'utf8');
 await db.exec(migration);await db.exec(pokeSql);await db.exec(pokeSql);
 const commentSql=await readFile(new URL('../../migrations/2026-12-02_group_diary_comments.sql',import.meta.url),'utf8');
-const notificationsSql=await readFile(new URL('../../migrations/2026-12-03_group_comment_notifications.sql',import.meta.url),'utf8');
+const notificationsSql=await readFile(new URL('../../migrations/2026-12-03_group_reply_like_notifications.sql',import.meta.url),'utf8');
 await db.exec(commentSql);await db.exec(notificationsSql);await db.exec(notificationsSql);
 const c=user(),devB=user(),devA=user(),devC=user();
 for(const id of [a,b,c,outsider])await db.query('insert into auth.users values($1)',[id]);
@@ -60,5 +60,21 @@ await db.query("insert into group_messages(group_id,sender_id,client_id,body) va
 await db.query('select send_group_member_poke($1,$2,$3,$4)',[b,g,a,user()]);
 await reset();jobs=(await db.query('select claim_group_push_jobs(100) as v')).rows[0].v;
 for(const kind of ['chat','diary','poke'])ok(jobs.some(j=>j.kind===kind&&j.valid),'existing '+kind+' delivery works');
+const heart=async(sender,liked=true)=>(await db.query('select set_group_diary_heart($1,$2,$3,$4) as v',[sender,g,diary,liked])).rows[0].v;
+const hearts=async()=>(await db.query("select * from group_notifications where kind='heart'")).rows;
+let h=await heart(b);ok(h.liked&&h.count===1,'heart RPC preserves count and liked');await heart(b);
+let hn=await hearts();ok(hn.length===1&&hn[0].user_id===a,'only owner notified once on repeated requests');
+let hj=(await db.query('select claim_group_push_jobs(100) as v')).rows[0].v.filter(j=>j.kind==='heart');
+ok(hj.length===1&&hj[0].valid&&hj[0].diary_id===diary&&hj[0].device_id===devA,'like routes only to diary owner with diary target');
+await heart(a);ok((await hearts()).length===1,'self-like has no notification');
+await heart(b,false);await reset();hj=(await db.query('select claim_group_push_jobs(100) as v')).rows[0].v.filter(j=>j.kind==='heart');ok(hj.every(j=>!j.valid),'cancelled likes cannot send');
+await heart(b);ok((await hearts()).length===1,'repeated unlike/like cannot spam owner');
+await assert.rejects(()=>heart(outsider),/group_not_found/);checks++;
+await db.query("update diaries set visibility='private' where id=$1",[diary]);await assert.rejects(()=>heart(c),/diary_not_found/);checks++;
+await db.query("update diaries set visibility='friends' where id=$1",[diary]);
+await heart(c);await db.query('delete from group_members where group_id=$1 and user_id=$2',[g,c]);
+await reset();hj=(await db.query('select claim_group_push_jobs(100) as v')).rows[0].v.filter(j=>j.kind==='heart'&&j.source_id.endsWith(c));ok(hj.length>0&&hj.every(j=>!j.valid),'departed liker cannot send');
+for(const role of ['anon','authenticated'])ok(!(await db.query("select has_function_privilege($1,'public.set_group_diary_heart(uuid,uuid,uuid,boolean)','EXECUTE') as v",[role])).rows[0].v,'like RPC not callable by '+role);
+await db.exec(notificationsSql);ok((await hearts()).length===2,'reapplying SQL preserves likes without resending');
 console.log(`PASS: ${checks} isolated comment notification assertions`);
 } finally {await db.close();}

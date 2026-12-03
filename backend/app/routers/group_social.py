@@ -95,7 +95,7 @@ def heart_state(group_id: UUID,diary_id: UUID,user: str=Depends(get_current_user
 
 @router.put('/groups/{group_id}/diaries/{diary_id}/heart')
 def set_heart(group_id: UUID,diary_id: UUID,draft: Heart,user: str=Depends(get_current_user_id)):
-    return heart_result(action(user,group_id,'heart',{'diary_id':str(diary_id),'liked':draft.liked}))
+    return heart_result(rpc('set_group_diary_heart',{'p_user':user,'p_group':str(group_id),'p_diary':str(diary_id),'p_liked':draft.liked}))
 
 def valid_push_endpoint(endpoint: str) -> bool:
     parsed=urlparse(endpoint)

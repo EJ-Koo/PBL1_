@@ -24,4 +24,8 @@ test('web poke alert keeps recipient isolation and opens the group without a dia
  assert.equal(shown.at(-1)[1].body,'내 일기에 새로운 답글이 달렸어요.');assert.equal(shown.at(-1)[1].requireInteraction,true);
  events.notificationclick({notification:{data:reply,close(){}},waitUntil:p=>work=p});await work;
  assert.equal(opened.at(-1),`https://example.test/?groupId=${group}&diaryId=${diary}`);
+ const like={...reply,kind:'heart'};events.push({data:{json:()=>like},waitUntil:p=>work=p});await work;
+ assert.equal(shown.at(-1)[1].body,'내 일기에 좋아요가 눌렸어요.');
+ events.notificationclick({notification:{data:like,close(){}},waitUntil:p=>work=p});await work;
+ assert.equal(opened.at(-1),`https://example.test/?groupId=${group}&diaryId=${diary}`);
 });

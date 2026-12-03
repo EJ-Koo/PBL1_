@@ -11,9 +11,9 @@ from app.routers.group_social import valid_push_endpoint
 def send(job):
     if not job.get('valid'):return 'skip'
     data={key:job[key] for key in ('user_id','group_id','source_id','kind')}
-    if job['kind']=='comment':data['diary_id']=job['diary_id']
-    body={'comment':'내 일기에 새로운 답글이 달렸어요.','chat':'그룹에 새 메시지가 도착했어요.','diary':'그룹에 새로운 별이 생겼어요.','poke':'그룹 멤버가 나를 콕 찔렀어요.'}.get(job['kind'])
-    if body is None:return 'skip'
+    if job['kind'] in ('comment','heart'):data['diary_id']=job['diary_id']
+    body={'heart':'내 일기에 좋아요가 눌렸어요.','comment':'내 일기에 새로운 답글이 달렸어요.','chat':'그룹에 새 메시지가 도착했어요.','diary':'그룹에 새로운 별이 생겼어요.','poke':'그룹 멤버가 나를 콕 찔렀어요.'}.get(job['kind'])
+    if body is None:raise RuntimeError('push_kind_not_supported')
     if job['platform']=='web':
         if not settings.web_push_private_key or not settings.web_push_subject:raise RuntimeError('web_push_not_configured')
         if not valid_push_endpoint(job['subscription'].get('endpoint','')):return 'invalid'
@@ -40,7 +40,7 @@ def failure_code(error):
     if status == 429: return 'push_rate_limited'
     if status == 400: return 'push_request_rejected'
     if isinstance(error, ModuleNotFoundError): return 'push_dependency_missing'
-    if isinstance(error, RuntimeError) and error.args and error.args[0] in ('web_push_not_configured', 'expo_push_failed'):
+    if isinstance(error, RuntimeError) and error.args and error.args[0] in ('web_push_not_configured', 'expo_push_failed', 'push_kind_not_supported'):
         return error.args[0]
     if type(error).__name__ in ('VapidException', 'ValueError', 'TypeError'): return 'push_key_or_subscription_invalid'
     if isinstance(error, (TimeoutError, httpx.TimeoutException)): return 'push_timeout'
@@ -70,7 +70,7 @@ def tick():
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--once',action='store_true');args=parser.parse_args()
-    print('Group push worker started; web credentials='+('present' if settings.web_push_private_key and settings.web_push_subject else 'missing'),flush=True)
+    print('Group push worker started; kinds=chat,diary,poke,comment,heart; web credentials='+('present' if settings.web_push_private_key and settings.web_push_subject else 'missing'),flush=True)
     while True:
         try: count=tick()
         except Exception:
