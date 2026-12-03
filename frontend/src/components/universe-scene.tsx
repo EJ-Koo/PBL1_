@@ -1060,7 +1060,7 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
   const shards = useRef<Group>(null);
   const elapsed = useRef(0);
   const impactDirection = useRef(new Vector3());
-  const chunks = useMemo(() => createPlanetFracture(id), [id]);
+  const chunks = useMemo(() => createPlanetFracture(id, Platform.OS === 'android' ? 4 : 6), [id]);
   const materialRef = useRef<ShaderMaterial | null>(null);
   const material = useMemo(() => new ShaderMaterial({
     uniforms: {

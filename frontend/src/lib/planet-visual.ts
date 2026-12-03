@@ -95,7 +95,7 @@ export const QUALITY_SETTINGS: Record<
 export function choosePlanetQuality(planetCount: number, screenWidth: number): PlanetQuality {
   const forced = process.env.EXPO_PUBLIC_PLANET_QUALITY;
   if (forced === 'low' || forced === 'medium' || forced === 'high') return forced;
-  if (planetCount > 150) return 'low';
+  if (Platform.OS === 'android' || planetCount > 150) return 'low';
   if (Platform.OS !== 'web' || screenWidth < 600 || planetCount > 60) return 'medium';
   return 'high';
 }

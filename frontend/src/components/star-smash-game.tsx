@@ -101,10 +101,14 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
   const playing = startedAt !== null && elapsed < roundMs;
   const { orbitInput, nativeHandlers } = useOrbitInput(true);
   useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => setNow(Date.now()), 100);
+    if (!playing || startedAt === null) return;
+    const secondsLeft = (time: number) => Math.max(0, Math.ceil((roundMs - (time - startedAt)) / 1000));
+    const timer = setInterval(() => {
+      const currentTime = Date.now();
+      setNow(previous => secondsLeft(previous) === secondsLeft(currentTime) ? previous : currentTime);
+    }, 100);
     return () => clearInterval(timer);
-  }, [playing]);
+  }, [playing, startedAt]);
 
   const score = Math.max(round?.destroyed_ids.length ?? 0, (round?.hits ?? 0).toString(2).replaceAll('0', '').length);
   const destroyed = useMemo(() => new Set([...(round?.destroyed_ids ?? []), ...pendingPlanets]), [round?.destroyed_ids, pendingPlanets]);
