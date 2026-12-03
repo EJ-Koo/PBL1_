@@ -12,6 +12,7 @@ import { installWebOrbit, wheelZoomFactor } from '@/lib/universe-gestures';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { groupPreviewLayout } from '@/lib/group-preview-layout';
 import { createPlanetFracture } from '@/lib/planet-fracture';
+import { STAR_SMASH_LASER_TRAVEL_MS } from '@/lib/quest-api';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber/native';
 import { AccessibilityInfo, AppState, Platform, View, useWindowDimensions } from 'react-native';
 import {
@@ -1015,8 +1016,9 @@ function PlanetLaser({ position, radius, reducedMotion }: {
       beam.current.quaternion.setFromUnitVectors(LASER_AXIS, origin.clone().normalize());
     }
     elapsed.current += delta;
-    const progress = Math.min(1, elapsed.current / 0.16);
-    const tail = Math.min(1, Math.max(0, (elapsed.current - 0.027) / 0.16));
+    const travelTime = STAR_SMASH_LASER_TRAVEL_MS / 1000;
+    const progress = Math.min(1, elapsed.current / travelTime);
+    const tail = Math.min(1, Math.max(0, (elapsed.current - 0.036) / travelTime));
     const distance = origin.length();
     const travel = Math.max(0, distance - radius * 0.94);
     beam.current.position.copy(origin).multiplyScalar(1 - (progress + tail) * travel / (2 * Math.max(0.001, distance)));
@@ -1168,9 +1170,9 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
     }
     elapsed.current += delta;
     const time = elapsed.current;
-    const waveProgress = Math.min(1, time / 0.32);
-    wave.current.scale.setScalar(0.17 + 1.93 * (1 - (1 - waveProgress) ** 2));
-    waveMaterial.current.opacity = 0.35 * (1 - waveProgress) ** 1.5;
+    const waveProgress = Math.min(1, time / 0.44);
+    wave.current.scale.setScalar(0.2 + 2.4 * (1 - (1 - waveProgress) ** 2));
+    waveMaterial.current.opacity = 0.57 * (1 - waveProgress) ** 1.5;
     wave.current.visible = waveProgress < 1;
     cloud.current.scale.setScalar(0.18 + 1.65 * (1 - Math.exp(-time * 6)));
     material.current.opacity = 0.58 * Math.max(0, 1 - time / 0.85) ** 1.5;
@@ -1235,6 +1237,18 @@ export function UniverseScene({
   const { width } = useWindowDimensions();
   const quality = choosePlanetQuality(entries.length, width);
   const size = useThree((s) => s.size);
+  const getSceneState = useThree((s) => s.get);
+  const isSmash = !!smash;
+  const previousShots = useRef(smash?.shots);
+  const shakeTime = useRef(0.24);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !isSmash) return;
+    const { viewport, setDpr } = getSceneState();
+    const originalDpr = viewport.dpr;
+    if (originalDpr <= 1.25) return;
+    setDpr(1.25);
+    return () => setDpr(originalDpr);
+  }, [getSceneState, isSmash]);
 
   useEffect(() => {
     void loadSettings();
@@ -1486,6 +1500,19 @@ export function UniverseScene({
   });
 
   useFrame((state, delta) => {
+    if (smash) {
+      const shots = previousShots.current;
+      if (shots !== smash.shots) {
+        if (shots && [...shots].some(id => !smash.shots.has(id) && smash.destroyed.has(id))) shakeTime.current = 0;
+        previousShots.current = smash.shots;
+      }
+      const duration = 0.24;
+      shakeTime.current = Math.min(duration, shakeTime.current + delta);
+      const progress = shakeTime.current / duration;
+      const amplitude = reducedMotion ? 0 : Math.abs(state.camera.position.z) * 0.023 * (1 - progress) ** 2;
+      state.camera.position.x = amplitude * Math.sin(progress * Math.PI * 5);
+      state.camera.position.y = amplitude * 0.55 * Math.sin(progress * Math.PI * 7);
+    }
     if (selectedEntryId) limitDiaryZoom(controls.current);
     if (!synced.current && groupRef.current) {
       groupRef.current.rotation.y = controls.current.yaw;
@@ -1548,15 +1575,17 @@ export function UniverseScene({
         for (const [id, tier] of tiers) SURFACE_TIERS.set(id, tier);
       }
     }
+    const draggingInSmash = !!smash && !!orbitInput?.current.pointers.size;
     const smoothing = 1 - Math.exp(-delta * 9);
+    const rotationSmoothing = draggingInSmash ? 1 - Math.exp(-delta * 28) : smoothing;
     if (groupRef.current) {
       if (orbitInput && !reducedMotion && AppState.currentState === 'active') {
         const turn = idleOrbitYaw(orbitInput.current, performance.now(), delta);
         controls.current.yaw += turn;
         groupRef.current.rotation.y += turn;
       }
-      groupRef.current.rotation.y += (controls.current.yaw - groupRef.current.rotation.y) * smoothing;
-      groupRef.current.rotation.x += (controls.current.pitch - groupRef.current.rotation.x) * smoothing;
+      groupRef.current.rotation.y += (controls.current.yaw - groupRef.current.rotation.y) * rotationSmoothing;
+      groupRef.current.rotation.x += (controls.current.pitch - groupRef.current.rotation.x) * rotationSmoothing;
     }
     const focus = SCENE_UNIFORMS.uFocus;
     focus.value += ((selectedId ? 1 : 0) - focus.value) * Math.min(1, delta * 8);
