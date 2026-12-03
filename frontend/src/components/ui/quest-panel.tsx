@@ -19,11 +19,12 @@ type Props = {
   scale: number; onClose: () => void; onWriteDiary: () => void;
   meteorQuest: MeteorQuest | null; meteorBusy: boolean; meteorError: string | null;
   onRetryMeteors: () => void;
+  onStarSmash: () => void;
   confirmedQuests: Partial<Record<'diary' | 'meteor', string>>;
   onConfirmQuest: (kind: 'diary' | 'meteor', key: string) => void;
 };
 
-export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQuest, meteorBusy, meteorError, onRetryMeteors, confirmedQuests, onConfirmQuest }: Props) {
+export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQuest, meteorBusy, meteorError, onRetryMeteors, confirmedQuests, onConfirmQuest, onStarSmash }: Props) {
   const { t } = useLanguage();
   const [expandedQuest, setExpandedQuest] = useState<'diary' | 'meteor' | null>(null);
   const { quest, loading, error, refresh, reset } = useQuest();
@@ -40,7 +41,9 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
     Math.max(0, height - top - bottomSpace),
   );
   const todayComplete = quest?.completed ?? false;
-  const meteorsComplete = meteorQuest?.cleared.length === 3;
+  const meteorTarget = meteorQuest?.target ?? 5;
+  const meteorReward = meteorQuest?.reward ?? 5;
+  const meteorsComplete = !!meteorQuest && meteorQuest.cleared.length >= meteorTarget;
   const revision = authSession.getRevision();
   const diaryKey = `${revision}:${quest?.day}:${quest?.cycle}`;
   const meteorKey = `${revision}:${meteorQuest?.day}:${meteorQuest?.cycle}`;
@@ -48,7 +51,7 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
   const meteorConfirmed = meteorsComplete && confirmedQuests.meteor === meteorKey;
   const resetQuest = () => confirmChoice(
     t('퀘스트 초기화'),
-    t('일기와 코인은 유지돼요. 일기와 운석 퀘스트 진행률을 초기화하고, 완료하면 보상을 다시 받을 수 있어요.'),
+    t('일기와 코인은 유지돼요. 일기, 운석, 별 부수기 퀘스트를 초기화하고 보상을 다시 받을 수 있어요.'),
     t('초기화'),
     async () => { if (await reset()) onRetryMeteors(); },
   );
@@ -123,21 +126,21 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
           {expandedQuest === 'meteor' ? <View style={{ marginBottom: 12 * scale, paddingHorizontal: 26 * scale, paddingTop: 19 * scale, paddingBottom: 22 * scale }}>
             <QuestCardFrame scale={scale} highlighted />
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: true }}
-              accessibilityLabel={t('운석 3개 치우기')} onPress={() => setExpandedQuest(null)}
+              accessibilityLabel={t('운석 {count}개 치우기', { count: meteorTarget })} onPress={() => setExpandedQuest(null)}
               style={[styles.headingRow, { gap: 8 * scale, alignItems: 'flex-start', minHeight: 44 }]}>
-              <Text style={[styles.bold, { flex: 1, fontSize: 21 * scale, lineHeight: 29 * scale }]}>{t('운석 3개 치우기')}</Text>
-              <QuestRewardBadge scale={scale} reward={3} />
+              <Text style={[styles.bold, { flex: 1, fontSize: 21 * scale, lineHeight: 29 * scale }]}>{t('운석 {count}개 치우기', { count: meteorTarget })}</Text>
+              <QuestRewardBadge scale={scale} reward={meteorReward} />
             </Pressable>
             <Text style={[styles.muted, { fontSize: 15 * scale, lineHeight: 22 * scale, marginTop: 6 * scale }]}>
               {t('내 우주에 떠다니는 운석 누르기')}
             </Text>
             {meteorQuest && <View style={{ marginTop: 4 * scale, marginBottom: 17 * scale }}>
-              <QuestProgress scale={scale} progress={meteorQuest.cleared.length} target={3} />
+              <QuestProgress scale={scale} progress={meteorQuest.cleared.length} target={meteorTarget} />
             </View>}
             {meteorsComplete && <View accessibilityLiveRegion="polite" style={[styles.heading, { gap: 5 * scale, marginBottom: 10 * scale }]}>
               <SpaceIcon kind="check" size={16 * scale} color={colors.text} />
               <Text style={[styles.text, { flex: 1, fontSize: 11 * scale, lineHeight: 18 * scale }]}>
-                {t('완료 · {reward}코인 지급됨', { reward: 3 })}
+                {t('완료 · {reward}코인 지급됨', { reward: meteorReward })}
               </Text>
             </View>}
             {meteorError && <Text accessibilityRole="alert" style={[styles.text, { fontSize: 12 * scale, lineHeight: 19 * scale, marginBottom: 8 * scale }]}>{meteorError}</Text>}
@@ -151,14 +154,20 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
               gap: 8 * scale, opacity: pressed ? 0.75 : 1,
             })}>
             <QuestCardFrame scale={scale} />
-            <Text style={[styles.bold, { fontSize: 17 * scale, lineHeight: 25 * scale }]}>{t('운석 3개 치우기')}</Text>
-            {meteorQuest && <QuestProgress scale={scale} progress={meteorQuest.cleared.length} target={3} />}
+            <Text style={[styles.bold, { fontSize: 17 * scale, lineHeight: 25 * scale }]}>{t('운석 {count}개 치우기', { count: meteorTarget })}</Text>
+            {meteorQuest && <QuestProgress scale={scale} progress={meteorQuest.cleared.length} target={meteorTarget} />}
             <Text style={[styles.text, { fontSize: 13 * scale, lineHeight: 20 * scale }]}>
               {meteorError ?? (meteorsComplete
-                ? t('완료 · {reward}코인 지급됨', { reward: 3 })
+                ? t('완료 · {reward}코인 지급됨', { reward: meteorReward })
                 : t('내 우주에 떠다니는 운석 누르기'))}
             </Text>
           </Pressable>}
+          <Pressable accessibilityRole="button" onPress={onStarSmash}
+            style={({ pressed }) => ({ marginHorizontal: 5 * scale, marginBottom: 12 * scale, padding: 16 * scale, gap: 6 * scale, opacity: pressed ? 0.75 : 1 })}>
+            <QuestCardFrame scale={scale} />
+            <Text style={[styles.bold, { fontSize: 17 * scale, lineHeight: 25 * scale }]}>{t('별 부수기')}</Text>
+            <Text style={[styles.text, { fontSize: 13 * scale, lineHeight: 20 * scale }]}>{t('20초 · 별 하나당 1코인')}</Text>
+          </Pressable>
           <Text style={[styles.muted, { marginHorizontal: 14 * scale, marginBottom: 10 * scale, fontSize: 13 * scale, lineHeight: 20 * scale }]}>{t('다음 퀘스트')}</Text>
           <View style={{ gap: 12 * scale, marginHorizontal: 5 * scale }}>
             <UpcomingQuest scale={scale} title={t('친구 별에 좋아요 누르기')} target={2} />

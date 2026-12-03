@@ -122,6 +122,14 @@ test('practice diary popup overrides API heart while normal group popup retains 
     anchor:{id:'practice',x:450,y:450,radius:12,visible:true},viewport:{width:900,height:900,topInset:130,bottomInset:100},
     owned:false,editable:false,author:{nickname:'친구'},onClose(){},onEdit(){},onDecorate(){}};
   assert.ok(nodes(StarDiaryPopup(props)).some(node=>node.type==='ApiDiaryHeart'));
+  for(const width of [320,900]){
+    const rendered=nodes(StarDiaryPopup({...props,viewport:{...props.viewport,width}}));
+    const outline=rendered.find(node=>node.type==='Path'&&node.props.fill==='#5E5E69').props.d;
+    const points=outline.match(/^M 1 ([\d.]+) L ([\d.]+) ([\d.]+)/);
+    assert.ok(Math.abs(Number(points[1])-Number(points[3])-88*.7)<.001);
+    assert.ok(Math.abs(Number(points[2])-1-88*.7)<.001);
+  }
+
   const practice=nodes(StarDiaryPopup({...props,reaction:jsx('PracticeHeart',{})}));
   assert.ok(practice.some(node=>node.type==='PracticeHeart'));
   assert.ok(!practice.some(node=>node.type==='ApiDiaryHeart'));

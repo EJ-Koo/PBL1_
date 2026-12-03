@@ -13,8 +13,10 @@ test('web poke alert keeps recipient isolation and opens the group without a dia
  vm.runInNewContext(readFileSync(new URL('../public/group-push-sw.js',import.meta.url),'utf8'),{self,indexedDB,URL,URLSearchParams});
  const group='10000000-0000-0000-0000-000000000001',data={kind:'poke',group_id:group,user_id:'A',source_id:'7'};
  let work;events.push({data:{json:()=>data},waitUntil:p=>work=p});await work;
- assert.equal(shown.length,1);assert.equal(shown[0][1].body,'그룹 멤버가 나를 콕 찔렀어요.');
- events.push({data:{json:()=>({...data,user_id:'B'})},waitUntil:p=>work=p});await work;assert.equal(shown.length,1);
+ assert.equal(shown.length,1);assert.equal(shown[0][1].requireInteraction,true);assert.equal(shown[0][1].body,'그룹 멤버가 나를 콕 찔렀어요.');
+ for(const kind of ['chat','diary']){events.push({data:{json:()=>({...data,kind})},waitUntil:p=>work=p});await work;assert.equal(shown.at(-1)[1].requireInteraction,true);}
+ assert.equal(shown.length,3);
+ events.push({data:{json:()=>({...data,user_id:'B'})},waitUntil:p=>work=p});await work;assert.equal(shown.length,3);
  events.notificationclick({notification:{data,close(){}},waitUntil:p=>work=p});await work;
  assert.equal(opened[0],`https://example.test/?groupId=${group}`);
 });

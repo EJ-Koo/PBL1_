@@ -45,10 +45,14 @@ export function installWebOrbit(element:HTMLElement, actions:OrbitActions) {
     const target=event.target as Element|null;
     if(target?.setPointerCapture){try{target.setPointerCapture(event.pointerId);captured.set(event.pointerId,target);}catch{/* Unsupported browser. */}}
   };
+  const up=(event:PointerEvent)=>{gesture.up(event.pointerId);release(event.pointerId);};
   const move=(event:PointerEvent)=>{
+    if(event.pointerType==='mouse'&&(event.buttons&1)===0){
+      up(event);
+      return;
+    }
     if(gesture.move(event.pointerId,{x:event.clientX,y:event.clientY})&&event.cancelable)event.preventDefault();
   };
-  const up=(event:PointerEvent)=>{gesture.up(event.pointerId);release(event.pointerId);};
   const lost=(event:PointerEvent)=>{gesture.up(event.pointerId);captured.delete(event.pointerId);};
   const click=(event:MouseEvent)=>{if(event.detail!==0&&gesture.suppressClick()){event.preventDefault();event.stopPropagation();}};
   const cancel=()=>{gesture.cancel();for(const id of captured.keys())release(id);};
@@ -58,12 +62,18 @@ export function installWebOrbit(element:HTMLElement, actions:OrbitActions) {
   element.addEventListener('pointercancel',up);
   element.addEventListener('lostpointercapture',lost);
   element.addEventListener('click',click,true);
+  // A release can land outside the canvas if pointer capture was interrupted.
+  const releaseOptions={capture:true};
+  window.addEventListener('pointerup',up,releaseOptions);
+  window.addEventListener('pointercancel',up,releaseOptions);
   window.addEventListener('blur',cancel);
   return ()=>{
     cancel();element.style.touchAction=oldTouchAction;
     element.removeEventListener('pointerdown',down);element.removeEventListener('pointermove',move);
     element.removeEventListener('pointerup',up);element.removeEventListener('pointercancel',up);
     element.removeEventListener('lostpointercapture',lost);element.removeEventListener('click',click,true);
+    window.removeEventListener('pointerup',up,releaseOptions);
+    window.removeEventListener('pointercancel',up,releaseOptions);
     window.removeEventListener('blur',cancel);
   };
 }

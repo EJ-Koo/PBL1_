@@ -22,7 +22,7 @@ export function useMeteorQuest(token: string | null | undefined) {
       if (revision !== authSession.getRevision()) return;
       setState({ revision, quest, busy: false, error: null });
       const rewardKey = `${revision}:${quest.day}:${quest.cycle}`;
-      if (quest.cleared.length === 3 && refreshedReward.current !== rewardKey) {
+      if (quest.cleared.length >= quest.target && refreshedReward.current !== rewardKey) {
         refreshedReward.current = rewardKey;
         void refreshShop();
       }

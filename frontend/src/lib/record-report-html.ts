@@ -27,15 +27,8 @@ export function escapeHtml(value: unknown): string {
   return String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 }
 
-let markId = 0;
 function planetMark(size: number): string {
-  const id = `pg${++markId}`;
-  return `<svg class="mark" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">
-    <defs><radialGradient id="${id}" cx="38%" cy="34%" r="70%"><stop offset="0" stop-color="#cfc6ff"/><stop offset="1" stop-color="#5a4fc8"/></radialGradient></defs>
-    <circle cx="24" cy="24" r="13" fill="url(#${id})"/>
-    <ellipse cx="24" cy="25" rx="21" ry="6.5" fill="none" stroke="#8f84e6" stroke-width="1.6" transform="rotate(-14 24 25)"/>
-    <circle cx="6" cy="9" r="1.1" fill="#b9b0f5"/><circle cx="42" cy="6" r="1.4" fill="#b9b0f5"/><circle cx="44" cy="40" r="0.9" fill="#b9b0f5"/>
-  </svg>`;
+  return `<img class="mark" src="/record-report-planet.png" width="${size}" height="${size}" alt="">`;
 }
 
 function constellation(): string {
@@ -175,6 +168,7 @@ html,body{margin:0;padding:0;background:#fff;color:${INK};font-family:"Pretendar
 .page:last-child{break-after:auto;page-break-after:auto}
 .running{display:flex;justify-content:space-between;align-items:center;color:${MUTED};font-size:8.5pt;border-bottom:1px solid ${RULE};padding-bottom:3mm;margin-bottom:6mm}
 .running .brand{display:flex;align-items:center;gap:6px;color:${INK_2}}
+.mark{object-fit:contain;flex:none}
 .foot{position:absolute;left:16mm;right:16mm;bottom:9mm;display:flex;justify-content:space-between;color:${MUTED};font-size:8pt;border-top:1px solid ${RULE};padding-top:2.5mm}
 h1{font-family:"StarTitle","Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:23pt;line-height:1.25;margin:2px 0 0;color:${INK};letter-spacing:-0.3px}
 h2{font-size:15pt;margin:0 0 4mm;color:${ACCENT};letter-spacing:-0.2px}

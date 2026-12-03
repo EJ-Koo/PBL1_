@@ -33,3 +33,26 @@ test('DOM capture keeps multi-touch active, suppresses drag clicks, and cleans u
  }finally{remove();globalThis.window=old;}
  assert.equal(element.style.touchAction,'pan-y');
 });
+
+test('release outside the canvas after capture fails leaves the next mouse drag usable', () => {
+  const old = globalThis.window;
+  globalThis.window = new EventTarget();
+  const element = new EventTarget();
+  element.style = {touchAction: ''};
+  element.setPointerCapture = () => { throw new Error('Capture unavailable'); };
+  const rotations = [], zooms = [];
+  const send = (target, type, props) =>
+    target.dispatchEvent(Object.assign(new Event(type, {cancelable: true}), props));
+  const remove = installWebOrbit(element, {rotate: (...delta) => rotations.push(delta), zoom: ratio => zooms.push(ratio)});
+  try {
+    send(element, 'pointerdown', {pointerId: 1, pointerType: 'touch', button: 0, clientX: 0, clientY: 0});
+    send(window, 'pointerup', {pointerId: 1});
+    send(element, 'pointerdown', {pointerId: 2, pointerType: 'mouse', button: 0, clientX: 10, clientY: 0});
+    send(element, 'pointermove', {pointerId: 2, buttons: 1, pointerType: 'mouse', clientX: 20, clientY: 4});
+    assert.deepEqual(rotations, [[10, 4]]);
+    assert.deepEqual(zooms, []);
+  } finally {
+    remove();
+    globalThis.window = old;
+  }
+});

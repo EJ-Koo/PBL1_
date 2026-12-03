@@ -11,6 +11,7 @@ import { installWebOrbit, wheelZoomFactor } from '@/lib/universe-gestures';
 //  - 화면 복귀: 상세·검색에 갔다 오면 보던 각도·거리 그대로(처음 맞춘 화면 위치는 화면별로 기억)
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { groupPreviewLayout } from '@/lib/group-preview-layout';
+import { createPlanetFracture } from '@/lib/planet-fracture';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber/native';
 import { AccessibilityInfo, AppState, Platform, View, useWindowDimensions } from 'react-native';
 import {
@@ -24,13 +25,16 @@ import {
   LinearFilter,
   OneFactor,
   RGBAFormat,
+  SrcAlphaFactor,
   Vector2,
   Vector3,
   ZeroFactor,
   type Group,
   type Mesh,
+  type MeshBasicMaterial,
   type Points,
-  type ShaderMaterial,
+  type PointsMaterial,
+  ShaderMaterial,
   type Sprite,
   type SpriteMaterial,
 } from 'three';
@@ -525,6 +529,8 @@ function Planet({
   dim = 0,
   runtime,
   floating = false,
+  fractured = false,
+  fractureRound,
   reducedMotion = true,
 }: {
   id: string;
@@ -563,6 +569,8 @@ function Planet({
   /** [2026-11-12] 별자리 보기의 화면 위치. 여기에 이 행성 위치가 있으면 그 자리에 그리고, 없으면 원래 좌표(position). */
   runtime?: RuntimeRef;
   floating?: boolean;
+  fractured?: boolean;
+  fractureRound?: string | null;
   reducedMotion?: boolean;
 }) {
   const bodyRef = useRef<Group>(null);
@@ -688,7 +696,7 @@ function Planet({
   const surfaceTierNow = useRef(0);
   const surfaceClock = useRef(0);
   useFrame((_, delta) => {
-    if (spinRef.current) spinRef.current.rotation.y += delta * spinSpeed;
+    if (spinRef.current && !fractured) spinRef.current.rotation.y += delta * spinSpeed;
     if (surface && bodyMat.current?.uniforms.uSurfaceTier) {
       // 선택 2 > 별자리 밖(어둡게 함) 0 > 거리별 단계
       const target = surfaceTier ?? (selected ? 2 : dim > 0 ? 0 : (SURFACE_TIERS.get(id) ?? 0));
@@ -716,7 +724,7 @@ function Planet({
         center.y += floatStrength.current * floatAmplitude * Math.sin(runtime.current.now * floatSpeed + floatPhase);
       }
     }
-    const target = selected ? 1 : unread ? 0.55 + Math.sin(_.clock.elapsedTime * 2) * 0.18 : 0;
+    const target = fractured ? 0 : selected ? 1 : unread ? 0.55 + Math.sin(_.clock.elapsedTime * 2) * 0.18 : 0;
     if (Math.abs(highlight.current - target) > 0.001) {
       highlight.current += (target - highlight.current) * Math.min(1, delta * 8);
       const h = highlight.current;
@@ -742,8 +750,13 @@ function Planet({
     // 자전축 기울기는 일기마다 고정된 값(감정과 무관). 북극 쪽을 카메라로 13~20도만 기울여
     // 층은 거의 가로로 흐르고, 고리는 정면에서 얇은 타원으로 보인다.
     <group ref={bodyRef} position={position} rotation={[0.22 + r5 * 0.13, 0, (r4 - 0.5) * 0.5]}>
-      {unread ? <NewStarHalo radius={radius} startedAt={0} persistent reducedMotion={reducedMotion} /> : newStar && <NewStarHalo radius={radius} startedAt={newStar.startedAt} reducedMotion={reducedMotion} />}
+      {!fractured && (unread ? <NewStarHalo radius={radius} startedAt={0} persistent reducedMotion={reducedMotion} /> : newStar && <NewStarHalo radius={radius} startedAt={newStar.startedAt} reducedMotion={reducedMotion} />)}
       <group ref={spinRef}>
+        {fractured ? (
+          <PlanetFragments id={`${id}:${fractureRound ?? ''}`} radius={radius} reducedMotion={reducedMotion} uniforms={bodyUniforms}
+            vertexShader={vertexShader} fragmentShader={fragmentShader} octaves={q.octaves}
+            surfaceTier={surfaceTierNow} surfaceClock={surfaceClock} />
+        ) : (
         <mesh
           ref={registerMesh}
           onClick={handleClick}
@@ -776,8 +789,9 @@ function Planet({
             transparent={surface === 'pastel_cloud'}
           />
         </mesh>
+        )}
       </group>
-      {visual.ring.visible && (
+      {!fractured && visual.ring.visible && (
         // 고리는 적도면에 둔다 → 층과 나란하다. 행성 뒤쪽은 행성에 가려지고 앞쪽은 행성 위로 지나간다(깊이 판정).
         <mesh rotation={[Math.PI / 2, 0, 0]} raycast={() => null}>
           <ringGeometry args={[radius * 1.35, radius * 2.15, q.ringSegments, 1]} />
@@ -792,7 +806,7 @@ function Planet({
           />
         </mesh>
       )}
-      {showAtmosphere && (
+      {!fractured && showAtmosphere && (
         <mesh raycast={() => null}>
           <sphereGeometry args={[radius * 1.05, q.segments, Math.round(q.segments * 0.75)]} />
           <shaderMaterial
@@ -814,7 +828,7 @@ function Planet({
           />
         </mesh>
       )}
-      {special && (
+      {!fractured && special && (
         // 효과를 바꾸면 이전 효과의 메시·재질을 통째로 내리고(정리) 새로 만든다
         <SpecialEffect
           key={special}
@@ -977,6 +991,210 @@ const DIM_OTHERS_LINEAR = 1 - Math.pow(CONSTELLATION_CONFIG.dimOthers, 2.2);
 /** 이동 중 카메라 쪽으로 떠오르는 높이: 행성마다 달라 경로가 교차해도 같은 높이에서 만나지 않는다 */
 const liftFor = (i: number) => 0.35 + (i % 5) * 0.3;
 
+type SmashScene = { destroyed: ReadonlySet<string>; shots: ReadonlySet<string>; roundId: string | null };
+
+const LASER_AXIS = new Vector3(0, 1, 0);
+const LASER_MUZZLE = new Vector3(0, -0.94, 0.65);
+
+function PlanetLaser({ position, radius, reducedMotion }: {
+  position: DiaryEntry['position']; radius: number; reducedMotion: boolean;
+}) {
+  const anchor = useRef<Group>(null);
+  const beam = useRef<Group>(null);
+  const core = useRef<MeshBasicMaterial>(null);
+  const glow = useRef<MeshBasicMaterial>(null);
+  const elapsed = useRef(0);
+  const originRef = useRef(new Vector3());
+  useFrame(({ camera }, delta) => {
+    if (!anchor.current || !beam.current || !core.current || !glow.current) return;
+    const origin = originRef.current;
+    if (elapsed.current === 0) {
+      // Start at the lower center of the view, just ahead of the near plane.
+      origin.copy(LASER_MUZZLE).unproject(camera);
+      anchor.current.worldToLocal(origin);
+      beam.current.quaternion.setFromUnitVectors(LASER_AXIS, origin.clone().normalize());
+    }
+    elapsed.current += delta;
+    const progress = Math.min(1, elapsed.current / 0.16);
+    const tail = Math.min(1, Math.max(0, (elapsed.current - 0.027) / 0.16));
+    const distance = origin.length();
+    const travel = Math.max(0, distance - radius * 0.94);
+    beam.current.position.copy(origin).multiplyScalar(1 - (progress + tail) * travel / (2 * Math.max(0.001, distance)));
+    beam.current.scale.y = Math.max(0.001, (progress - tail) * travel);
+    const fade = Math.min(1, progress * 5, (1 - tail) * 7);
+    const intensity = travel > 0 ? (reducedMotion ? 0.65 : 1) * fade : 0;
+    core.current.opacity = 0.48 * intensity;
+    glow.current.opacity = 0.15 * intensity;
+  });
+  const width = Math.min(0.019, radius * 0.038);
+  return <group ref={anchor} position={position}>
+    <group ref={beam} scale={[1, 0.001, 1]}>
+      <mesh>
+        <cylinderGeometry args={[width * 0.46, width * 0.31, 1, 8]} />
+        <meshBasicMaterial ref={core} color="#8efff1" transparent opacity={0} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh>
+        <cylinderGeometry args={[width * 1.35, width * 0.76, 1, 8]} />
+        <meshBasicMaterial ref={glow} color="#16d5ff" transparent opacity={0} depthWrite={false} toneMapped={false}
+          blending={CustomBlending} blendSrc={SrcAlphaFactor} blendDst={OneFactor}
+          blendSrcAlpha={ZeroFactor} blendDstAlpha={OneFactor} />
+      </mesh>
+    </group>
+  </group>;
+}
+
+function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fragmentShader, octaves, surfaceTier, surfaceClock }: {
+  id: string;
+  radius: number;
+  reducedMotion: boolean;
+  uniforms: ShaderMaterial['uniforms'];
+  vertexShader: string;
+  fragmentShader: string;
+  octaves: number;
+  surfaceTier: RefObject<number>;
+  surfaceClock: RefObject<number>;
+}) {
+  const shards = useRef<Group>(null);
+  const elapsed = useRef(0);
+  const impactDirection = useRef(new Vector3());
+  const chunks = useMemo(() => createPlanetFracture(id), [id]);
+  const materialRef = useRef<ShaderMaterial | null>(null);
+  const material = useMemo(() => new ShaderMaterial({
+    uniforms: {
+      ...uniforms,
+      uHighlight: { value: 0 },
+      uAtmo: { value: 0 },
+      uSurfaceTier: { value: 0 },
+      uTime: { value: 0 },
+    },
+    defines: { OCTAVES: octaves },
+    vertexShader: 'attribute float aCut;\nvarying float vCut;\n' +
+      vertexShader.replace('void main() {', 'void main() { vCut = aCut;'),
+    fragmentShader: 'varying float vCut;\n' + fragmentShader.replace('void main() {', `
+      void main() {
+        if (vCut > 0.5) {
+          float grain = vnoise(vObj * 31.0 + uSeed);
+          float light = max(0.0, dot(normalize(vNormalV), LIGHT_DIR));
+          gl_FragColor = vec4(uLight * (0.04 + (0.15 + 0.16 * grain) * light), 1.0);
+          #include <colorspace_fragment>
+          return;
+        }
+    `),
+  }), [uniforms, octaves, vertexShader, fragmentShader]);
+  useEffect(() => {
+    materialRef.current = material;
+    return () => {
+      materialRef.current = null;
+      material.dispose();
+    };
+  }, [material]);
+  useEffect(() => () => chunks.forEach(({ geometry }) => geometry.dispose()), [chunks]);
+
+  useFrame(({ camera }, delta) => {
+    if (!shards.current || !materialRef.current) return;
+    if (elapsed.current === 0) {
+      impactDirection.current.copy(LASER_MUZZLE).unproject(camera);
+      shards.current.worldToLocal(impactDirection.current).normalize();
+    }
+    elapsed.current += delta;
+    const time = elapsed.current;
+    materialRef.current.uniforms.uSurfaceTier.value = surfaceTier.current;
+    materialRef.current.uniforms.uTime.value = surfaceClock.current;
+    const driftTime = time / (1 + time * 0.135);
+    const driftBlend = 1 - Math.exp(-time * 0.95);
+    // The initial impulse moves the debris away from the incoming shot.
+    const recoil = reducedMotion ? 0 : 0.64 * (1 - Math.exp(-time * 35)) * Math.exp(-time * 4.5);
+    shards.current.position.copy(impactDirection.current).multiplyScalar(-recoil);
+    shards.current.children.forEach((fragment, index) => {
+      const { direction, pivot, spread, driftVelocity, driftPace, driftPhase, angularVelocity } = chunks[index];
+      const facing = Math.max(0, direction.dot(impactDirection.current));
+      const separation = spread * (1 - Math.exp(-time * (4 + 8 * facing)));
+      fragment.position.copy(pivot).addScaledVector(direction, separation);
+      if (!reducedMotion) {
+        const phase = time * driftPace + driftPhase;
+        fragment.position.addScaledVector(driftVelocity, driftTime);
+        fragment.position.x += 0.65 * driftBlend * Math.sin(phase);
+        fragment.position.y += 0.59 * driftBlend * Math.sin(phase * 1.37 + 1.2);
+        fragment.position.z += 0.73 * driftBlend * Math.sin(phase * 0.73 + 2.4);
+        const tumble = separation * 1.8 + time;
+        fragment.rotation.set(tumble * angularVelocity.x, tumble * angularVelocity.y, tumble * angularVelocity.z);
+      } else {
+        fragment.rotation.set(0, 0, 0);
+      }
+    });
+  });
+
+  return <group scale={radius}>
+    <group ref={shards}>
+      {chunks.map(({ geometry, pivot, meshOffset }) => (
+        <group key={geometry.uuid} position={pivot}>
+          <mesh geometry={geometry} material={material} position={meshOffset} dispose={null} />
+        </group>
+      ))}
+    </group>
+    {!reducedMotion && <PlanetImpactEjecta id={id} radius={radius} color={uniforms.uLight.value} />}
+  </group>;
+}
+
+function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number; color: Color }) {
+  const impact = useRef<Group>(null);
+  const cloud = useRef<Points>(null);
+  const material = useRef<PointsMaterial>(null);
+  const wave = useRef<Mesh>(null);
+  const waveMaterial = useRef<MeshBasicMaterial>(null);
+  const elapsed = useRef(0);
+  const direction = useRef(new Vector3());
+  const grains = useMemo(() => {
+    const random = seededRandoms(id + ':ejecta', 192);
+    const positions = new Float32Array(random.length);
+    for (let i = 0; i < positions.length; i += 3) {
+      const angle = random[i] * Math.PI * 2;
+      const width = 0.2 + random[i + 1] ** 2 * 1.6;
+      positions[i] = Math.cos(angle) * width;
+      positions[i + 1] = 0.12 + random[i + 2] * 1.3;
+      positions[i + 2] = Math.sin(angle) * width;
+    }
+    return positions;
+  }, [id]);
+
+  useFrame(({ camera }, delta) => {
+    if (!impact.current || !cloud.current || !material.current || !wave.current || !waveMaterial.current || elapsed.current >= 0.85) return;
+    if (elapsed.current === 0) {
+      direction.current.copy(LASER_MUZZLE).unproject(camera);
+      impact.current.parent?.worldToLocal(direction.current);
+      direction.current.normalize();
+      impact.current.quaternion.setFromUnitVectors(LASER_AXIS, direction.current);
+      impact.current.position.copy(direction.current).multiplyScalar(0.82);
+    }
+    elapsed.current += delta;
+    const time = elapsed.current;
+    const waveProgress = Math.min(1, time / 0.32);
+    wave.current.scale.setScalar(0.17 + 1.93 * (1 - (1 - waveProgress) ** 2));
+    waveMaterial.current.opacity = 0.35 * (1 - waveProgress) ** 1.5;
+    wave.current.visible = waveProgress < 1;
+    cloud.current.scale.setScalar(0.18 + 1.65 * (1 - Math.exp(-time * 6)));
+    material.current.opacity = 0.58 * Math.max(0, 1 - time / 0.85) ** 1.5;
+    cloud.current.visible = time < 0.85;
+  });
+
+  return (
+    <group ref={impact}>
+      <mesh ref={wave} rotation={[-Math.PI / 2, 0, 0]} scale={0.17}>
+        <ringGeometry args={[0.94, 1, 32]} />
+        <meshBasicMaterial ref={waveMaterial} color={color} side={DoubleSide}
+          transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <points ref={cloud} scale={0.18}>
+        <bufferGeometry>
+          <bufferAttribute attach="attributes-position" args={[grains, 3]} />
+        </bufferGeometry>
+        <pointsMaterial ref={material} color={color} size={Math.min(radius * 0.05, 0.065)}
+          transparent opacity={0} depthWrite={false} />
+      </points>
+    </group>
+  );
+}
+
 export function UniverseScene({
   entries,
   onStarPress,
@@ -986,9 +1204,11 @@ export function UniverseScene({
   constellation = null,
   frontViewRequest = 0,
   backgroundStarScale = 1,
+  smash,
   selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds, topicFilter, authorFilter,
 }: {
   entries: DiaryEntry[];
+  smash?: SmashScene;
   onStarPress: (id: string) => void;
   /** 화면 위치를 기억할 이름 (홈 'home', 그룹 우주는 그룹 id) */
   sceneKey?: string;
@@ -1386,6 +1606,9 @@ export function UniverseScene({
         <group position={[-center[0], -center[1], -center[2]]}>
           <ConstellationLines runtimeRef={runtimeRef} maxLines={sceneKey.includes(':group-') ? 120 : CONSTELLATION_CONFIG.maxLines} />
           <ConstellationTrails runtimeRef={runtimeRef} maxPlanets={sceneKey.includes(':group-') ? 60 : CONSTELLATION_CONFIG.thresholds[3]} />
+          {smash && entries.map(entry => smash.shots.has(entry.id)
+            ? <PlanetLaser key={`laser:${entry.id}`} position={entry.position} radius={radiusOf(entry.id)} reducedMotion={reducedMotion} />
+            : null)}
           {entries.map((entry) => (
             <Planet
               key={entry.id}
@@ -1393,6 +1616,8 @@ export function UniverseScene({
               position={entry.position}
               radius={radiusOf(entry.id)}
               visual={entry.planet}
+              fractured={smash?.destroyed.has(entry.id) && !smash.shots.has(entry.id)}
+              fractureRound={smash?.roundId}
               brightness={entry.brightness}
               quality={quality}
               selected={entry.id === selectedId}
@@ -1436,9 +1661,11 @@ export function UniverseCanvas({
   constellation,
   frontViewRequest,
   backgroundStarScale = 1,
+  smash,
   selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds, topicFilter, authorFilter,
 }: {
   entries: DiaryEntry[];
+  smash?: SmashScene;
   onStarPress: (id: string) => void;
   sceneKey?: string;
   /** [2026-11-12] 별자리 보기(홈 우주에서만 사용). 없으면 예전과 같다. */
@@ -1471,7 +1698,7 @@ export function UniverseCanvas({
     <View ref={container} style={{ flex: 1 }} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
       {/* 시야각 50도(기본 75도): 화면 가장자리 행성이 타원처럼 늘어나는 왜곡과 가까운 행성만 크게 보이는 차이를 줄인다 */}
       <Canvas style={{ flex: 1 }} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>
-        <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput}
+        <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput} smash={smash}
           selectedEntryId={selectedEntryId} onStarPositionChange={onStarPositionChange} onBackgroundPress={onBackgroundPress} newStar={newStar} unreadIds={unreadIds}
           constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
       </Canvas>
