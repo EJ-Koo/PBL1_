@@ -14,10 +14,24 @@ export function syncPushUser(user:string|null):Promise<void>{
 }
 function supported(){return typeof window!=='undefined'&&window.isSecureContext&&'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;}
 
+// A fixed release URL updates the existing scope/subscription without deleting it.
+const PUSH_WORKER_URL='/group-push-sw.js?v=20261203-event-messages';
+async function waitForPushWorker(registration:ServiceWorkerRegistration){
+  const worker=registration.installing??registration.waiting;
+  if(!worker||worker.state==='activated')return;
+  await new Promise<void>((resolve,reject)=>{
+    const finish=(error?:Error)=>{clearTimeout(timer);worker.removeEventListener('statechange',check);error?reject(error):resolve();};
+    const check=()=>{if(worker.state==='activated')finish();else if(worker.state==='redundant')finish(new Error('알림 코드 갱신에 실패했어요. 잠시 후 다시 연결해주세요.'));};
+    const timer=setTimeout(()=>finish(new Error('알림 코드 갱신 중이에요. 잠시 후 다시 연결해주세요.')),8000);
+    worker.addEventListener('statechange',check);check();
+  });
+}
+
 async function connect(token:string,user:string){
   const config=await socialRequest<{web_public_key:string|null}>(token,'/me/group-push/config');
   if(!config.web_public_key)throw new Error('서버의 웹 푸시 연결이 아직 준비되지 않았어요.');
-  const registered=await navigator.serviceWorker.register('/group-push-sw.js',{scope:'/',updateViaCache:'none'});
+  const registered=await navigator.serviceWorker.register(PUSH_WORKER_URL,{scope:'/',updateViaCache:'none'});
+  await waitForPushWorker(registered);
   await navigator.serviceWorker.ready;
   const bytes=publicPushKey(config.web_public_key);
   let subscription=await registered.pushManager.getSubscription();
