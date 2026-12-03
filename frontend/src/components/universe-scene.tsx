@@ -749,7 +749,7 @@ function Planet({
       {!fractured && (unread ? <NewStarHalo radius={radius} startedAt={0} persistent reducedMotion={reducedMotion} /> : newStar && <NewStarHalo radius={radius} startedAt={newStar.startedAt} reducedMotion={reducedMotion} />)}
       <group ref={spinRef}>
         {fractured ? (
-          <PlanetFragments radius={radius} reducedMotion={reducedMotion} uniforms={bodyUniforms}
+          <PlanetFragments id={id} radius={radius} reducedMotion={reducedMotion} uniforms={bodyUniforms}
             vertexShader={vertexShader} fragmentShader={fragmentShader} octaves={q.octaves}
             surfaceTier={surfaceTierNow} surfaceClock={surfaceClock} />
         ) : (
@@ -999,27 +999,30 @@ function PlanetLaser({ position, radius, reducedMotion }: {
   const material = useRef<MeshBasicMaterial>(null);
   const elapsed = useRef(0);
   const originRef = useRef(new Vector3());
+  const cameraPosition = useRef(new Vector3());
   useFrame(({ camera }, delta) => {
     if (!anchor.current || !beam.current || !material.current) return;
     const origin = originRef.current;
     if (elapsed.current === 0) {
-      // Launch beside the target at its depth, toward the interior of the viewport.
+      // Offset the muzzle from the camera so the pulse travels into the scene.
       anchor.current.getWorldPosition(origin).project(camera);
-      origin.x += origin.x > 0 ? -0.28 : 0.28;
-      origin.y += origin.y < -0.45 ? 0.18 : -0.18;
-      anchor.current.worldToLocal(origin.unproject(camera));
+      origin.set(0.72, -0.72, origin.z).unproject(camera);
+      camera.getWorldPosition(cameraPosition.current);
+      origin.lerp(cameraPosition.current, 0.62);
+      anchor.current.worldToLocal(origin);
       beam.current.quaternion.setFromUnitVectors(LASER_AXIS, origin.clone().normalize());
     }
     elapsed.current += delta;
-    const progress = Math.min(1, elapsed.current / 0.175);
-    const tail = Math.max(0, progress - 0.34);
+    const progress = Math.min(1, elapsed.current / 0.16);
+    const tail = Math.min(1, Math.max(0, (elapsed.current - 0.027) / 0.16));
     const distance = origin.length();
     const travel = Math.max(0, distance - radius * 0.94);
     beam.current.position.copy(origin).multiplyScalar(1 - (progress + tail) * travel / (2 * Math.max(0.001, distance)));
     beam.current.scale.y = Math.max(0.001, (progress - tail) * travel);
-    material.current.opacity = travel > 0 ? (reducedMotion ? 0.42 : 0.66) * Math.min(1, progress * 6) : 0;
+    const fade = Math.min(1, progress * 5, (1 - tail) * 7);
+    material.current.opacity = travel > 0 ? (reducedMotion ? 0.34 : 0.55) * fade : 0;
   });
-  const width = Math.min(0.032, radius * 0.055);
+  const width = Math.min(0.019, radius * 0.038);
   return <group ref={anchor} position={position}>
     <mesh ref={beam} scale={[1, 0.001, 1]}>
       <cylinderGeometry args={[width, width * 0.7, 1, 6]} />
@@ -1028,7 +1031,8 @@ function PlanetLaser({ position, radius, reducedMotion }: {
   </group>;
 }
 
-function PlanetFragments({ radius, reducedMotion, uniforms, vertexShader, fragmentShader, octaves, surfaceTier, surfaceClock }: {
+function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fragmentShader, octaves, surfaceTier, surfaceClock }: {
+  id: string;
   radius: number;
   reducedMotion: boolean;
   uniforms: ShaderMaterial['uniforms'];
@@ -1040,7 +1044,7 @@ function PlanetFragments({ radius, reducedMotion, uniforms, vertexShader, fragme
 }) {
   const shards = useRef<Group>(null);
   const elapsed = useRef(0);
-  const chunks = useMemo(() => createPlanetFracture(), []);
+  const chunks = useMemo(() => createPlanetFracture(id), [id]);
   const materialRef = useRef<ShaderMaterial | null>(null);
   const material = useMemo(() => new ShaderMaterial({
     uniforms: {
@@ -1079,14 +1083,22 @@ function PlanetFragments({ radius, reducedMotion, uniforms, vertexShader, fragme
     const time = elapsed.current;
     materialRef.current.uniforms.uSurfaceTier.value = surfaceTier.current;
     materialRef.current.uniforms.uTime.value = surfaceClock.current;
+    const driftTime = time / (1 + time * 0.18);
+    const driftBlend = 1 - Math.exp(-time * 1.4);
     shards.current.children.forEach((fragment, index) => {
-      const { direction, pivot } = chunks[index];
-      const separation = (1 - Math.exp(-time * 5)) * (0.54 + (index % 4) * 0.28);
-      const drift = reducedMotion ? 0 : 0.12 * Math.sin(time * 0.3 + index) * Math.min(1, time);
-      fragment.position.copy(pivot).addScaledVector(direction, separation + drift);
+      const { direction, pivot, spread, driftVelocity, driftPace, driftPhase, angularVelocity } = chunks[index];
+      const separation = (1 - Math.exp(-time * 5)) * spread;
+      fragment.position.copy(pivot).addScaledVector(direction, separation);
       if (!reducedMotion) {
-        const tumble = separation * 0.35 + time * 0.14;
-        fragment.rotation.set(tumble * direction.y, tumble * direction.z, tumble * direction.x);
+        const phase = time * driftPace + driftPhase;
+        fragment.position.addScaledVector(driftVelocity, driftTime);
+        fragment.position.x += 0.36 * driftBlend * Math.sin(phase);
+        fragment.position.y += 0.31 * driftBlend * Math.sin(phase * 1.37 + 1.2);
+        fragment.position.z += 0.42 * driftBlend * Math.sin(phase * 0.73 + 2.4);
+        const tumble = separation * 1.8 + time;
+        fragment.rotation.set(tumble * angularVelocity.x, tumble * angularVelocity.y, tumble * angularVelocity.z);
+      } else {
+        fragment.rotation.set(0, 0, 0);
       }
     });
   });
