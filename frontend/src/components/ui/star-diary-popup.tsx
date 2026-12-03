@@ -92,7 +92,7 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
   const headerText = {fontSize:headerFont,lineHeight:Math.ceil(headerFont*1.3)};
   // The original group frame used an 88px avatar. Keep its cut independent
   // of the larger profile image so resizing the image never clips more frame.
-  const corner = author ? (groupId ? 88 : avatarSize) * 0.7 : 0;
+  const corner = groupId && author ? 88 * 0.7 : 0;
   const bubbleTailBase = Math.max(corner + 28, Math.min(width - 40, tailBaseX));
   const tailHalf = groupId ? 16 : 26;
   const tail = above
@@ -101,7 +101,7 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
   const topTail = above
     ? ''
     : `L ${bubbleTailBase - tailHalf} ${bodyTop} L ${tailX} 1 L ${bubbleTailBase + tailHalf} ${bodyTop}`;
-  const outline = `M 1 ${bodyTop + corner} L ${1 + corner} ${bodyTop} ${topTail} L ${width - 11} ${bodyTop} L ${width - 1} ${bodyTop + 10} L ${width - 1} ${bodyBottom - 10} L ${width - 11} ${bodyBottom} ${tail} L 1 ${bodyBottom} Z`;
+  const outline = `M 1 ${bodyTop + corner} L ${1 + corner} ${bodyTop} ${topTail} L ${width - 1} ${bodyTop} L ${width - 1} ${bodyBottom} ${tail} L 1 ${bodyBottom} Z`;
   const date = new Date(entry.createdAt);
   const dateLabel = `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}.${WEEKDAYS[date.getDay()]}`;
 
@@ -124,8 +124,8 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
           {author && <View style={[styles.headingName,{paddingLeft:Math.max(44,avatarSize-20)},compactHeader&&{width:'100%',flexGrow:0,minHeight:Math.max(64,avatarSize*.65)}]}>
             <Text style={[styles.nickname,headerText]} numberOfLines={1} ellipsizeMode="tail" accessibilityRole="header" testID="star-diary-author">{author.nickname}</Text>
           </View>}
-          <View style={[styles.dateControls,compactHeader&&{width:'100%'}]}>
-            <Text style={[styles.date,{fontSize:Math.round(headerFont*.85),lineHeight:Math.ceil(headerFont*1.15)},compactHeader&&{flex:1}]} numberOfLines={1} accessibilityRole={author?undefined:'header'} testID="star-diary-date">{dateLabel}</Text>
+          <View style={[styles.dateControls,(compactHeader||!groupId)&&{width:'100%'},!groupId&&{flex:1,marginLeft:0}]}>
+            <Text style={[styles.date,{fontSize:Math.round(headerFont*.85),lineHeight:Math.ceil(headerFont*1.15)},compactHeader&&{flex:1},!groupId&&{flex:1,textAlign:'left'}]} numberOfLines={1} accessibilityRole={author?undefined:'header'} testID="star-diary-date">{dateLabel}</Text>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t("일기 팝업 닫기")} style={styles.close}>
               <Text style={styles.closeText}>×</Text>
             </Pressable>
