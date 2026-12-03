@@ -77,10 +77,13 @@ export function createPlanetFracture(id: string) {
     geometry.setAttribute('aBary', new Float32BufferAttribute(barycentric, 3));
     const index = face / 3;
     const [dx, dy, dz, pace, phase, rx, ry, rz] = seededRandoms(id + ':drift:' + index, 8);
+    const driftVelocity = new Vector3(dx - 0.5, dy - 0.5, dz - 0.5);
+    // Keep the sideways drift from pulling the piece back through the core.
+    driftVelocity.addScaledVector(direction, 0.14 + pace * 0.22 - driftVelocity.dot(direction));
     chunks.push({
       geometry, direction, pivot, meshOffset: pivot.clone().negate(),
       spread: 0.48 + speeds[index] * 1.1,
-      driftVelocity: new Vector3(dx - 0.5, dy - 0.5, dz - 0.5).multiplyScalar(0.95),
+      driftVelocity,
       driftPace: 0.18 + pace * 0.36,
       driftPhase: phase * Math.PI * 2,
       angularVelocity: new Vector3(rx - 0.5, ry - 0.5, rz - 0.5).multiplyScalar(0.62),

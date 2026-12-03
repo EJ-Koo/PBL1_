@@ -25,6 +25,7 @@ import {
   LinearFilter,
   OneFactor,
   RGBAFormat,
+  SrcAlphaFactor,
   Vector2,
   Vector3,
   ZeroFactor,
@@ -32,6 +33,7 @@ import {
   type Mesh,
   type MeshBasicMaterial,
   type Points,
+  type PointsMaterial,
   ShaderMaterial,
   type Sprite,
   type SpriteMaterial,
@@ -995,12 +997,13 @@ function PlanetLaser({ position, radius, reducedMotion }: {
   position: DiaryEntry['position']; radius: number; reducedMotion: boolean;
 }) {
   const anchor = useRef<Group>(null);
-  const beam = useRef<Mesh>(null);
-  const material = useRef<MeshBasicMaterial>(null);
+  const beam = useRef<Group>(null);
+  const core = useRef<MeshBasicMaterial>(null);
+  const glow = useRef<MeshBasicMaterial>(null);
   const elapsed = useRef(0);
   const originRef = useRef(new Vector3());
   useFrame(({ camera }, delta) => {
-    if (!anchor.current || !beam.current || !material.current) return;
+    if (!anchor.current || !beam.current || !core.current || !glow.current) return;
     const origin = originRef.current;
     if (elapsed.current === 0) {
       // Start at the lower center of the view, just ahead of the near plane.
@@ -1016,14 +1019,24 @@ function PlanetLaser({ position, radius, reducedMotion }: {
     beam.current.position.copy(origin).multiplyScalar(1 - (progress + tail) * travel / (2 * Math.max(0.001, distance)));
     beam.current.scale.y = Math.max(0.001, (progress - tail) * travel);
     const fade = Math.min(1, progress * 5, (1 - tail) * 7);
-    material.current.opacity = travel > 0 ? (reducedMotion ? 0.34 : 0.55) * fade : 0;
+    const intensity = travel > 0 ? (reducedMotion ? 0.65 : 1) * fade : 0;
+    core.current.opacity = 0.48 * intensity;
+    glow.current.opacity = 0.15 * intensity;
   });
   const width = Math.min(0.019, radius * 0.038);
   return <group ref={anchor} position={position}>
-    <mesh ref={beam} scale={[1, 0.001, 1]}>
-      <cylinderGeometry args={[width, width * 0.7, 1, 6]} />
-      <meshBasicMaterial ref={material} color="#70aac2" transparent opacity={0} depthWrite={false} />
-    </mesh>
+    <group ref={beam} scale={[1, 0.001, 1]}>
+      <mesh>
+        <cylinderGeometry args={[width * 0.46, width * 0.31, 1, 8]} />
+        <meshBasicMaterial ref={core} color="#8efff1" transparent opacity={0} depthWrite={false} toneMapped={false} />
+      </mesh>
+      <mesh>
+        <cylinderGeometry args={[width * 1.35, width * 0.76, 1, 8]} />
+        <meshBasicMaterial ref={glow} color="#16d5ff" transparent opacity={0} depthWrite={false} toneMapped={false}
+          blending={CustomBlending} blendSrc={SrcAlphaFactor} blendDst={OneFactor}
+          blendSrcAlpha={ZeroFactor} blendDstAlpha={OneFactor} />
+      </mesh>
+    </group>
   </group>;
 }
 
@@ -1040,6 +1053,7 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
 }) {
   const shards = useRef<Group>(null);
   const elapsed = useRef(0);
+  const impactDirection = useRef(new Vector3());
   const chunks = useMemo(() => createPlanetFracture(id), [id]);
   const materialRef = useRef<ShaderMaterial | null>(null);
   const material = useMemo(() => new ShaderMaterial({
@@ -1073,24 +1087,29 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
   }, [material]);
   useEffect(() => () => chunks.forEach(({ geometry }) => geometry.dispose()), [chunks]);
 
-  useFrame((_, delta) => {
+  useFrame(({ camera }, delta) => {
     if (!shards.current || !materialRef.current) return;
+    if (elapsed.current === 0) {
+      camera.getWorldPosition(impactDirection.current);
+      shards.current.worldToLocal(impactDirection.current).normalize();
+    }
     elapsed.current += delta;
     const time = elapsed.current;
     materialRef.current.uniforms.uSurfaceTier.value = surfaceTier.current;
     materialRef.current.uniforms.uTime.value = surfaceClock.current;
-    const driftTime = time / (1 + time * 0.18);
-    const driftBlend = 1 - Math.exp(-time * 1.4);
+    const driftTime = time / (1 + time * 0.135);
+    const driftBlend = 1 - Math.exp(-time * 0.95);
     shards.current.children.forEach((fragment, index) => {
       const { direction, pivot, spread, driftVelocity, driftPace, driftPhase, angularVelocity } = chunks[index];
-      const separation = (1 - Math.exp(-time * 5)) * spread;
+      const facing = Math.max(0, direction.dot(impactDirection.current));
+      const separation = spread * (1 - Math.exp(-time * (4 + 8 * facing)));
       fragment.position.copy(pivot).addScaledVector(direction, separation);
       if (!reducedMotion) {
         const phase = time * driftPace + driftPhase;
         fragment.position.addScaledVector(driftVelocity, driftTime);
-        fragment.position.x += 0.36 * driftBlend * Math.sin(phase);
-        fragment.position.y += 0.31 * driftBlend * Math.sin(phase * 1.37 + 1.2);
-        fragment.position.z += 0.42 * driftBlend * Math.sin(phase * 0.73 + 2.4);
+        fragment.position.x += 0.65 * driftBlend * Math.sin(phase);
+        fragment.position.y += 0.59 * driftBlend * Math.sin(phase * 1.37 + 1.2);
+        fragment.position.z += 0.73 * driftBlend * Math.sin(phase * 0.73 + 2.4);
         const tumble = separation * 1.8 + time;
         fragment.rotation.set(tumble * angularVelocity.x, tumble * angularVelocity.y, tumble * angularVelocity.z);
       } else {
@@ -1099,13 +1118,61 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
     });
   });
 
-  return <group ref={shards} scale={radius}>
-    {chunks.map(({ geometry, pivot, meshOffset }) => (
-      <group key={geometry.uuid} position={pivot}>
-        <mesh geometry={geometry} material={material} position={meshOffset} dispose={null} />
-      </group>
-    ))}
+  return <group scale={radius}>
+    <group ref={shards}>
+      {chunks.map(({ geometry, pivot, meshOffset }) => (
+        <group key={geometry.uuid} position={pivot}>
+          <mesh geometry={geometry} material={material} position={meshOffset} dispose={null} />
+        </group>
+      ))}
+    </group>
+    {!reducedMotion && <PlanetImpactEjecta id={id} radius={radius} color={uniforms.uLight.value} />}
   </group>;
+}
+
+function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number; color: Color }) {
+  const cloud = useRef<Points>(null);
+  const material = useRef<PointsMaterial>(null);
+  const elapsed = useRef(0);
+  const direction = useRef(new Vector3());
+  const grains = useMemo(() => {
+    const random = seededRandoms(id + ':ejecta', 192);
+    const positions = new Float32Array(random.length);
+    for (let i = 0; i < positions.length; i += 3) {
+      const angle = random[i] * Math.PI * 2;
+      const width = 0.2 + random[i + 1] ** 2 * 1.6;
+      positions[i] = Math.cos(angle) * width;
+      positions[i + 1] = 0.12 + random[i + 2] * 1.3;
+      positions[i + 2] = Math.sin(angle) * width;
+    }
+    return positions;
+  }, [id]);
+
+  useFrame(({ camera }, delta) => {
+    if (!cloud.current || !material.current || elapsed.current >= 0.85) return;
+    if (elapsed.current === 0) {
+      camera.getWorldPosition(direction.current);
+      cloud.current.parent?.worldToLocal(direction.current);
+      direction.current.normalize();
+      cloud.current.quaternion.setFromUnitVectors(LASER_AXIS, direction.current);
+      cloud.current.position.copy(direction.current).multiplyScalar(0.82);
+    }
+    elapsed.current += delta;
+    const time = elapsed.current;
+    cloud.current.scale.setScalar(0.18 + 1.65 * (1 - Math.exp(-time * 6)));
+    material.current.opacity = 0.58 * Math.max(0, 1 - time / 0.85) ** 1.5;
+    cloud.current.visible = time < 0.85;
+  });
+
+  return (
+    <points ref={cloud} scale={0.18}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[grains, 3]} />
+      </bufferGeometry>
+      <pointsMaterial ref={material} color={color} size={Math.min(radius * 0.05, 0.065)}
+        transparent opacity={0} depthWrite={false} />
+    </points>
+  );
 }
 
 export function UniverseScene({
