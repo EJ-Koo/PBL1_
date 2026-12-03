@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/app-text';
 import { useLanguage } from '@/lib/language';
@@ -11,6 +11,7 @@ const spots = [
   { id: 4, left: '22%', top: '47%', driftX: -21, driftY: 17, duration: 4200, size: 28 },
   { id: 5, left: '71%', top: '62%', driftX: 24, driftY: -29, duration: 3700, size: 25 },
 ] as const;
+const isWeb = Platform.OS === 'web';
 
 export function MeteorQuestField({ quest, busy, error, top, bottom, onHit }: {
   quest: MeteorQuest; busy: boolean; error: string | null; top: number; bottom: number;
@@ -43,30 +44,50 @@ function DriftingMeteor({ spot, busy, reducedMotion, onHit }: {
 }) {
   const { t } = useLanguage();
   const [drift] = useState(() => new Animated.Value(0));
+  const webMeteor = useRef<View>(null);
   const { id, left, top, driftX, driftY, duration, size } = spot;
   useEffect(() => {
+    if (isWeb) {
+      if (reducedMotion) return;
+      const element = webMeteor.current as unknown as HTMLElement | null;
+      const motion = element?.animate?.([
+        { transform: 'translate3d(0, 0, 0) rotate(-10deg)' },
+        { transform: `translate3d(${driftX}px, ${driftY}px, 0) rotate(16deg)` },
+      ], { duration, easing: 'ease-in-out', direction: 'alternate', iterations: Infinity });
+      return () => motion?.cancel();
+    }
     if (reducedMotion) {
       drift.setValue(0);
       return;
     }
-    const timing = { duration, easing: Easing.inOut(Easing.sin), useNativeDriver: Platform.OS !== 'web', isInteraction: false };
+    const timing = { duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true, isInteraction: false };
     const motion = Animated.loop(Animated.sequence([
       Animated.timing(drift, { ...timing, toValue: 1 }),
       Animated.timing(drift, { ...timing, toValue: 0 }),
     ]));
     motion.start();
     return () => motion.stop();
-  }, [drift, reducedMotion, duration]);
+  }, [drift, reducedMotion, duration, driftX, driftY]);
+  const button = (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${t('운석 치우기')} ${id}`}
+      disabled={busy} onPress={() => onHit(id)} style={({ pressed }) => [styles.meteor, { opacity: pressed ? 0.6 : 1 }]}>
+      <Text style={{ fontSize: size }}>🪨</Text>
+    </Pressable>
+  );
+  if (isWeb) {
+    return (
+      <View ref={webMeteor} pointerEvents={busy ? 'none' : 'box-none'} style={[styles.position, { left, top }]}>
+        {button}
+      </View>
+    );
+  }
   return (
     <Animated.View pointerEvents="box-none" style={[styles.position, { left, top, transform: [
       { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [0, driftX] }) },
       { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [0, driftY] }) },
       { rotate: drift.interpolate({ inputRange: [0, 1], outputRange: ['-10deg', '16deg'] }) },
     ] }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${t('운석 치우기')} ${id}`}
-        disabled={busy} onPress={() => onHit(id)} style={({ pressed }) => [styles.meteor, { opacity: pressed ? 0.6 : 1 }]}>
-        <Text style={{ fontSize: size }}>🪨</Text>
-      </Pressable>
+      {button}
     </Animated.View>
   );
 }
