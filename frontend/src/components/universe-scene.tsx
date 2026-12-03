@@ -996,6 +996,7 @@ type SmashScene = { destroyed: ReadonlySet<string>; shots: ReadonlySet<string>; 
 
 const LASER_AXIS = new Vector3(0, 1, 0);
 const LASER_MUZZLE = new Vector3(0, -0.94, 0.65);
+const SMASH_SHAKE_DURATION = 0.12;
 
 function PlanetLaser({ position, radius, reducedMotion }: {
   position: DiaryEntry['position']; radius: number; reducedMotion: boolean;
@@ -1142,8 +1143,9 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
   const impact = useRef<Group>(null);
   const cloud = useRef<Points>(null);
   const material = useRef<PointsMaterial>(null);
-  const wave = useRef<Mesh>(null);
+  const wave = useRef<Group>(null);
   const waveMaterial = useRef<MeshBasicMaterial>(null);
+  const streakMaterial = useRef<MeshBasicMaterial>(null);
   const elapsed = useRef(0);
   const direction = useRef(new Vector3());
   const grains = useMemo(() => {
@@ -1158,21 +1160,40 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
     }
     return positions;
   }, [id]);
+  const streaks = useMemo(() => {
+    const random = seededRandoms(id + ':impact-streaks', 42);
+    const positions = new Float32Array(14 * 9);
+    for (let i = 0; i < 14; i++) {
+      const angle = (i + random[i * 3] * 0.7) / 14 * Math.PI * 2;
+      const x = Math.cos(angle);
+      const z = Math.sin(angle);
+      const start = 0.82 + random[i * 3 + 1] * 0.18;
+      const end = start + 0.18 + random[i * 3 + 2] * 0.36;
+      positions.set([
+        x * start - z * 0.036, 0.015, z * start + x * 0.036,
+        x * start + z * 0.036, 0.015, z * start - x * 0.036,
+        x * end, 0.015, z * end,
+      ], i * 9);
+    }
+    return positions;
+  }, [id]);
 
   useFrame(({ camera }, delta) => {
-    if (!impact.current || !cloud.current || !material.current || !wave.current || !waveMaterial.current || elapsed.current >= 0.85) return;
+    if (!impact.current || !cloud.current || !material.current || !wave.current
+      || !waveMaterial.current || !streakMaterial.current || elapsed.current >= 0.85) return;
     if (elapsed.current === 0) {
       direction.current.copy(LASER_MUZZLE).unproject(camera);
       impact.current.parent?.worldToLocal(direction.current);
       direction.current.normalize();
       impact.current.quaternion.setFromUnitVectors(LASER_AXIS, direction.current);
-      impact.current.position.copy(direction.current).multiplyScalar(0.82);
+      impact.current.position.copy(direction.current).multiplyScalar(1.02);
     }
     elapsed.current += delta;
     const time = elapsed.current;
     const waveProgress = Math.min(1, time / 0.44);
-    wave.current.scale.setScalar(0.2 + 2.4 * (1 - (1 - waveProgress) ** 2));
-    waveMaterial.current.opacity = 0.57 * (1 - waveProgress) ** 1.5;
+    wave.current.scale.setScalar(0.48 + 2.4 * (1 - (1 - waveProgress) ** 2));
+    waveMaterial.current.opacity = 0.76 * (1 - waveProgress) ** 1.25;
+    streakMaterial.current.opacity = 0.95 * Math.max(0, 1 - waveProgress * 1.55);
     wave.current.visible = waveProgress < 1;
     cloud.current.scale.setScalar(0.18 + 1.65 * (1 - Math.exp(-time * 6)));
     material.current.opacity = 0.58 * Math.max(0, 1 - time / 0.85) ** 1.5;
@@ -1181,11 +1202,20 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
 
   return (
     <group ref={impact}>
-      <mesh ref={wave} rotation={[-Math.PI / 2, 0, 0]} scale={0.17}>
-        <ringGeometry args={[0.94, 1, 32]} />
-        <meshBasicMaterial ref={waveMaterial} color={color} side={DoubleSide}
-          transparent opacity={0} depthWrite={false} />
-      </mesh>
+      <group ref={wave} scale={0.48}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.88, 1, 48]} />
+          <meshBasicMaterial ref={waveMaterial} color="#8be9ff" side={DoubleSide}
+            transparent opacity={0} depthWrite={false} toneMapped={false} />
+        </mesh>
+        <mesh>
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" args={[streaks, 3]} />
+          </bufferGeometry>
+          <meshBasicMaterial ref={streakMaterial} color="#d9faff" side={DoubleSide}
+            transparent opacity={0} depthWrite={false} toneMapped={false} />
+        </mesh>
+      </group>
       <points ref={cloud} scale={0.18}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[grains, 3]} />
@@ -1240,7 +1270,7 @@ export function UniverseScene({
   const getSceneState = useThree((s) => s.get);
   const isSmash = !!smash;
   const previousShots = useRef(smash?.shots);
-  const shakeTime = useRef(0.24);
+  const shakeTime = useRef(SMASH_SHAKE_DURATION);
   useEffect(() => {
     if (Platform.OS !== 'web' || !isSmash) return;
     const { viewport, setDpr } = getSceneState();
@@ -1506,12 +1536,11 @@ export function UniverseScene({
         if (shots && [...shots].some(id => !smash.shots.has(id) && smash.destroyed.has(id))) shakeTime.current = 0;
         previousShots.current = smash.shots;
       }
-      const duration = 0.24;
-      shakeTime.current = Math.min(duration, shakeTime.current + delta);
-      const progress = shakeTime.current / duration;
-      const amplitude = reducedMotion ? 0 : Math.abs(state.camera.position.z) * 0.023 * (1 - progress) ** 2;
-      state.camera.position.x = amplitude * Math.sin(progress * Math.PI * 5);
-      state.camera.position.y = amplitude * 0.55 * Math.sin(progress * Math.PI * 7);
+      shakeTime.current = Math.min(SMASH_SHAKE_DURATION, shakeTime.current + delta);
+      const progress = shakeTime.current / SMASH_SHAKE_DURATION;
+      const amplitude = reducedMotion ? 0 : Math.abs(state.camera.position.z) * 0.0025 * (1 - progress) ** 2;
+      state.camera.position.x = amplitude * Math.sin(progress * Math.PI * 3);
+      state.camera.position.y = amplitude * 0.4 * Math.sin(progress * Math.PI * 4);
     }
     if (selectedEntryId) limitDiaryZoom(controls.current);
     if (!synced.current && groupRef.current) {
