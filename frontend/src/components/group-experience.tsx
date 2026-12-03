@@ -60,7 +60,8 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   const topicHealth = groupTopicHealth(visibleEntries);
   const authorInfoMissing=entries.some(entry=>entry.authorAvailable===false);
   const [chatExpanded, setChatExpanded] = useState(initialChat);
-  const chatOpen=chatExpanded&&!selection.id;
+  const hideGroupControls = !!memberFilter || constellation.enabled;
+  const chatOpen=chatExpanded&&!selection.id&&!hideGroupControls;
   const [poking,setPoking]=useState<string|null>(null);
   const pokeLock=useRef(false),pokeAttempt=useRef<{key:string;id:string}|null>(null);
   const [checkingPush,setCheckingPush]=useState(false);
@@ -195,7 +196,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   };
   const members = data?.members ?? group.members.map(item => ({ user_id: item.user_id, nickname: item.nickname ?? t('멤버'), bio: '', avatar_url: null }));
   const fontScale = useFontScale();
-  const geometry = groupUniverseLayout(layout,fontScale,height,chatOpen,!!memberFilter);
+  const geometry = groupUniverseLayout(layout,fontScale,height,chatOpen,hideGroupControls);
   const {panelTop,panelWidth,chatWidth,chatLeft,chatBottom,panelHeight,questPanelWidth,toggleBottom,infoBottom,infoWidth,infoLeft}=geometry;
   const recordsTop=panelTop+(memberFilter?64*s:0);
   const constellationInsets = {
@@ -253,7 +254,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
         onChange={showConstellation} />
     </View>
     {constellation.enabled && !panel && <ScrollView testID="group-constellation-info" showsVerticalScrollIndicator
-      style={{position:'absolute',left:infoLeft,bottom:infoBottom,width:infoWidth,maxHeight:Math.max(80,Math.min(height*.43,360*s,height-recordsTop-infoBottom-12))}}
+      style={{position:'absolute',left:infoLeft,bottom:infoBottom,width:infoWidth,maxHeight:Math.max(64,Math.min(height*.3,246*s,height-recordsTop-infoBottom-12))}}
       onLayout={event=>constellation.setPanelHeight(event.nativeEvent.layout.height)}>
       <ConstellationPanel scale={s} statuses={constellation.statuses} topic={constellation.topic}
         countsAvailable={!(topicHealth.missing>0&&topicHealth.classified===0)}
@@ -271,7 +272,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       onOpen={openRecord}/>}
 
     {readError && <Text accessibilityRole="alert" style={[styles.readError, { top: panelTop }]}>{readError}</Text>}
-    {!memberFilter && <GroupChatDock key={group.id} groupId={group.id} bottom={chatBottom} left={chatLeft} width={chatWidth} scale={s}
+    {!hideGroupControls && <GroupChatDock key={group.id} groupId={group.id} bottom={chatBottom} left={chatLeft} width={chatWidth} scale={s}
       unread={data?.chat_unread_count ?? 0} onRead={refresh} initialExpanded={initialChat} expanded={chatOpen} onExpandedChange={expanded=>{if(expanded){selection.onChange(null);setPanel(null);constellation.setEnabled(false);}setChatExpanded(expanded);}} />}
 
     {panel === 'members' && <>
@@ -293,7 +294,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
             </View>
       </GroupMembersPanel>
     </>}
-    {!memberFilter && !selection.id && panel !== 'members' && <GroupQuestDrawer open={panel === 'quest'} scale={s} top={panelTop}
+    {!hideGroupControls && !selection.id && panel !== 'members' && <GroupQuestDrawer open={panel === 'quest'} scale={s} top={panelTop}
       right={Math.max(0, width - layout.navLeft - layout.navWidth)} width={questPanelWidth} height={panelHeight}
       quest={data?.quest ?? null} error={socialError} onRetry={refresh}
       onToggle={() => togglePanel('quest')} onClose={() => setPanel(null)} />}

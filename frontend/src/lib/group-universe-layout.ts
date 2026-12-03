@@ -1,7 +1,7 @@
 import type { getResponsiveLayout } from './responsive-layout';
 
 /** One geometry for the real group and the practice group. */
-export function groupUniverseLayout(layout:ReturnType<typeof getResponsiveLayout>,fontScale:number,height:number,chatOpen=false,memberView=false) {
+export function groupUniverseLayout(layout:ReturnType<typeof getResponsiveLayout>,fontScale:number,height:number,chatOpen=false,hideChat=false) {
   const s=layout.scale;
   const titleFontSize=Math.max(14,18*s);
   const titleWidth=Math.min(layout.chromeWidth-32*s,260*s);
@@ -16,7 +16,7 @@ export function groupUniverseLayout(layout:ReturnType<typeof getResponsiveLayout
   const chatHistoryHeight=Math.max(72,Math.min(176*s,height*.24));
   const panelHeight=Math.max(120,Math.min(488*s,height-panelTop-chatBottom-72*s));
   const questPanelWidth=Math.min(312*s,layout.chromeWidth-68*s);
-  const toggleBottom=memberView ? chatBottom : chatBottom+56*s+38+(chatOpen?chatHistoryHeight:0);
+  const toggleBottom=hideChat ? chatBottom : chatBottom+56*s+38+(chatOpen?chatHistoryHeight:0);
   const infoBottom=toggleBottom+Math.max(44,32*s)+8;
   const infoWidth=layout.wide?Math.min(400*s,layout.chromeWidth*.42):layout.chromeWidth-24;
   const popupBottom=infoBottom;

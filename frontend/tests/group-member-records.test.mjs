@@ -110,6 +110,15 @@ for(const width of [390,1440])test(`member diaries, constellation, read-all and 
   assert.ok(f.find('GroupQuestDrawer'));
   f.find('ConstellationModeToggle').props.onChange(true);
   assert.equal(f.find('ConstellationPanel').props.statuses.find(item=>item.topic==='travel').levels[0].template.requiredPlanets,15,'Whole-group thresholds stay unchanged');
+  assert.equal(f.find('GroupChatDock'),undefined);
+  assert.equal(f.find('GroupQuestDrawer'),undefined);
+  const constellationInfo=f.render().find(node=>node.props.testID==='group-constellation-info');
+  assert.ok(constellationInfo.props.style.maxHeight<=900*.3);
+  const normalLayout=groupUniverseLayout(getResponsiveLayout(width,900,{top:0,bottom:0,left:0,right:0}),1,900);
+  assert.ok(constellationInfo.props.style.bottom<normalLayout.infoBottom);
+  f.find('ConstellationModeToggle').props.onChange(false);
+  assert.ok(f.find('GroupChatDock'));
+  assert.ok(f.find('GroupQuestDrawer'));
 });
 
 test('an old server explicitly disables author browsing instead of guessing by nickname',()=>{
