@@ -201,6 +201,9 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   const constellationScale=layout.wide?s:s*.82;
   const constellationWidth=layout.wide?infoWidth:infoWidth-16;
   const constellationLeft=layout.wide?infoLeft:(width-constellationWidth)/2;
+  const compactConstellation = !layout.wide;
+  const showTopicReload = visibleEntries.length > topicHealth.classified;
+  const topicReloadLabel = t(loading ? '불러오는 중…' : '주제 다시 불러오기');
   const recordsTop=panelTop+(memberFilter?64*s:0);
   const constellationInsets = {
     top: Math.min(.4, (recordsTop + 8) / height),
@@ -260,8 +263,10 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       style={{position:'absolute',left:constellationLeft,bottom:infoBottom,width:constellationWidth,maxHeight:Math.max(64,Math.min(height*.3,246*s,height-recordsTop-infoBottom-12)),padding:4,overflow:'hidden'}}
       onLayout={event=>constellation.setPanelHeight(event.nativeEvent.layout.height)}>
       <ConstellationPanelFrame scale={constellationScale} inset={1.5} stroke="#93939b" />
-      <ScrollView nestedScrollEnabled showsVerticalScrollIndicator style={{flexShrink:1,minHeight:0,marginRight:Platform.OS==='web'?8:0}}>
-        <ConstellationPanel scale={constellationScale} drawFrame={false} centerLevelCards statuses={constellation.statuses} topic={constellation.topic}
+      <ScrollView nestedScrollEnabled showsVerticalScrollIndicator style={{flexGrow:0,flexShrink:1,minHeight:0,marginRight:Platform.OS==='web'?8:0}}
+        testID="group-constellation-scroll">
+        <ConstellationPanel scale={constellationScale} drawFrame={false} centerLevelCards wrapTopics={compactConstellation}
+          statuses={constellation.statuses} topic={constellation.topic}
           countsAvailable={!(topicHealth.missing>0&&topicHealth.classified===0)}
           templateId={constellation.template?.id??null} members={constellation.members}
           emptyTopicText={topicHealth.emptyText}
@@ -270,8 +275,13 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
           onSelectTopic={topic=>{selection.onChange(null);constellation.selectTopic(topic);}}
           onSelectTemplate={template=>{selection.onChange(null);constellation.selectTemplate(template.id);}}
           onOpenEntry={selectDiary} onFrontView={constellation.front} />
-        {visibleEntries.length > topicHealth.classified && <SpaceButton label={loading ? '불러오는 중…' : '주제 다시 불러오기'} onPress={onReload} disabled={loading} scale={constellationScale} />}
+        {!compactConstellation && showTopicReload && <SpaceButton label={topicReloadLabel} onPress={onReload} disabled={loading} scale={constellationScale} />}
       </ScrollView>
+      {compactConstellation && showTopicReload && !constellation.collapsed && (
+        <View testID="group-constellation-footer" style={{flexShrink:0,paddingHorizontal:14*constellationScale,paddingVertical:6}}>
+          <SpaceButton compact label={topicReloadLabel} onPress={onReload} disabled={loading} scale={constellationScale} />
+        </View>
+      )}
     </View>}
     {memberFilter&&!constellation.enabled&&!panel&&!selection.id&&!loading&&!error&&<GroupMemberRecordsPanel entries={visibleEntries} name={memberFilter.name}
       left={infoLeft} bottom={infoBottom} width={infoWidth} maxHeight={geometry.memberRecordsMaxHeight} scale={s}

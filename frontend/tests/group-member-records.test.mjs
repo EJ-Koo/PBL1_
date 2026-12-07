@@ -25,8 +25,8 @@ test('member filtering uses stable IDs, never a duplicated nickname or a missing
   assert.deepEqual(memberUnreadIds(groupMemberEntries(rows,'a'),['1','2','3']),['1']);
 });
 
-function fixture(width=1440,oldServer=false){
-  const entries=Array.from({length:30},(_,i)=>({id:String(i),authorId:oldServer?'':i<15?'a':'b',authorAvailable:!oldServer,topic:'travel',topicAvailable:true,text:'shared',createdAt:i,color:'#fff'}));
+function fixture(width=1440,oldServer=false,missingTopic=false){
+  const entries=Array.from({length:30},(_,i)=>({id:String(i),authorId:oldServer?'':i<15?'a':'b',authorAvailable:!oldServer,topic:missingTopic&&i===29?null:'travel',topicAvailable:true,text:'shared',createdAt:i,color:'#fff'}));
   const slots=[],reads=[];let cursor=0,selected=null;
   const react={useMemo:fn=>fn(),useEffect(){},useLayoutEffect(){},useCallback:fn=>fn,
     useState:initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==='function'?initial():initial;return [slots[index],next=>{slots[index]=typeof next==='function'?next(slots[index]):next;}];},
@@ -128,4 +128,19 @@ for(const width of [390,1440])test(`member diaries, constellation, read-all and 
 test('an old server explicitly disables author browsing instead of guessing by nickname',()=>{
   const f=fixture(390,true);f.find('GroupUniverseHeader').props.onMembers();
   assert.equal(f.find('GroupMembersPanel').props.recordsUnavailable,true);
+});
+
+test('the narrow constellation panel wraps topics and reserves space for its reload button',()=>{
+  const f=fixture(390,false,true);
+  f.find('ConstellationModeToggle').props.onChange(true);
+  assert.equal(f.find('ConstellationPanel').props.wrapTopics,true);
+  const panel=f.render().find(node=>node.props.testID==='group-constellation-info');
+  const scroll=panel.props.children.find(node=>node?.props.testID==='group-constellation-scroll');
+  const footer=panel.props.children.find(node=>node?.props.testID==='group-constellation-footer');
+  assert.equal(scroll.props.style.flexShrink,1);
+  assert.equal(footer.props.style.flexShrink,0);
+  assert.equal(footer.props.children.props.label,'주제 다시 불러오기');
+  assert.equal(nodes(scroll).some(node=>node.type==='SpaceButton'),false);
+  f.find('ConstellationPanel').props.onToggleCollapsed();
+  assert.equal(f.render().some(node=>node.props.testID==='group-constellation-footer'),false);
 });

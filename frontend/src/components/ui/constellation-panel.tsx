@@ -292,6 +292,7 @@ type PanelProps = {
   countsAvailable?: boolean;
   drawFrame?: boolean;
   centerLevelCards?: boolean;
+  wrapTopics?: boolean;
   intro?: string;
   emptyTopicText?: string;
   scale: number;
@@ -325,6 +326,7 @@ export function ConstellationPanel({
   countsAvailable = true,
   drawFrame = true,
   centerLevelCards = false,
+  wrapTopics = false,
   scale,
   statuses,
   topic,
@@ -365,6 +367,34 @@ export function ConstellationPanel({
         ? `첫 별자리까지 ${status.next?.remaining ?? 0}개`
         : emptyTopicText
       : '';
+
+  const topicChips = statuses.map((s) => {
+    const selected = s.topic === topic;
+    return (
+      <TouchableOpacity
+        key={s.topic}
+        onPress={() => onSelectTopic(s.topic)}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        accessibilityLabel={countsAvailable ? `${s.label} 일기 ${s.count}개` : `${s.label} 주제 정보 확인 필요`}
+        testID={`constellation-topic-${s.topic}`}
+        style={[
+          styles.chip,
+          { paddingHorizontal: f(11), height: f(30), borderRadius: f(15) },
+          selected && { backgroundColor: whiteAlpha(0.92), borderColor: whiteAlpha(0.92) },
+        ]}>
+        <Text
+          style={[
+            styles.chipText,
+            { fontSize: f(12.5), lineHeight: f(17) },
+            selected && { color: DesignPaint.menuText, fontFamily: DesignFonts.bold },
+            !selected && s.count === 0 && { color: whiteAlpha(0.45) },
+          ]}>
+          {s.label} {countsAvailable ? s.count : '—'}
+        </Text>
+      </TouchableOpacity>
+    );
+  });
 
   return (
     <View style={[styles.panel, { padding: f(14), paddingTop: f(12) }]} onLayout={onLayout} testID="constellation-panel">
@@ -415,40 +445,20 @@ export function ConstellationPanel({
           )}
 
           {/* 주제 칩 */}
-          <ScrollView
-            horizontal
-            testID="constellation-topic-scroll"
-            showsHorizontalScrollIndicator
-            style={{ marginTop: f(10), flexGrow: 0 }}
-            contentContainerStyle={{ gap: f(6) }}>
-            {statuses.map((s) => {
-              const selected = s.topic === topic;
-              return (
-                <TouchableOpacity
-                  key={s.topic}
-                  onPress={() => onSelectTopic(s.topic)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={countsAvailable ? `${s.label} 일기 ${s.count}개` : `${s.label} 주제 정보 확인 필요`}
-                  testID={`constellation-topic-${s.topic}`}
-                  style={[
-                    styles.chip,
-                    { paddingHorizontal: f(11), height: f(30), borderRadius: f(15) },
-                    selected && { backgroundColor: whiteAlpha(0.92), borderColor: whiteAlpha(0.92) },
-                  ]}>
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { fontSize: f(12.5), lineHeight: f(17) },
-                      selected && { color: DesignPaint.menuText, fontFamily: DesignFonts.bold },
-                      !selected && s.count === 0 && { color: whiteAlpha(0.45) },
-                    ]}>
-                    {s.label} {countsAvailable ? s.count : '—'}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+          {wrapTopics ? (
+            <View testID="constellation-topic-wrap" style={[styles.wrappedTopics, { marginTop: f(10), gap: f(6) }]}>
+              {topicChips}
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              testID="constellation-topic-scroll"
+              showsHorizontalScrollIndicator
+              style={{ marginTop: f(10), flexGrow: 0 }}
+              contentContainerStyle={{ gap: f(6) }}>
+              {topicChips}
+            </ScrollView>
+          )}
 
           {/* 레벨 카드 */}
           {status && countsAvailable && (
@@ -643,6 +653,7 @@ const styles = StyleSheet.create({
   frontButton: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: whiteAlpha(0.45) },
   frontText: { color: DesignPaint.ink, fontFamily: DesignFonts.regular, includeFontPadding: false },
   hint: { color: whiteAlpha(0.75), fontFamily: DesignFonts.regular },
+  wrappedTopics: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: {
     alignItems: 'center',
     justifyContent: 'center',
