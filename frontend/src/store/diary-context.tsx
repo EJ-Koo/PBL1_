@@ -1,4 +1,4 @@
-import { withDeadline } from '@/lib/request-deadline';
+import { retryRead, withDeadline } from '@/lib/request-deadline';
 import { randomUUID } from 'expo-crypto';
 import { GroupCreation } from '@/lib/group-creation';
 import { GroupCache } from '@/lib/group-cache';
@@ -38,6 +38,7 @@ export type Visibility = 'public' | 'friends' | 'private';
 export type DiaryPhoto = { id: string; uri: string; path?: string };
 
 export type DiaryEntry = {
+  planetUnavailable?: boolean;
   searchKeywords?: string[];
   searchKeywordsPending?: boolean;
   id: string;
@@ -222,12 +223,34 @@ function emailFromIdToken(idToken: string): string | null {
 // 로그인/구글로그인 후 공통: 일기(핵심)·별·그룹을 불러온다. 별/그룹은 보조라 실패해도
 // 일기를 비우지 않도록 각각 격리한다. (그룹 API 미배포 시 /groups 404가 나도 일기·별은 그대로)
 async function loadUserData(token: string) {
+  const readStars = () => {
+    const controller = new AbortController();
+    return withDeadline(apiListStars(token, controller.signal), 14_000, () => controller.abort());
+  };
   const [diaries, stars, groups, profile] = await withDeadline(Promise.all([
-    apiListDiaries(token), apiListStars(token).catch(() => []),
+    apiListDiaries(token), retryRead(readStars).catch(() => null),
     apiListGroups(token).catch(() => []), apiGetProfile(token).catch(() => null),
   ]), 35_000);
-  const byId = new Map(stars.map(star => [star.diary_id, star]));
-  return { entries: diaries.map((diary, i) => toEntry(diary, i, byId.get(diary.id))), groups, profile };
+  const byId = new Map(stars?.map(star => [star.diary_id, star]));
+  return {
+    entries: diaries.map((diary, i) => ({
+      ...toEntry(diary, i, byId.get(diary.id)),
+      ...(stars === null && { planetUnavailable: true }),
+    })),
+    groups, profile, starsUnavailable: stars === null,
+  };
+}
+
+function preservePlanetData(entries: DiaryEntry[], previous: DiaryEntry[]) {
+  const known = new Map(previous.filter(entry => !entry.planetUnavailable).map(entry => [entry.id, entry]));
+  return entries.map(entry => {
+    if (!entry.planetUnavailable) return entry;
+    const planet = known.get(entry.id);
+    return planet ? {
+      ...entry, planetUnavailable: false, position: planet.position, planet: planet.planet,
+      color: planet.color, brightness: planet.brightness, effect: planet.effect, surface: planet.surface,
+    } : entry;
+  });
 }
 
 const EMPTY_ENTRIES: DiaryEntry[] = [];
@@ -280,9 +303,11 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
     const before = { ...mutations.current };
     loadUserData(accessToken).then(result => {
       if (alive && authSession.getRevision() === epoch) setData(prev => ({
-        ...result, epoch, token: accessToken, loaded: true, error: null,
+        ...result, epoch, token: accessToken, loaded: true,
+        error: result.starsUnavailable ? '행성 정보를 불러오지 못했어요.' : null,
         // A slow reload must not undo a diary/profile save that completed after it began.
-        entries: prev.epoch === epoch && before.entries !== mutations.current.entries ? prev.entries : result.entries,
+        entries: prev.epoch === epoch && before.entries !== mutations.current.entries ? preservePlanetData(prev.entries, result.entries)
+          : prev.epoch === epoch && result.starsUnavailable ? preservePlanetData(result.entries, prev.entries) : result.entries,
         groups: prev.epoch === epoch && before.groups !== mutations.current.groups ? prev.groups : result.groups,
         profile: prev.epoch === epoch && before.profile !== mutations.current.profile ? prev.profile : result.profile,
       }));

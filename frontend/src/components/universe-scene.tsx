@@ -1,4 +1,4 @@
-import { installWebOrbit, wheelZoomFactor } from '@/lib/universe-gestures';
+import { installWebOrbit, touchPinchDistance, wheelZoomFactor } from '@/lib/universe-gestures';
 // [NEW FILE 2026-09-29] front 브랜치 frontend/src/app/index.jsx의 FloatingStar/UniverseScene을
 // mockup 구조(TypeScript, expo-router)에 맞게 분리·이식한 파일.
 // [MODIFIED] 원본은 화면 전체를 <View onResponderMove>로 감싸서 드래그를 잡는 방식이었는데,
@@ -14,7 +14,7 @@ import { groupPreviewLayout } from '@/lib/group-preview-layout';
 import { createPlanetFracture } from '@/lib/planet-fracture';
 import { STAR_SMASH_LASER_TRAVEL_MS } from '@/lib/quest-api';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber/native';
-import { AccessibilityInfo, AppState, Platform, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import {
   AddEquation,
   BackSide,
@@ -857,16 +857,9 @@ function Planet({
  * r3f가 별 클릭(onClick)에 쓰는 것과 같은 자체 포인터 이벤트 시스템으로 통일함.
  */
 const CAMERA_FOV = 50;
-function pointerDistance(points: Map<number, { x: number; y: number }>) {
-  const [a, b] = Array.from(points.values());
-  return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
 function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<UniverseControls>; onBackgroundPress?: () => void }) {
   const dragging = useRef(false);
   const lastPoint = useRef({ x: 0, y: 0 });
-  // 동시에 눌려 있는 포인터(손가락/마우스)를 id별로 추적 — 2개가 되면 핀치 줌으로 전환
-  const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const lastPinchDist = useRef<number | null>(null);
 
   return (
@@ -875,47 +868,43 @@ function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<Univer
       onClick={event => { if (event.delta <= 4) onBackgroundPress?.(); }}
       onPointerDown={(e: ThreeEvent<PointerEvent>) => {
         if (Platform.OS === 'web') return;
-        activePointers.current.set(e.pointerId, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
-        if (activePointers.current.size >= 2) {
-          dragging.current = false;
-          lastPinchDist.current = pointerDistance(activePointers.current);
-        } else {
-          dragging.current = true;
-          lastPoint.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-        }
+        const touch = e.nativeEvent as unknown as GestureResponderEvent['nativeEvent'];
+        lastPinchDist.current = touchPinchDistance(touch.touches);
+        dragging.current = lastPinchDist.current === null;
+        lastPoint.current = { x: touch.pageX, y: touch.pageY };
       }}
       onPointerMove={(e: ThreeEvent<PointerEvent>) => {
-        if (Platform.OS === 'web' || !activePointers.current.has(e.pointerId)) return;
-        activePointers.current.set(e.pointerId, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
-
-        if (activePointers.current.size >= 2) {
-          const currentDist = pointerDistance(activePointers.current);
-          if (lastPinchDist.current !== null) {
-            zoomView(controls.current, Math.pow(lastPinchDist.current / Math.max(currentDist, 1),getRotateSensitivity()));
+        if (Platform.OS === 'web') return;
+        const touch = e.nativeEvent as unknown as GestureResponderEvent['nativeEvent'];
+        const distance = touchPinchDistance(touch.touches);
+        const previous = lastPinchDist.current;
+        lastPinchDist.current = distance;
+        if (distance !== null) {
+          if (previous !== null && previous > 0 && distance > 0) {
+            zoomView(controls.current, Math.pow(previous / distance, getRotateSensitivity()));
           }
-          lastPinchDist.current = currentDist;
+          dragging.current = true;
+          lastPoint.current = { x: touch.pageX, y: touch.pageY };
           return;
         }
-
         if (!dragging.current) return;
+        if (previous !== null) {
+          lastPoint.current = { x: touch.pageX, y: touch.pageY };
+          return;
+        }
         const deltaX = e.nativeEvent.pageX - lastPoint.current.x;
         const deltaY = e.nativeEvent.pageY - lastPoint.current.y;
         rotateView(controls.current, deltaX, deltaY, getRotateSensitivity());
         lastPoint.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
       }}
       onPointerUp={(e: ThreeEvent<PointerEvent>) => {
-        activePointers.current.delete(e.pointerId);
-        lastPinchDist.current = null;
-        if (activePointers.current.size === 1) {
-          const [remaining] = Array.from(activePointers.current.values());
-          lastPoint.current = remaining;
-          dragging.current = true;
-        } else {
-          dragging.current = false;
-        }
+        const touch = e.nativeEvent as unknown as GestureResponderEvent['nativeEvent'];
+        const remaining = touch.touches?.[0];
+        lastPinchDist.current = touchPinchDistance(touch.touches);
+        dragging.current = !!remaining;
+        if (remaining) lastPoint.current = { x: remaining.pageX, y: remaining.pageY };
       }}
-      onPointerOut={(e: ThreeEvent<PointerEvent>) => {
-        activePointers.current.delete(e.pointerId);
+      onPointerOut={() => {
         lastPinchDist.current = null;
         dragging.current = false;
       }}
@@ -925,25 +914,6 @@ function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<Univer
       <meshBasicMaterial transparent opacity={0} depthWrite={false} />
     </mesh>
   );
-}
-
-// One wheel dispatcher routes to the canvas under the pointer; control state is scoped per universe.
-let wheelUsers = 0;
-let removeWheel: (() => void) | undefined;
-function installWheelZoom() {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-  wheelUsers++;
-  if (wheelUsers > 1) return () => { if (--wheelUsers === 0) removeWheel?.(); };
-  const onWheel = (e: WheelEvent) => {
-    if (e.defaultPrevented) return;
-    const scene = (e.target as Element | null)?.closest?.('[data-universe-scene]')?.getAttribute('data-universe-scene');
-    if (!scene) return;
-    if (e.cancelable) e.preventDefault();
-    zoomView(controlsFor(scene), wheelZoomFactor(e.deltaY, e.deltaMode, window.innerHeight, getRotateSensitivity()));
-  };
-  window.addEventListener('wheel', onWheel, { passive: false });
-  removeWheel = () => window.removeEventListener('wheel', onWheel);
-  return () => { if (--wheelUsers === 0) removeWheel?.(); };
 }
 
 type Framing = { center: [number, number, number]; spread: number; distance: number };
@@ -1742,17 +1712,26 @@ export function UniverseCanvas({
   unreadIds?: readonly string[];
 }) {
   const container = useRef<View>(null);
-  useEffect(() => installWheelZoom(), []);
   useEffect(() => {
     if (Platform.OS !== 'web' || !container.current) return;
     const controls = controlsFor(sceneKey ?? 'home');
-    return installWebOrbit(container.current as unknown as HTMLElement, {
+    const element = container.current as unknown as HTMLElement;
+    const removeOrbit = installWebOrbit(element, {
       rotate: (dx, dy) => rotateView(controls, dx, dy, getRotateSensitivity()),
       zoom: ratio => zoomView(controls, Math.pow(ratio, getRotateSensitivity())),
     });
+    const wheel = (event: WheelEvent) => {
+      if (event.defaultPrevented || event.deltaY === 0) return;
+      if (event.cancelable) event.preventDefault();
+      zoomView(controls, wheelZoomFactor(event.deltaY, event.deltaMode, element.clientHeight, getRotateSensitivity()));
+    };
+    element.addEventListener('wheel', wheel, { capture: true, passive: false });
+    return () => {
+      removeOrbit();
+      element.removeEventListener('wheel', wheel, { capture: true });
+    };
   }, [sceneKey]);
   return (
-    // dataSet은 웹에서 data-universe-zoom 속성이 된다 (휠 줌 대상 판단용, installWheelZoom 참고).
     <View ref={container} style={{ flex: 1 }} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
       {/* 시야각 50도(기본 75도): 화면 가장자리 행성이 타원처럼 늘어나는 왜곡과 가까운 행성만 크게 보이는 차이를 줄인다 */}
       <Canvas style={{ flex: 1 }} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>

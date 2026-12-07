@@ -64,6 +64,16 @@ test('shared chat preserves collapsed input-only design and invokes only the sup
   assert.equal(open.some(node=>node.type==='Messages'),true);
 });
 
+test('the group quest drawer leaves room at the bottom of compact and wide screens',()=>{
+  for(const [width,height] of [[320,560],[390,780],[1440,900]]) {
+    const layout=getResponsiveLayout(width,height,{top:24,left:0,right:0,bottom:24});
+    const geometry=groupUniverseLayout(layout,1,height);
+    assert.ok(geometry.questPanelHeight>0);
+    assert.ok(geometry.questPanelHeight<=height*.55);
+    assert.ok(geometry.panelTop+geometry.questPanelHeight<=height-geometry.chatBottom);
+  }
+});
+
 test('members use the same panel frame, code, avatars and geometry without any server hooks',()=>{
   const tree=GroupMembersPanel({left:600,top:140,width:236,height:488,scale:1,code:'TUTORIAL',members:[{user_id:'practice',nickname:'친구',bio:'안녕',avatar_url:null}]});
   assert.equal(tree.props.style.left,600);assert.equal(tree.props.style.top,140);

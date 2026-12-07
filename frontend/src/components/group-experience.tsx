@@ -16,7 +16,7 @@ import { SpaceButton } from '@/components/ui/space-ui';
 import { useGroupSocial } from '@/hooks/use-group-social';
 import { useGroupConstellation } from '@/hooks/use-group-constellation';
 import { groupTopicHealth } from '@/lib/group-topic-health';
-import { ConstellationModeToggle, ConstellationPanel } from '@/components/ui/constellation-panel';
+import { ConstellationModeToggle, ConstellationPanel, ConstellationPanelFrame } from '@/components/ui/constellation-panel';
 import { TOPIC_CONCEPTS } from '@/lib/constellation';
 import type { ConstellationRequest } from '@/components/universe-scene';
 import { useFontScale } from '@/hooks/use-font-scale';
@@ -198,6 +198,8 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   const fontScale = useFontScale();
   const geometry = groupUniverseLayout(layout,fontScale,height,chatOpen,hideGroupControls);
   const {panelTop,panelWidth,chatWidth,chatLeft,chatBottom,panelHeight,questPanelWidth,toggleBottom,infoBottom,infoWidth,infoLeft}=geometry;
+  const constellationScale=layout.wide?s:s*.82;
+  const constellationGutter=layout.wide?0:8;
   const recordsTop=panelTop+(memberFilter?64*s:0);
   const constellationInsets = {
     top: Math.min(.4, (recordsTop + 8) / height),
@@ -253,20 +255,23 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       <ConstellationModeToggle scale={s} active={constellation.enabled} universeLabel={memberFilter?t('멤버의 별'):t('그룹 우주')}
         onChange={showConstellation} />
     </View>
-    {constellation.enabled && !panel && <ScrollView testID="group-constellation-info" showsVerticalScrollIndicator
-      style={{position:'absolute',left:infoLeft,bottom:infoBottom,width:infoWidth,maxHeight:Math.max(64,Math.min(height*.3,246*s,height-recordsTop-infoBottom-12))}}
+    {constellation.enabled && !panel && <View testID="group-constellation-info"
+      style={{position:'absolute',left:infoLeft+constellationGutter,bottom:infoBottom,width:infoWidth-2*constellationGutter,maxHeight:Math.max(64,Math.min(height*.3,246*s,height-recordsTop-infoBottom-12)),padding:4,overflow:'hidden'}}
       onLayout={event=>constellation.setPanelHeight(event.nativeEvent.layout.height)}>
-      <ConstellationPanel scale={s} statuses={constellation.statuses} topic={constellation.topic}
-        countsAvailable={!(topicHealth.missing>0&&topicHealth.classified===0)}
-        templateId={constellation.template?.id??null} members={constellation.members}
-        emptyTopicText={topicHealth.emptyText}
-        intro={`${memberFilter?t('{name}님이 이 그룹에 공유한 글만 모았어요.',{name:memberFilter.name}):''} 주제를 고르면 해당 주제의 별만 밝게 보여요. 별자리 모양 카드를 누르면 연결선이 나타나요. ${topicHealth.message}`}
-        collapsed={constellation.collapsed} onToggleCollapsed={()=>constellation.setCollapsed(!constellation.collapsed)}
-        onSelectTopic={topic=>{selection.onChange(null);constellation.selectTopic(topic);}}
-        onSelectTemplate={template=>{selection.onChange(null);constellation.selectTemplate(template.id);}}
-        onOpenEntry={selectDiary} onFrontView={constellation.front} />
-      {visibleEntries.length > topicHealth.classified && <SpaceButton label={loading ? '불러오는 중…' : '주제 다시 불러오기'} onPress={onReload} disabled={loading} scale={s} />}
-    </ScrollView>}
+      <ConstellationPanelFrame scale={constellationScale} />
+      <ScrollView nestedScrollEnabled showsVerticalScrollIndicator style={{flexShrink:1,minHeight:0,marginRight:Platform.OS==='web'?8:0}}>
+        <ConstellationPanel scale={constellationScale} drawFrame={false} statuses={constellation.statuses} topic={constellation.topic}
+          countsAvailable={!(topicHealth.missing>0&&topicHealth.classified===0)}
+          templateId={constellation.template?.id??null} members={constellation.members}
+          emptyTopicText={topicHealth.emptyText}
+          intro={topicHealth.message}
+          collapsed={constellation.collapsed} onToggleCollapsed={()=>constellation.setCollapsed(!constellation.collapsed)}
+          onSelectTopic={topic=>{selection.onChange(null);constellation.selectTopic(topic);}}
+          onSelectTemplate={template=>{selection.onChange(null);constellation.selectTemplate(template.id);}}
+          onOpenEntry={selectDiary} onFrontView={constellation.front} />
+        {visibleEntries.length > topicHealth.classified && <SpaceButton label={loading ? '불러오는 중…' : '주제 다시 불러오기'} onPress={onReload} disabled={loading} scale={constellationScale} />}
+      </ScrollView>
+    </View>}
     {memberFilter&&!constellation.enabled&&!panel&&!selection.id&&!loading&&!error&&<GroupMemberRecordsPanel entries={visibleEntries} name={memberFilter.name}
       left={infoLeft} bottom={infoBottom} width={infoWidth} maxHeight={geometry.memberRecordsMaxHeight} scale={s}
       onOpen={openRecord}/>}
@@ -295,7 +300,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       </GroupMembersPanel>
     </>}
     {!hideGroupControls && !selection.id && panel !== 'members' && <GroupQuestDrawer open={panel === 'quest'} scale={s} top={panelTop}
-      right={Math.max(0, width - layout.navLeft - layout.navWidth)} width={questPanelWidth} height={panelHeight}
+      right={Math.max(0, width - layout.navLeft - layout.navWidth)} width={questPanelWidth} height={geometry.questPanelHeight}
       quest={data?.quest ?? null} error={socialError} onRetry={refresh}
       onToggle={() => togglePanel('quest')} onClose={() => setPanel(null)} />}
   </View>;

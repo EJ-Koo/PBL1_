@@ -70,7 +70,7 @@ export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount,
                 testID: `home-stat-${kind}`,
                 tabIndex: 0,
                 accessible: true,
-                accessibilityLabel: `${value.toLocaleString()}. ${t(statHints[kind])}`,
+                accessibilityLabel: `${value?.toLocaleString() ?? '…'}. ${t(statHints[kind])}`,
                 onPointerEnter: (event) => { if (event.nativeEvent.pointerType === 'mouse') setHovered(kind); },
                 onPointerLeave: () => setHovered(previous => previous === kind ? null : previous),
                 onFocus: () => {
@@ -86,7 +86,7 @@ export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount,
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 style={[styles.count, { left: (textX - x) * scale, top: 3 * scale, width: width * scale, fontSize: 16 * scale, lineHeight: 22 * scale }]}>
-                {value.toLocaleString()}
+                {value?.toLocaleString() ?? '…'}
               </Text>
             </View>
           ))}

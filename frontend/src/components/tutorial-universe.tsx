@@ -197,7 +197,7 @@ export function TutorialUniverse({sceneId,onExit,chapter='all',onChooseChapter}:
               <Text style={styles.muted}>연습 그룹 · 실제 참여에는 사용할 수 없어요.</Text>
             </GroupMembersPanel>}
             {group&&step.id!=='group-members-info'&&<GroupQuestDrawer scale={layout.scale} open={groupQuest}
-              top={geometry.panelTop} right={Math.max(0,width-layout.navLeft-layout.navWidth)} width={geometry.questPanelWidth} height={geometry.panelHeight}
+              top={geometry.panelTop} right={Math.max(0,width-layout.navLeft-layout.navWidth)} width={geometry.questPanelWidth} height={geometry.questPanelHeight}
               quest={{id:'tutorial-quest',day:'연습',title:'함께 오늘의 별 띄우기',completed:3,total:3,done:true}}
               error={null} onToggle={()=>emit('quest')} onClose={noop} onRetry={noop}/>
             }

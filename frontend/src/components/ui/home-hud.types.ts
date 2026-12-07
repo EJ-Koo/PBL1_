@@ -7,7 +7,7 @@ export type HomeHudProps = {
   onToggleMenu: () => void;
   onCloseMenu: () => void;
   starCount: number;
-  coinCount: number;
+  coinCount: number | null;
   checkCount: number;
   onStats: () => void;
   onQuest: () => void;

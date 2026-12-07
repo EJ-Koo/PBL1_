@@ -45,6 +45,10 @@ function ChamferFrame({ cut = 10, fill = grayAlpha(0.14), stroke = whiteAlpha(0.
   );
 }
 
+export function ConstellationPanelFrame({ scale }: { scale: number }) {
+  return <ChamferFrame cut={12 * scale} fill="rgba(8,9,16,0.78)" />;
+}
+
 /** 하단바 위 전환 버튼: [나의 우주] [별자리 보기] */
 export function ConstellationModeToggle({
   scale,
@@ -286,6 +290,7 @@ export type ConstellationMember = { id: string; createdAt: number; color: string
 
 type PanelProps = {
   countsAvailable?: boolean;
+  drawFrame?: boolean;
   intro?: string;
   emptyTopicText?: string;
   scale: number;
@@ -317,6 +322,7 @@ function formatDate(ms: number) {
 /** 아래쪽 별자리 정보 패널 */
 export function ConstellationPanel({
   countsAvailable = true,
+  drawFrame = true,
   scale,
   statuses,
   topic,
@@ -360,7 +366,7 @@ export function ConstellationPanel({
 
   return (
     <View style={[styles.panel, { padding: f(14), paddingTop: f(12) }]} onLayout={onLayout} testID="constellation-panel">
-      <ChamferFrame cut={f(12)} fill="rgba(8,9,16,0.78)" />
+      {drawFrame && <ConstellationPanelFrame scale={scale} />}
 
       {/* 제목 줄: 주제 콘셉트 · 별자리 이름 · 접기 */}
       <View style={styles.headerRow}>

@@ -84,3 +84,11 @@ export function wheelZoomFactor(deltaY:number,deltaMode:number,pageHeight:number
   const delta=Math.min(300,Math.max(-300,deltaY*unit));
   return Math.exp(delta*.0015*(Number.isFinite(sensitivity)&&sensitivity>0?sensitivity:1));
 }
+
+export function touchPinchDistance(touches?: readonly { pageX: number; pageY: number }[]) {
+  const first = touches?.[0];
+  const second = touches?.[1];
+  if (!first || !second) return null;
+  const distance = Math.hypot(first.pageX - second.pageX, first.pageY - second.pageY);
+  return Number.isFinite(distance) ? distance : null;
+}

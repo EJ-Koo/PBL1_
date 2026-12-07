@@ -38,7 +38,7 @@ function fixture(width=1440,oldServer=false){
     '@/components/group-chat-dock':['GroupChatDock'],'@/components/group-quest-drawer':['GroupQuestDrawer'],
     '@/components/ui/group-universe-panels':['GroupMembersPanel'],'@/components/ui/group-member-records-panel':['GroupMemberRecordsPanel'],
     '@/components/ui/group-universe-header':['GroupUniverseHeader'],'@/components/ui/space-ui':['SpaceButton'],
-    '@/components/ui/constellation-panel':['ConstellationModeToggle','ConstellationPanel'],
+    '@/components/ui/constellation-panel':['ConstellationModeToggle','ConstellationPanel','ConstellationPanelFrame'],
   };
   const {GroupExperience}=compile('../src/components/group-experience.tsx',name=>{
     if(name==='react')return react;
@@ -116,6 +116,9 @@ for(const width of [390,1440])test(`member diaries, constellation, read-all and 
   assert.ok(constellationInfo.props.style.maxHeight<=900*.3);
   const normalLayout=groupUniverseLayout(getResponsiveLayout(width,900,{top:0,bottom:0,left:0,right:0}),1,900);
   assert.ok(constellationInfo.props.style.bottom<normalLayout.infoBottom);
+  assert.ok(constellationInfo.props.style.width<=normalLayout.infoWidth);
+  assert.ok(constellationInfo.props.children.some(node=>node.type==='ConstellationPanelFrame'));
+  assert.equal(f.find('ConstellationPanel').props.drawFrame,false);
   f.find('ConstellationModeToggle').props.onChange(false);
   assert.ok(f.find('GroupChatDock'));
   assert.ok(f.find('GroupQuestDrawer'));

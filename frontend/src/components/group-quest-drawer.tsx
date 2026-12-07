@@ -53,6 +53,8 @@ export function GroupQuestDrawer({ open, scale: s, top, right, width, height, qu
     return () => animation.stop();
   }, [open, progress, reducedMotion]);
 
+  if (height <= 0) return null;
+
   return <>
     {open && <Pressable accessibilityRole="button" accessibilityLabel={t('퀘스트 닫기')}
       testID="group-quest-backdrop" onPress={onClose} style={styles.backdrop} />}
@@ -81,9 +83,9 @@ export function GroupQuestDrawer({ open, scale: s, top, right, width, height, qu
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <GroupQuestEdgeFrame width={width} height={height} scale={s} />
         </View>
-        <ScrollView showsVerticalScrollIndicator={false} style={styles.content}
-          contentContainerStyle={{ paddingHorizontal: 24 * s, paddingTop: 20 * s, paddingBottom: 24 * s }}>
-          <View style={[styles.heading, { gap: 12 * s, paddingBottom: 18 * s, marginBottom: 22 * s }]}>
+        <ScrollView showsVerticalScrollIndicator style={styles.content}
+          contentContainerStyle={{ paddingHorizontal: 18 * s, paddingTop: 12 * s, paddingBottom: 14 * s }}>
+          <View style={[styles.heading, { gap: 10 * s, paddingBottom: 8 * s, marginBottom: 10 * s }]}>
             <GroupQuestIcon size={27 * s} />
             <View style={styles.headingText}>
               <Text accessibilityRole="header" style={[styles.title, { fontSize: 20 * s, lineHeight: 28 * s }]}>QUEST</Text>
@@ -98,8 +100,8 @@ export function GroupQuestDrawer({ open, scale: s, top, right, width, height, qu
           </View>
 
           {quest ? <>
-            <Text style={[styles.muted, { fontSize: 11 * s, lineHeight: 18 * s, marginBottom: 12 * s }]}>{quest.day}</Text>
-            <View style={[styles.mission, { padding: 18 * s, gap: 14 * s }]}>
+            <Text style={[styles.muted, { fontSize: 11 * s, lineHeight: 18 * s, marginBottom: 8 * s }]}>{quest.day}</Text>
+            <View style={[styles.mission, { padding: 12 * s, gap: 8 * s }]}>
               <Text style={[styles.muted, { fontSize: 11 * s, lineHeight: 18 * s }]}>{t('오늘의 임무')}</Text>
               <Text style={[styles.missionTitle, { fontSize: 18 * s, lineHeight: 28 * s }]}>{t(quest.title)}</Text>
               <Text style={[styles.description, { fontSize: 13 * s, lineHeight: 22 * s }]}>{t('오늘 그룹 멤버가 각자 일기를 공유하면 완료돼요.')}</Text>
@@ -116,7 +118,7 @@ export function GroupQuestDrawer({ open, scale: s, top, right, width, height, qu
               </View>
             </View>
             {quest.done && <Text accessibilityLiveRegion="polite" style={[styles.complete, {
-              marginTop: 18 * s, fontSize: 12 * s, lineHeight: 21 * s,
+              marginTop: 10 * s, fontSize: 12 * s, lineHeight: 21 * s,
             }]}>{t('오늘의 미션 완료')}</Text>}
           </> : error ? <Pressable accessibilityRole="button" onPress={onRetry} style={{ minHeight: 44, paddingVertical: 12 * s }}>
             <Text style={[styles.description, { fontSize: 13 * s, lineHeight: 22 * s }]}>{t('퀘스트를 불러오지 못했어요. 다시 시도')}</Text>

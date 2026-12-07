@@ -79,7 +79,9 @@ export default function HomeScreen() {
   const [tutorialVisible, setTutorialVisible] = useState(false);
   const isFocused = useIsFocused();
   const { isLoggedIn, isRestoring, dataLoading, loadError, retryLoad, accessToken, entries, groups, createGroup, joinGroup, leaveGroup, logout, refreshGroups } = useDiary();
-  const { coins, activeEffects, refresh: refreshShop } = useShop();
+  const { coins, activeEffects, refresh: refreshShop, error: shopError } = useShop();
+  const sceneEntries = useMemo(() => entries.filter(entry => !entry.planetUnavailable), [entries]);
+  const balanceUnavailable = coins === null && !!shopError;
   const { frameWidth } = useDesignFrame();
   const { quest: diaryQuest, refresh: refreshQuest, rewardEvent, clearReward } = useQuest();
   const { quest: meteorQuest, busy: meteorBusy, error: meteorError, request: requestMeteors } = useMeteorQuest(accessToken);
@@ -461,7 +463,7 @@ export default function HomeScreen() {
             floatStars={!constellationOn}
             orbitInput={orbitInput}
             selection={{id:homeOverlay?.kind==='diary'?homeOverlay.id:null,onChange:id=>dispatchHomeOverlay({type:'select-diary',id})}}
-            entries={entries}
+            entries={sceneEntries}
             newStar={newStar ?? undefined}
             onNewStarFound={() => setNewStar(null)}
             constellation={constellationRequest}
@@ -482,7 +484,12 @@ export default function HomeScreen() {
             </View>
           )}
 
-          {loadError && <TouchableOpacity onPress={retryLoad} style={{ position: 'absolute', top: headerTop + 100, alignSelf: 'center', padding: 12 }}><Text style={styles.whiteText}>다시 불러오기</Text></TouchableOpacity>}
+          {(loadError || balanceUnavailable) && <TouchableOpacity onPress={() => {
+            if (loadError) retryLoad();
+            if (balanceUnavailable) void refreshShop();
+          }} style={{ position: 'absolute', top: headerTop + 100, alignSelf: 'center', padding: 12 }}>
+            <Text style={styles.whiteText}>{loadError ?? '코인 잔액을 불러오지 못했어요.'} 다시 불러오기</Text>
+          </TouchableOpacity>}
 
           {/* HUD는 fffju 반응형(전체 뷰포트). 520 프레임으로 감싸지 않는다. */}
           <HomeHud
@@ -490,7 +497,7 @@ export default function HomeScreen() {
             menuVisible={homeOverlay?.kind==='menu'} onToggleMenu={()=>dispatchHomeOverlay({type:'toggle-menu'})}
             onCloseMenu={()=>dispatchHomeOverlay({type:'close',panel:'menu'})}
             starCount={entries.length}
-            coinCount={coins ?? 0}
+            coinCount={coins}
             checkCount={checkCount}
             onStats={() => {
               refreshShop();
@@ -605,7 +612,7 @@ export default function HomeScreen() {
       {/* ===== 퀘스트 (서버 진행률·보상 기록) ===== */}
       <Modal transparent visible={questVisible} animationType="fade"
         onRequestClose={starSmashOpen ? closeStarSmash : () => setQuestVisible(false)}>
-        {starSmashOpen && accessToken ? <StarSmashGame token={accessToken} entries={entries} onClose={closeStarSmash} onLateReward={refreshShop} /> : <QuestPanel scale={rScale}
+        {starSmashOpen && accessToken ? <StarSmashGame token={accessToken} entries={sceneEntries} onClose={closeStarSmash} onLateReward={refreshShop} /> : <QuestPanel scale={rScale}
           confirmedQuests={confirmedQuests}
           onConfirmQuest={(kind, key) => setConfirmedQuests(current => ({ ...current, [kind]: key }))}
           meteorQuest={staleMeteors ? null : meteorQuest}
