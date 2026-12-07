@@ -199,7 +199,8 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   const geometry = groupUniverseLayout(layout,fontScale,height,chatOpen,hideGroupControls);
   const {panelTop,panelWidth,chatWidth,chatLeft,chatBottom,panelHeight,questPanelWidth,toggleBottom,infoBottom,infoWidth,infoLeft}=geometry;
   const constellationScale=layout.wide?s:s*.82;
-  const constellationGutter=layout.wide?0:8;
+  const constellationWidth=layout.wide?infoWidth:infoWidth-16;
+  const constellationLeft=layout.wide?infoLeft:(width-constellationWidth)/2;
   const recordsTop=panelTop+(memberFilter?64*s:0);
   const constellationInsets = {
     top: Math.min(.4, (recordsTop + 8) / height),
@@ -256,11 +257,11 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
         onChange={showConstellation} />
     </View>
     {constellation.enabled && !panel && <View testID="group-constellation-info"
-      style={{position:'absolute',left:infoLeft+constellationGutter,bottom:infoBottom,width:infoWidth-2*constellationGutter,maxHeight:Math.max(64,Math.min(height*.3,246*s,height-recordsTop-infoBottom-12)),padding:4,overflow:'hidden'}}
+      style={{position:'absolute',left:constellationLeft,bottom:infoBottom,width:constellationWidth,maxHeight:Math.max(64,Math.min(height*.3,246*s,height-recordsTop-infoBottom-12)),padding:4,overflow:'hidden'}}
       onLayout={event=>constellation.setPanelHeight(event.nativeEvent.layout.height)}>
-      <ConstellationPanelFrame scale={constellationScale} />
+      <ConstellationPanelFrame scale={constellationScale} inset={1.5} stroke="#93939b" />
       <ScrollView nestedScrollEnabled showsVerticalScrollIndicator style={{flexShrink:1,minHeight:0,marginRight:Platform.OS==='web'?8:0}}>
-        <ConstellationPanel scale={constellationScale} drawFrame={false} statuses={constellation.statuses} topic={constellation.topic}
+        <ConstellationPanel scale={constellationScale} drawFrame={false} centerLevelCards statuses={constellation.statuses} topic={constellation.topic}
           countsAvailable={!(topicHealth.missing>0&&topicHealth.classified===0)}
           templateId={constellation.template?.id??null} members={constellation.members}
           emptyTopicText={topicHealth.emptyText}

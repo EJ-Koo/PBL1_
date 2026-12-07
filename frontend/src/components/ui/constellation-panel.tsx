@@ -24,7 +24,7 @@ import {
 import type { DiaryTopic } from '@/lib/special-planet';
 
 /** 모서리를 깎은 얇은 선 틀(퀘스트 버튼과 같은 모양). 크기는 그려진 뒤 잰다. */
-function ChamferFrame({ cut = 10, fill = grayAlpha(0.14), stroke = whiteAlpha(0.55) }: { cut?: number; fill?: string; stroke?: string }) {
+function ChamferFrame({ cut = 10, fill = grayAlpha(0.14), stroke = whiteAlpha(0.55), inset = 0.5 }: { cut?: number; fill?: string; stroke?: string; inset?: number }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   return (
     <View
@@ -34,7 +34,7 @@ function ChamferFrame({ cut = 10, fill = grayAlpha(0.14), stroke = whiteAlpha(0.
       {box.w > 0 && (
         <Svg width={box.w} height={box.h}>
           <Path
-            d={`M${cut + 0.5} .5H${box.w - 0.5}V${box.h - cut - 0.5}L${box.w - cut - 0.5} ${box.h - 0.5}H.5V${cut + 0.5}Z`}
+            d={`M${cut + inset} ${inset}H${box.w - inset}V${box.h - cut - inset}L${box.w - cut - inset} ${box.h - inset}H${inset}V${cut + inset}Z`}
             fill={fill}
             stroke={stroke}
             strokeWidth={1}
@@ -45,8 +45,8 @@ function ChamferFrame({ cut = 10, fill = grayAlpha(0.14), stroke = whiteAlpha(0.
   );
 }
 
-export function ConstellationPanelFrame({ scale }: { scale: number }) {
-  return <ChamferFrame cut={12 * scale} fill="rgba(8,9,16,0.78)" />;
+export function ConstellationPanelFrame({ scale, inset, stroke }: { scale: number; inset?: number; stroke?: string }) {
+  return <ChamferFrame cut={12 * scale} fill="rgba(8,9,16,0.78)" inset={inset} stroke={stroke} />;
 }
 
 /** 하단바 위 전환 버튼: [나의 우주] [별자리 보기] */
@@ -291,6 +291,7 @@ export type ConstellationMember = { id: string; createdAt: number; color: string
 type PanelProps = {
   countsAvailable?: boolean;
   drawFrame?: boolean;
+  centerLevelCards?: boolean;
   intro?: string;
   emptyTopicText?: string;
   scale: number;
@@ -323,6 +324,7 @@ function formatDate(ms: number) {
 export function ConstellationPanel({
   countsAvailable = true,
   drawFrame = true,
+  centerLevelCards = false,
   scale,
   statuses,
   topic,
@@ -450,7 +452,7 @@ export function ConstellationPanel({
 
           {/* 레벨 카드 */}
           {status && countsAvailable && (
-            <ScrollView horizontal showsHorizontalScrollIndicator testID="constellation-level-scroll" style={{marginTop:f(10),flexGrow:0}} contentContainerStyle={[styles.levelRow,{gap:f(8)}]}>
+            <ScrollView horizontal showsHorizontalScrollIndicator testID="constellation-level-scroll" style={{marginTop:f(10),flexGrow:0}} contentContainerStyle={[styles.levelRow,{gap:f(8)},centerLevelCards&&styles.centeredLevelRow]}>
               {status.levels.map((l) => {
                 const selected = l.unlocked && l.template.id === current?.id;
                 return (
@@ -650,6 +652,7 @@ const styles = StyleSheet.create({
   },
   chipText: { color: DesignPaint.ink, fontFamily: DesignFonts.regular, includeFontPadding: false },
   levelRow: { flexDirection: 'row' },
+  centeredLevelRow: { flexGrow: 1, justifyContent: 'center' },
   levelCard: { flexShrink: 0, alignItems: 'center' },
   lockBadge: { position: 'absolute' },
   levelText: { color: DesignPaint.ink, fontFamily: DesignFonts.regular, marginTop: 2, includeFontPadding: false },

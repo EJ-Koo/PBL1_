@@ -117,6 +117,7 @@ for(const width of [390,1440])test(`member diaries, constellation, read-all and 
   const normalLayout=groupUniverseLayout(getResponsiveLayout(width,900,{top:0,bottom:0,left:0,right:0}),1,900);
   assert.ok(constellationInfo.props.style.bottom<normalLayout.infoBottom);
   assert.ok(constellationInfo.props.style.width<=normalLayout.infoWidth);
+  if(width===390) assert.equal(2*constellationInfo.props.style.left+constellationInfo.props.style.width,width);
   assert.ok(constellationInfo.props.children.some(node=>node.type==='ConstellationPanelFrame'));
   assert.equal(f.find('ConstellationPanel').props.drawFrame,false);
   f.find('ConstellationModeToggle').props.onChange(false);

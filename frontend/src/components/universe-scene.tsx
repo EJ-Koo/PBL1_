@@ -860,7 +860,7 @@ const CAMERA_FOV = 50;
 function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<UniverseControls>; onBackgroundPress?: () => void }) {
   const dragging = useRef(false);
   const lastPoint = useRef({ x: 0, y: 0 });
-  const lastPinchDist = useRef<number | null>(null);
+  const wasPinching = useRef(false);
 
   return (
     <mesh
@@ -869,26 +869,18 @@ function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<Univer
       onPointerDown={(e: ThreeEvent<PointerEvent>) => {
         if (Platform.OS === 'web') return;
         const touch = e.nativeEvent as unknown as GestureResponderEvent['nativeEvent'];
-        lastPinchDist.current = touchPinchDistance(touch.touches);
-        dragging.current = lastPinchDist.current === null;
+        wasPinching.current = touchPinchDistance(touch.touches) !== null;
+        dragging.current = true;
         lastPoint.current = { x: touch.pageX, y: touch.pageY };
       }}
       onPointerMove={(e: ThreeEvent<PointerEvent>) => {
         if (Platform.OS === 'web') return;
         const touch = e.nativeEvent as unknown as GestureResponderEvent['nativeEvent'];
-        const distance = touchPinchDistance(touch.touches);
-        const previous = lastPinchDist.current;
-        lastPinchDist.current = distance;
-        if (distance !== null) {
-          if (previous !== null && previous > 0 && distance > 0) {
-            zoomView(controls.current, Math.pow(previous / distance, getRotateSensitivity()));
-          }
-          dragging.current = true;
-          lastPoint.current = { x: touch.pageX, y: touch.pageY };
-          return;
-        }
+        const pinching = touchPinchDistance(touch.touches) !== null;
+        const skipRotation = pinching || wasPinching.current;
+        wasPinching.current = pinching;
         if (!dragging.current) return;
-        if (previous !== null) {
+        if (skipRotation) {
           lastPoint.current = { x: touch.pageX, y: touch.pageY };
           return;
         }
@@ -900,12 +892,12 @@ function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<Univer
       onPointerUp={(e: ThreeEvent<PointerEvent>) => {
         const touch = e.nativeEvent as unknown as GestureResponderEvent['nativeEvent'];
         const remaining = touch.touches?.[0];
-        lastPinchDist.current = touchPinchDistance(touch.touches);
+        wasPinching.current = touchPinchDistance(touch.touches) !== null;
         dragging.current = !!remaining;
         if (remaining) lastPoint.current = { x: remaining.pageX, y: remaining.pageY };
       }}
       onPointerOut={() => {
-        lastPinchDist.current = null;
+        wasPinching.current = false;
         dragging.current = false;
       }}
     >
@@ -1712,6 +1704,21 @@ export function UniverseCanvas({
   unreadIds?: readonly string[];
 }) {
   const container = useRef<View>(null);
+  const pinchDistance = useRef<number | null>(null);
+  const readPinch = (event: GestureResponderEvent, moving: boolean) => {
+    const previous = pinchDistance.current;
+    const distance = touchPinchDistance(event.nativeEvent.touches);
+    pinchDistance.current = distance;
+    if (moving && previous && distance) {
+      zoomView(controlsFor(sceneKey ?? 'home'), Math.pow(previous / distance, getRotateSensitivity()));
+    }
+  };
+  const nativePinchHandlers = Platform.OS === 'web' ? {} : {
+    onTouchStartCapture: (event: GestureResponderEvent) => readPinch(event, false),
+    onTouchMoveCapture: (event: GestureResponderEvent) => readPinch(event, true),
+    onTouchEndCapture: (event: GestureResponderEvent) => readPinch(event, false),
+    onTouchCancelCapture: () => { pinchDistance.current = null; },
+  };
   useEffect(() => {
     if (Platform.OS !== 'web' || !container.current) return;
     const controls = controlsFor(sceneKey ?? 'home');
@@ -1732,7 +1739,7 @@ export function UniverseCanvas({
     };
   }, [sceneKey]);
   return (
-    <View ref={container} style={{ flex: 1 }} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
+    <View ref={container} style={{ flex: 1 }} {...nativePinchHandlers} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
       {/* 시야각 50도(기본 75도): 화면 가장자리 행성이 타원처럼 늘어나는 왜곡과 가까운 행성만 크게 보이는 차이를 줄인다 */}
       <Canvas style={{ flex: 1 }} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>
         <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput} smash={smash}
