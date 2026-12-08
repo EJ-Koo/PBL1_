@@ -147,8 +147,10 @@ export type ApiPersonalConstellation = {
   planet_ids: string[];
   required_planets: number;
   source_diary_count: number | null;
-  /** llm = AI가 그린 모양, catalog = 기본 도안으로 대체 */
+  /** catalog = 도안 라이브러리(지금 방식), llm = 예전에 AI가 직접 그린 모양 */
   shape_source: 'llm' | 'catalog' | null;
+  /** [2026-12-07] 예전 방식으로 만든 별자리 → 또렷한 도안으로 한 번 다시 그릴 수 있다(서버가 예전 버전이면 없음) */
+  can_redraw?: boolean;
   created_at: string | null;
   completed_at: string | null;
   attempts_left: number;
@@ -191,6 +193,18 @@ export async function apiCreatePersonalConstellation(accessToken: string, topic:
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw errorFrom(res, data, '나만의 별자리를 만들지 못했습니다.');
+  return data as ApiPersonalConstellation;
+}
+
+/** [2026-12-07] 예전 방식으로 만든 나만의 별자리의 모양만 다시 그린다(이름·설명·행성은 그대로, 일기를 다시 보내지 않는다). */
+export async function apiRedrawPersonalConstellation(accessToken: string, topic: DiaryTopic) {
+  const res = await fetch(`${API_BASE_URL}/constellations/personal/redraw`, {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: JSON.stringify({ topic }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw errorFrom(res, data, '별자리를 다시 그리지 못했습니다.');
   return data as ApiPersonalConstellation;
 }
 

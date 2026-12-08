@@ -170,6 +170,7 @@ function PersonalBox({
   topicLabel,
   scale,
   onCreate,
+  onRedraw,
 }: {
   personal: PersonalStatus;
   busy: boolean;
@@ -177,13 +178,14 @@ function PersonalBox({
   topicLabel: string;
   scale: number;
   onCreate: () => void;
+  onRedraw?: () => void;
 }) {
   const f = (n: number) => n * scale;
   const { state, count, required, remaining, data } = personal;
   const text = [styles.boxText, { fontSize: f(12), lineHeight: f(18) }];
-  const button = (label: string, testID: string) => (
+  const button = (label: string, testID: string, onPress: () => void = onCreate) => (
     <TouchableOpacity
-      onPress={onCreate}
+      onPress={onPress}
       disabled={busy}
       accessibilityRole="button"
       accessibilityState={{ disabled: busy }}
@@ -211,7 +213,7 @@ function PersonalBox({
     body = (
       <>
         <Text style={text}>
-          {topicLabel} 기록이 {count}개 모였어요. AI가 기록을 분석해 세상에 하나뿐인 별자리를 만들어요.
+          {topicLabel} 기록이 {count}개 모였어요. AI가 기록을 분석해 이 기록을 닮은 나만의 별자리를 만들어요.
         </Text>
         {button('나만의 별자리 생성하기', 'personal-generate')}
       </>
@@ -265,10 +267,13 @@ function PersonalBox({
     body = (
       <>
         {!!data.description && <Text style={text}>{data.description}</Text>}
-        {data.shape_source === 'catalog' && (
-          <Text style={[styles.boxNote, { fontSize: f(11), lineHeight: f(16), marginTop: f(4) }]}>
-            AI가 그린 모양이 검사를 통과하지 못해, 콘셉트와 가장 가까운 기본 도안으로 만들었어요.
-          </Text>
+        {data.can_redraw && onRedraw && (
+          <>
+            <Text style={[styles.boxNote, { fontSize: f(11), lineHeight: f(16), marginTop: f(4) }]}>
+              별자리 모양을 더 또렷한 도안으로 다시 그릴 수 있어요. 이름과 행성은 그대로예요.
+            </Text>
+            {button('또렷한 모양으로 다시 그리기', 'personal-redraw', onRedraw)}
+          </>
         )}
       </>
     );
@@ -307,6 +312,8 @@ type PanelProps = {
   /** 생성 요청을 보내는 중(버튼 중복 클릭 막기) */
   personalBusy?: boolean;
   onCreatePersonal?: () => void;
+  /** [2026-12-07] 예전 방식으로 만든 별자리의 모양만 다시 그리기 */
+  onRedrawPersonal?: () => void;
 };
 
 function formatDate(ms: number) {
@@ -334,6 +341,7 @@ export function ConstellationPanel({
   personal = null,
   personalBusy = false,
   onCreatePersonal,
+  onRedrawPersonal,
 }: PanelProps) {
   const status = statuses.find((s) => s.topic === topic) ?? null;
   const personalReady = personal?.state === 'ready' ? personal.template : null;
@@ -575,6 +583,7 @@ export function ConstellationPanel({
               topicLabel={status?.label ?? ''}
               scale={scale}
               onCreate={onCreatePersonal}
+              onRedraw={onRedrawPersonal}
             />
           )}
 

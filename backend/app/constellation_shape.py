@@ -252,6 +252,7 @@ class Stroke:
     closed: bool
     role: str = "outline"
     part: str = ""
+    min_pts: int = 0  # 이 획에 꼭 놓을 행성 수(작은 원·호가 삼각형으로 뭉개지지 않게). 0 = 기본(닫힌 획 3, 열린 획 2)
     cum: list[float] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -338,7 +339,7 @@ def _corners(st: Stroke, h: float = 0.07) -> list[tuple[float, float]]:
 
 
 # ---------------------------------------------------------------------------- 정규화
-def _normalize_strokes(raw: list[tuple[list[P], bool, str, str]], keypoints: list[tuple[str, P]]):
+def _normalize_strokes(raw: list[tuple[list[P], bool, str, str, int]], keypoints: list[tuple[str, P]]):
     xs = [p[0] for pts, *_ in raw for p in pts]
     ys = [p[1] for pts, *_ in raw for p in pts]
     if not xs:
@@ -351,7 +352,7 @@ def _normalize_strokes(raw: list[tuple[list[P], bool, str, str]], keypoints: lis
     def tf(p: P) -> P:
         return ((p[0] - cx) / half, -(p[1] - cy) / half)  # SVG 는 y 가 아래 → 위로 뒤집는다
 
-    strokes = [Stroke([tf(p) for p in pts], closed, role, part) for pts, closed, role, part in raw]
+    strokes = [Stroke([tf(p) for p in pts], closed, role, part, min_pts) for pts, closed, role, part, min_pts in raw]
     kps = [(name, tf(p)) for name, p in keypoints]
     return strokes, kps
 
@@ -447,6 +448,10 @@ class _Sampler:
             self.min_dist = max(MIN_DIST_FLOOR, self.min_dist * 0.88)
 
 
+def _need(st: Stroke) -> int:
+    return max(3 if st.closed else 2, st.min_pts)
+
+
 def sample_shape(
     strokes: list[Stroke], keypoints: list[tuple[str, P]], n: int = REQUIRED_POINTS
 ) -> tuple[list[list[float]], list[list[int]], dict]:
@@ -484,17 +489,16 @@ def sample_shape(
             break
         sm.add(si, s, prio, kind)
 
-    # 3) 닫힌 획은 최소 3점
+    # 3) 획마다 최소 점 수(닫힌 획 3, 도안이 정한 min_pts) — 가장 긴 빈 구간의 가운데부터 채운다
     for si, st in enumerate(strokes):
-        if st.closed:
-            have = sm.on(si)
-            if not have:
-                sm.add(si, 0.0, 1.0, "fill", force=True)
-            while len(sm.on(si)) < 3:
-                pts = sm.on(si)
-                g = [(b.s - a.s, (a.s + b.s) / 2) for a, b in zip(pts, pts[1:])]
+        if st.closed and not sm.on(si):
+            sm.add(si, 0.0, 1.0, "fill", force=True)
+        while len(sm.on(si)) < _need(st):
+            pts = sm.on(si)
+            g = [(b.s - a.s, (a.s + b.s) / 2) for a, b in zip(pts, pts[1:])]
+            if st.closed:
                 g.append((st.length - pts[-1].s + pts[0].s, pts[-1].s + (st.length - pts[-1].s + pts[0].s) / 2))
-                sm.add(si, max(g)[1], 1.0, "fill", force=True)
+            sm.add(si, max(g)[1], 1.0, "fill", force=True)
 
     # 4) 남은 개수 채우기
     while sm.unique() < n:
@@ -506,8 +510,7 @@ def sample_shape(
         removable = []
         for k, q in enumerate(sm.sel):
             st = strokes[q.stroke]
-            minimum = 3 if st.closed else 2
-            if q.kind == "end" or len(sm.on(q.stroke)) <= minimum:
+            if q.kind == "end" or len(sm.on(q.stroke)) <= _need(st):
                 continue
             removable.append((q.prio, k))
         if not removable:
@@ -700,14 +703,16 @@ def build_constellation(spec: dict, n: int = REQUIRED_POINTS) -> dict:
     if len(raw_strokes) > MAX_STROKES:
         raise ShapeError("too_many_strokes", str(len(raw_strokes)))
     budget = [MAX_COMMANDS]
-    raw: list[tuple[list[P], bool, str, str]] = []
+    raw: list[tuple[list[P], bool, str, str, int]] = []
     for item in raw_strokes:
         if not isinstance(item, dict):
             raise ShapeError("bad_stroke")
         role = "detail" if item.get("role") == "detail" else "outline"
         part = str(item.get("part") or "")[:30]
+        min_pts = item.get("min")
+        min_pts = min(max(min_pts, 0), 12) if isinstance(min_pts, int) else 0
         for pts, closed in parse_path(item.get("d", ""), budget):
-            raw.append((pts, closed or bool(item.get("closed")) and len(pts) >= 3, role, part))
+            raw.append((pts, closed or bool(item.get("closed")) and len(pts) >= 3, role, part, min_pts))
     if len(raw) > MAX_SUBPATHS:
         raise ShapeError("too_many_subpaths")
     keypoints: list[tuple[str, P]] = []
@@ -737,159 +742,9 @@ def build_constellation(spec: dict, n: int = REQUIRED_POINTS) -> dict:
     return {"points": points, "connections": connections, "stats": stats}
 
 
-# ---------------------------------------------------------------------------- 방법 B: 미리 만든 도안
-def _lobed(cx: float, cy: float, r: float, amp: float, lobes: int, steps: int = 60) -> str:
-    pts = []
-    for k in range(steps):
-        t = 2 * math.pi * k / steps
-        rr = r + amp * math.cos(lobes * t)
-        pts.append((cx + rr * math.sin(t), cy - rr * math.cos(t)))
-    return "M " + " L ".join(f"{x:.1f} {y:.1f}" for x, y in pts) + " Z"
-
-
-def _o(d: str, part: str = "") -> dict:
-    return {"part": part, "role": "outline", "closed": True, "d": d}
-
-
-def _det(d: str, part: str = "", closed: bool = False) -> dict:
-    return {"part": part, "role": "detail", "closed": closed, "d": d}
-
-
-# LLM 이 그린 모양을 끝내 쓰지 못할 때 쓰는 도안(콘셉트와 가장 가까운 것). 100×100 캔버스, y 아래.
-CATALOG: dict[str, dict] = {
-    "whale": {
-        "label": "고래",
-        "strokes": [
-            _o("M 6 54 C 8 36 30 28 52 30 C 68 32 78 40 86 46 L 95 33 L 92 50 L 97 64 L 86 56 "
-               "C 76 66 54 72 32 70 C 16 69 6 63 6 54 Z", "몸통"),
-            _det("M 34 66 L 42 82 L 50 68", "지느러미"),
-            _det("M 12 16 C 16 22 20 26 22 32 C 24 26 28 22 34 16", "물줄기"),
-        ],
-        "keypoints": [{"name": "머리", "x": 6, "y": 54}, {"name": "꼬리 위", "x": 95, "y": 33},
-                      {"name": "꼬리 아래", "x": 97, "y": 64}],
-    },
-    "fish": {
-        "label": "물고기",
-        "strokes": [
-            _o("M 8 50 C 24 26 54 24 72 46 L 94 28 L 88 50 L 94 72 L 72 54 C 54 76 24 74 8 50 Z", "몸통"),
-            _det("M 30 36 C 35 45 35 55 30 64", "아가미"),
-            _det("M 42 29 L 52 14 L 62 33", "등지느러미"),
-        ],
-        "keypoints": [{"name": "입", "x": 8, "y": 50}, {"name": "꼬리 위", "x": 94, "y": 28},
-                      {"name": "꼬리 아래", "x": 94, "y": 72}],
-    },
-    "bird": {
-        "label": "새",
-        "strokes": [
-            _o("M 6 46 L 20 40 C 32 32 50 34 60 42 L 90 30 L 80 48 L 94 60 L 62 56 C 50 66 30 64 22 54 Z", "몸통"),
-            _det("M 34 40 C 40 26 50 14 66 8 C 62 24 58 34 54 42", "날개"),
-        ],
-        "keypoints": [{"name": "부리", "x": 6, "y": 46}, {"name": "날개 끝", "x": 66, "y": 8},
-                      {"name": "꼬리", "x": 92, "y": 44}],
-    },
-    "cat": {
-        "label": "고양이",
-        "strokes": [
-            _o("M 30 94 C 20 80 20 62 30 52 C 25 44 25 34 30 26 L 28 6 L 41 19 C 47 17 53 17 59 19 L 72 6 "
-               "L 70 26 C 75 34 75 44 70 52 C 80 62 80 80 70 94 Z", "몸"),
-            _det("M 70 90 C 86 88 94 74 86 60", "꼬리"),
-        ],
-        "keypoints": [{"name": "왼쪽 귀", "x": 28, "y": 6}, {"name": "오른쪽 귀", "x": 72, "y": 6}],
-    },
-    "tree": {
-        "label": "나무",
-        "strokes": [
-            _o("M 50 66 C 30 70 12 60 16 44 C 8 30 22 12 40 15 C 46 3 64 5 66 17 C 82 14 94 30 86 46 "
-               "C 92 62 70 70 50 66 Z", "수관"),
-            _det("M 44 66.5 L 42 96", "줄기"),
-            _det("M 56 66.5 L 58 96", "줄기"),
-        ],
-        "keypoints": [{"name": "꼭대기", "x": 55, "y": 6}],
-    },
-    "flower": {
-        "label": "꽃",
-        "strokes": [
-            _o(_lobed(50, 32, 22, 13, 5), "꽃잎"),
-            _det("M 50 54 L 50 97", "줄기"),
-            _det("M 50 84 C 58 72 72 70 82 72 C 76 84 64 88 50 84 Z", "잎", True),
-        ],
-        # 꽃잎 끝 5개(반지름이 가장 큰 곳)
-        "keypoints": [{"name": f"꽃잎{k + 1}", "x": 50 + 35 * math.sin(2 * math.pi * k / 5),
-                       "y": 32 - 35 * math.cos(2 * math.pi * k / 5)} for k in range(5)],
-    },
-    "house": {
-        "label": "집",
-        "strokes": [
-            _o("M 12 50 L 50 14 L 88 50 L 77 50 L 77 92 L 23 92 L 23 50 Z", "지붕과 벽"),
-            _det("M 42 92 L 42 70 L 58 70 L 58 92", "문"),
-            _det("M 30 58 L 38 58 L 38 66 L 30 66 Z", "창문", True),
-            _det("M 64 34 L 64 20 L 72 20 L 72 41", "굴뚝"),
-        ],
-        "keypoints": [{"name": "지붕 꼭대기", "x": 50, "y": 14}],
-    },
-    "sailboat": {
-        "label": "돛단배",
-        "strokes": [
-            _o("M 10 70 L 90 70 L 76 88 L 24 88 Z", "배"),
-            _o("M 50 8 L 50 64 L 16 64 Z", "큰 돛"),
-            _o("M 60 20 L 60 62 L 84 62 Z", "작은 돛"),
-        ],
-        "keypoints": [{"name": "돛대 끝", "x": 50, "y": 8}],
-    },
-    "cup": {
-        "label": "찻잔",
-        "strokes": [
-            _o("M 20 36 L 74 36 L 68 90 L 26 90 Z", "잔"),
-            _det("M 72 48 C 94 48 94 78 69 78", "손잡이"),
-            _det("M 36 28 C 30 20 42 14 36 4", "김"),
-            _det("M 56 28 C 50 20 62 14 56 4", "김"),
-        ],
-        "keypoints": [],
-    },
-    "bread": {
-        "label": "빵",
-        "strokes": [
-            _o("M 8 76 C 4 52 18 32 40 28 C 54 20 74 22 84 34 C 96 42 96 64 92 76 Z", "빵"),
-            _det("M 28 40 L 40 56", "칼집"),
-            _det("M 48 32 L 60 50", "칼집"),
-            _det("M 68 32 L 78 48", "칼집"),
-        ],
-        "keypoints": [],
-    },
-    "sneaker": {
-        "label": "운동화",
-        "strokes": [
-            _o("M 6 80 L 6 60 C 6 50 14 46 24 46 L 34 28 C 40 22 50 24 54 32 L 62 46 C 76 50 90 54 96 66 "
-               "L 96 80 Z", "신발"),
-            _det("M 32 38 L 46 40 L 38 46 L 52 48", "끈"),
-        ],
-        "keypoints": [{"name": "앞코", "x": 96, "y": 70}, {"name": "뒤꿈치", "x": 6, "y": 80}],
-    },
-    "robot": {
-        "label": "로봇",
-        "strokes": [
-            _o("M 26 42 L 74 42 L 74 80 L 26 80 Z", "몸"),
-            _o("M 32 10 L 68 10 L 68 34 L 32 34 Z", "머리"),
-            _det("M 26 50 L 8 68", "왼팔"),
-            _det("M 74 50 L 92 68", "오른팔"),
-            _det("M 38 80 L 38 97", "왼다리"),
-            _det("M 62 80 L 62 97", "오른다리"),
-        ],
-        "keypoints": [],
-    },
-    "balloon": {
-        "label": "열기구",
-        "strokes": [
-            _o("M 50 4 C 78 4 88 30 76 50 L 60 66 L 40 66 L 24 50 C 12 30 22 4 50 4 Z", "풍선"),
-            _o("M 40 80 L 60 80 L 58 94 L 42 94 Z", "바구니"),
-            _det("M 40 66 L 40 80", "줄"),
-            _det("M 60 66 L 60 80", "줄"),
-        ],
-        "keypoints": [{"name": "꼭대기", "x": 50, "y": 4}],
-    },
-}
-
-CATALOG_KEYS = list(CATALOG.keys())
+# ---------------------------------------------------------------------------- 도안 라이브러리
+# [2026-12-07] 도안은 constellation_catalog.py 로 옮기고 종류를 늘렸다(LLM 은 도안을 고르기만 한다).
+from app.constellation_catalog import CATALOG, CATALOG_KEYS  # noqa: E402
 
 
 def build_from_catalog(key: str, n: int = REQUIRED_POINTS) -> dict:
