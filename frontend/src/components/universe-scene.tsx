@@ -1274,7 +1274,13 @@ export function UniverseScene({
   }, [origins]);
   const focusedIds = useMemo(() => starFocusIds(entries,topicFilter,constellation?.memberIds,authorFilter),[entries,topicFilter,constellation,authorFilter]);
   const aspect = size.width / Math.max(size.height, 1);
-  const shapeKey = constellation ? `${constellation.template.id}|${constellation.memberIds.join(',')}` : '';
+  // [2026-12-07] 나만의 별자리는 id 가 같아도 모양(좌표)이 바뀔 수 있다('또렷한 모양으로 다시 그리기') → 좌표도 키에 넣는다
+  const shapeTemplate = constellation?.template;
+  const shapeSig = useMemo(
+    () => (shapeTemplate ? shapeTemplate.points.map((p) => `${p[0]},${p[1]}`).join(';') : ''),
+    [shapeTemplate]
+  );
+  const shapeKey = constellation ? `${constellation.template.id}|${shapeSig}|${constellation.memberIds.join(',')}` : '';
   const insetKey = constellation
     ? [constellation.insets.top, constellation.insets.bottom, constellation.insets.left, constellation.insets.right, aspect].map((v) => v.toFixed(3)).join('|')
     : '';

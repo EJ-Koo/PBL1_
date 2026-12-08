@@ -16,11 +16,12 @@ import pytest
 from fastapi import BackgroundTasks, HTTPException, Response
 from postgrest.exceptions import APIError
 
+from app import constellation_catalog as catalog
 from app import constellation_llm as cl
 from app import constellation_shape as cs
 from app import llm_client
 from app.routers import constellations as router
-from app.schemas.constellation import PersonalConstellationCreate
+from app.schemas.constellation import PersonalConstellationCreate, PersonalConstellationRedraw
 
 USER_A = "aaaaaaaa-0000-4000-8000-000000000001"
 USER_B = "bbbbbbbb-0000-4000-8000-000000000002"
@@ -114,20 +115,16 @@ CONCEPT = {
     "description": "당신의 여행 기록에는 바다와 관련된 소중한 순간들이 많이 담겨 있습니다.",
     "reason": "바다·해변·파도가 반복해서 나와 바다를 대표하는 고래를 골랐습니다.",
     "keywords": ["바다", "해변", "여행", "파도"],
-    "visual_features": ["머리", "꼬리 지느러미", "가슴 지느러미", "물줄기"],
-    "closest_shape": "whale",
+    "shape": "whale",
 }
-SHAPE = {"view": "side view", "strokes": cs.CATALOG["whale"]["strokes"], "keypoints": cs.CATALOG["whale"]["keypoints"]}
-BAD_SHAPE = {"view": "x", "strokes": [{"part": "선", "role": "outline", "closed": False, "d": "M 0 0 L 100 0"}],
-             "keypoints": []}
 
 
 class FakeLLM:
-    def __init__(self, shapes=None, fail: Exception | None = None):
+    def __init__(self, fail: Exception | None = None, pick: str = "pot"):
         self.calls: list[str] = []
         self.users: list[str] = []
-        self.shapes = list(shapes or [SHAPE])
         self.fail = fail
+        self.pick = pick
 
     def __call__(self, *, purpose, system, user, schema_name, schema, usage, max_output_tokens=None, log_tag=""):
         self.calls.append(purpose)
@@ -141,7 +138,9 @@ class FakeLLM:
                     "visual_objects": ["고래"]}
         if purpose == "constellation_concept":
             return copy.deepcopy(CONCEPT)
-        return copy.deepcopy(self.shapes.pop(0) if len(self.shapes) > 1 else self.shapes[0])
+        if purpose == "constellation_pick":
+            return {"shape": self.pick}
+        raise AssertionError(f"unexpected llm call: {purpose}")
 
 
 @pytest.fixture()
@@ -202,14 +201,16 @@ def test_30_diaries_generate_once_and_save(env):
     assert res.status_code == 202 and out["status"] == "pending" and out["stage"] == "queued"
     assert llm.calls == []  # 응답 후 백그라운드에서만 호출
     _run(bg)
-    assert llm.calls == ["constellation_concept", "constellation_shape"]
+    assert llm.calls == ["constellation_concept"]  # 모양은 LLM 이 그리지 않는다(도안 라이브러리)
     row = _row(db, USER_A)
-    assert row["status"] == "ready" and row["stage"] == "done" and row["shape_source"] == "llm"
+    assert row["status"] == "ready" and row["stage"] == "done" and row["shape_source"] == "catalog"
+    assert row["generation_version"] == "v2" and row["analysis"]["stats"]["catalog_key"] == "whale"
+    assert row["points"] == cs.build_from_catalog("whale")["points"]
     assert len(row["points"]) == 30 and cs.validate_constellation(row["points"], row["connections"]) == []
     oldest = sorted(diaries, key=lambda d: (d["created_at"], d["id"]))[:30]
     assert row["planet_ids"] == [d["id"] for d in oldest]  # 생성 당시 오래된 순 30개
     assert row["source_diary_count"] == 31
-    assert row["usage"]["calls"] == 2 and row["usage"]["input_tokens"] == 2000
+    assert row["usage"]["calls"] == 1 and row["usage"]["input_tokens"] == 1000
     assert row["name"] == "푸른 고래 별자리"
 
 
@@ -276,27 +277,88 @@ def test_llm_error_marks_failed_then_retry_succeeds(env, monkeypatch):
     assert _row(db, USER_A)["status"] == "ready" and _row(db, USER_A)["attempts"] == 2
 
 
-def test_invalid_shape_twice_falls_back_to_catalog(env):
+def test_shape_outside_the_library_fails_generation(env, monkeypatch):
     db, llm = env
-    llm.shapes = [BAD_SHAPE, BAD_SHAPE]
+    bad = copy.deepcopy(CONCEPT) | {"shape": "<svg onload=x>"}
+    monkeypatch.setattr(cl.llm_client, "chat_json", lambda **k: (llm(**k), copy.deepcopy(bad))[1])
     _seed(db, USER_A, "travel", 30)
     _, bg, _ = _post(USER_A)
     _run(bg)
     row = _row(db, USER_A)
-    assert llm.calls == ["constellation_concept", "constellation_shape", "constellation_shape"]
-    assert row["status"] == "ready" and row["shape_source"] == "catalog"
-    assert row["analysis"]["stats"]["catalog_key"] == "whale"
-    assert cs.validate_constellation(row["points"], row["connections"]) == []
+    assert row["status"] == "failed" and row["error_code"] == "bad_concept" and row.get("points") is None
 
 
-def test_shape_retry_gets_validator_feedback(env):
+# ---------------------------------------------------------------------------- 예전(v1) 별자리 다시 그리기
+def _old_row(db, user, concept="acoustic guitar", label="통기타", topic="other"):
+    built = cs.build_from_catalog("balloon")  # 예전에 저장된 (알아보기 어려운) 모양을 대신하는 값
+    row = {
+        "id": str(uuid.uuid4()), "user_id": user, "topic": topic, "status": "ready", "stage": "done",
+        "run_id": str(uuid.uuid4()), "attempts": 1, "name": f"{label} 별자리", "concept": concept, "shape_label": label,
+        "description": "설명", "reason": "이유", "keywords": ["연습"], "analysis": {"stats": {"strokes": 5}},
+        "points": built["points"], "connections": built["connections"],
+        "planet_ids": [f"d{i}" for i in range(30)], "required_planets": 30, "source_diary_count": 31,
+        "shape_source": "llm", "generation_version": "v1",
+    }
+    db.tables.setdefault(router.TABLE, []).append(row)
+    return copy.deepcopy(row)
+
+
+def test_old_constellation_is_redrawn_from_the_library_without_llm(env):
     db, llm = env
-    llm.shapes = [BAD_SHAPE, SHAPE]
-    _seed(db, USER_A, "travel", 30)
-    _, bg, _ = _post(USER_A)
-    _run(bg)
-    assert _row(db, USER_A)["shape_source"] == "llm"
-    assert "rejected by the validator" in llm.users[-1]
+    before = _old_row(db, USER_A)
+    assert router.list_personal(user_id=USER_A)[0]["can_redraw"] is True
+    out = router.redraw_personal(PersonalConstellationRedraw(topic="other"), user_id=USER_A)
+    assert llm.calls == []  # 이름으로 같은 사물의 도안을 찾았다 → LLM·일기 전송 없음
+    assert out["points"] == cs.build_from_catalog("guitar")["points"] and out["points"] != before["points"]
+    assert out["can_redraw"] is False and out["shape_source"] == "catalog"
+    row = _row(db, USER_A, "other")
+    assert row["generation_version"] == "v2" and row["analysis"]["stats"]["catalog_key"] == "guitar"
+    for key in ("name", "shape_label", "description", "planet_ids", "keywords", "run_id", "attempts"):
+        assert row[key] == before[key], key  # 모양만 바뀐다
+    again = router.redraw_personal(PersonalConstellationRedraw(topic="other"), user_id=USER_A)
+    assert again["points"] == out["points"] and llm.calls == []  # 한 번만
+
+
+def test_redraw_of_unknown_object_asks_llm_with_the_name_only(env):
+    db, llm = env
+    _seed(db, USER_A, "other", 30, text="비밀스러운 일기 본문")
+    _old_row(db, USER_A, concept="telescope", label="망원경")
+    out = router.redraw_personal(PersonalConstellationRedraw(topic="other"), user_id=USER_A)
+    assert llm.calls == ["constellation_pick"]
+    assert "telescope" in llm.users[0] and "비밀스러운" not in llm.users[0] and USER_A not in llm.users[0]
+    assert out["points"] == cs.build_from_catalog("pot")["points"] and out["shape_label"] == "냄비"
+
+
+def test_redraw_llm_failure_keeps_the_old_shape(env):
+    db, llm = env
+    before = _old_row(db, USER_A, concept="telescope", label="망원경")
+    llm.fail = llm_client.LLMError("server", "HTTP 500", retryable=True)
+    with pytest.raises(HTTPException) as err:
+        router.redraw_personal(PersonalConstellationRedraw(topic="other"), user_id=USER_A)
+    assert err.value.status_code == 503
+    row = _row(db, USER_A, "other")
+    assert row["points"] == before["points"] and row["generation_version"] == "v1"
+
+
+def test_redraw_needs_a_ready_constellation_of_the_same_user(env):
+    db, _ = env
+    _old_row(db, USER_A)
+    with pytest.raises(HTTPException) as err:
+        router.redraw_personal(PersonalConstellationRedraw(topic="other"), user_id=USER_B)
+    assert err.value.status_code == 404
+
+
+def test_alias_matching():
+    assert catalog.match_alias("acoustic guitar", "통기타") == "guitar"
+    assert catalog.match_alias("rice cooker", "밥솥") == "pot"
+    assert catalog.match_alias("cart", "카트") is None  # car 가 cart 에 맞지 않는다
+    assert catalog.match_alias("telescope", "망원경") is None
+
+
+def test_topic_shapes_skip_fixed_templates():
+    assert "tree" not in catalog.keys_for_topic("rest_daily") and "tree" in catalog.keys_for_topic("travel")
+    assert "flower" not in cl.concept_schema("relationship")["properties"]["shape"]["enum"]
+    assert len(catalog.CATALOG_KEYS) >= 50
 
 
 def test_more_diaries_later_keep_the_same_constellation(env):
@@ -439,11 +501,15 @@ def test_redact_hides_contact_details():
 
 def test_clean_concept_limits_and_name_suffix():
     raw = copy.deepcopy(CONCEPT) | {"name": "아주아주아주아주 긴 바다 고래 이야기", "keywords": ["a"] * 20,
-                                    "concept": "Whale<script>", "closest_shape": "unknown"}
-    out = cl.clean_concept(raw)
+                                    "concept": "Whale<script>"}
+    out = cl.clean_concept(raw, "travel")
     assert out["name"].endswith("별자리") and len(out["name"]) <= 20
-    assert out["concept"] == "whalescript" and out["closest_shape"] == "balloon"
+    assert out["concept"] == "whalescript" and out["shape"] == "whale"
     assert len(out["keywords"]) == 1
+    with pytest.raises(cl.GenerationError):
+        cl.clean_concept(raw | {"shape": "unknown"}, "travel")
+    with pytest.raises(cl.GenerationError):
+        cl.clean_concept(raw | {"shape": "tree"}, "rest_daily")  # 그 주제의 고정형 별자리와 같은 사물
 
 
 def test_unsafe_concept_is_rejected(monkeypatch):
@@ -483,9 +549,8 @@ def test_build_keeps_features_and_spacing():
     out = cs.build_from_catalog("whale")
     pts = out["points"]
     assert len(pts) == 30 and cs.validate_constellation(pts, out["connections"]) == []
-    # 꼬리 위·아래 끝(특징점)이 실제 행성 자리로 남는다: 정규화 좌표에서 가장 오른쪽 위/아래 근처
-    right = sorted(pts, key=lambda p: -p[0])[:4]
-    assert any(p[1] > 0.25 for p in right) and any(p[1] < -0.05 for p in right)
+    # 꼬리 끝(특징점)이 실제 행성 자리로 남는다: 정규화 좌표에서 가장 오른쪽 위
+    assert max(pts, key=lambda p: p[0])[1] > 0.6
     assert out["stats"]["keypoints_used"] >= 2
     md = min(math.dist(pts[i][:2], pts[j][:2]) for i in range(30) for j in range(i + 1, 30))
     assert md >= cs.VALID_MIN_DIST
@@ -495,14 +560,27 @@ def test_connections_follow_strokes_not_index_order():
     out = cs.build_from_catalog("house")
     conns = out["connections"]
     assert len({tuple(sorted(c)) for c in conns}) == len(conns)  # 중복 없음
-    assert any(abs(a - b) > 1 for a, b in conns)  # 순서대로만 잇지 않는다(윤곽 닫기·문·굴뚝 이음점)
+    assert any(abs(a - b) > 1 for a, b in conns)  # 순서대로만 잇지 않는다(윤곽 닫기·문 이음점)
     assert len(conns) <= cs.MAX_LINES
 
 
 @pytest.mark.parametrize("key", cs.CATALOG_KEYS)
 def test_every_catalog_shape_is_valid(key):
     out = cs.build_from_catalog(key)
-    assert cs.validate_constellation(out["points"], out["connections"]) == []
+    assert len(out["points"]) == 30 and cs.validate_constellation(out["points"], out["connections"]) == []
+    spec = cs.CATALOG[key]
+    assert spec["label"] and spec["aliases"] and catalog.match_alias(key.replace("_", " ")) == key
+
+
+def test_min_points_keep_small_circles_round():
+    spec = {"strokes": [
+        {"role": "outline", "closed": True, "d": "M 6 30 L 94 30 L 94 82 L 6 82 Z"},
+        {"role": "detail", "closed": True, "min": 8,
+         "d": "M 50 40 C 59 40 66 47 66 56 C 66 65 59 72 50 72 C 41 72 34 65 34 56 C 34 47 41 40 50 40 Z"},
+    ]}
+    out = cs.build_constellation(spec)
+    inner = [p for p in out["points"] if abs(p[0]) < 0.4 and abs(p[1]) < 0.4]
+    assert len(inner) >= 8
 
 
 def test_validate_reports_problems():
@@ -649,6 +727,6 @@ def test_built_shapes_have_no_point_on_line():
         assert cs.min_clearance(c["points"], c["connections"]) >= cs.ON_LINE_TOL * 0.85, key
 
 
-def test_prompts_ask_for_recognizable_silhouette():
-    assert "원·사각형 하나로만" in cl.concept_system("relationship")
-    assert "must not run alongside" in cl.SHAPE_SYSTEM
+def test_prompt_lists_library_shapes_only():
+    prompt = cl.concept_system("relationship")
+    assert "guitar(기타)" in prompt and "flower(" not in prompt

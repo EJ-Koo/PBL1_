@@ -61,6 +61,7 @@ import {
 import {
   apiCreatePersonalConstellation,
   apiListPersonalConstellations,
+  apiRedrawPersonalConstellation,
   type ApiPersonalConstellation,
 } from '@/lib/api';
 import { reduceHomeOverlay } from '@/lib/home-overlay';
@@ -241,6 +242,20 @@ export default function HomeScreen() {
       setPersonalBusy(false);
     }
   }, [consentTopic, accessToken, personalBusy, refreshPersonal]);
+  // [2026-12-07] 예전 방식으로 만든 별자리의 모양만 또렷한 도안으로 다시 그린다(동의·일기 전송 없음, 이름·행성 그대로)
+  const redrawPersonal = useCallback(async () => {
+    const topic = constellationTopic;
+    if (!topic || !accessToken || personalBusy) return;
+    setPersonalBusy(true);
+    try {
+      const pc = await apiRedrawPersonalConstellation(accessToken, topic);
+      setPersonalList((prev) => ({ ...prev, [topic]: pc }));
+    } catch (e) {
+      showMessage('나만의 별자리', e instanceof Error ? e.message : '별자리를 다시 그리지 못했습니다.');
+    } finally {
+      setPersonalBusy(false);
+    }
+  }, [constellationTopic, accessToken, personalBusy]);
   // 패널 위치: 폰은 하단바 위(가로 전체), 넓은 화면은 왼쪽 아래에 붙여 별자리가 오른쪽 넓은 영역을 쓰게 한다
   const { width: windowWidth } = useWindowDimensions();
   const panelBox = responsive.wide
@@ -551,6 +566,7 @@ export default function HomeScreen() {
                 personal={constellationTopic ? personalStatuses[constellationTopic] : null}
                 personalBusy={personalBusy}
                 onCreatePersonal={() => constellationTopic && setConsentTopic(constellationTopic)}
+                onRedrawPersonal={redrawPersonal}
               />
             </View>
           )}

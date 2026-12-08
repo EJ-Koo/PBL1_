@@ -4,6 +4,9 @@ GET  /constellations/personal          내 개인화 별자리 목록(주제별 
 POST /constellations/personal          {topic, consent} — 사용자가 '나만의 별자리 생성하기'를 눌렀을 때만.
                                         서버가 그 주제 일기 수를 다시 세고(30개 이상), 이미 만들었거나 만드는 중이면
                                         LLM 을 다시 부르지 않고 저장된 행을 돌려준다.
+POST /constellations/personal/redraw   {topic} — [2026-12-07] 예전 방식(v1, LLM 이 직접 그린 모양)으로 만든 별자리를
+                                        같은 사물의 도안으로 다시 그린다. 이름·설명·구성 행성은 그대로, 모양(좌표·연결선)만
+                                        바뀐다. 일기를 다시 보내지 않으며 별자리마다 한 번만 된다(다시 그리면 v2 가 된다).
 
 중복 호출 방지
     - personal_constellations 의 (user_id, topic) 고유 제약 → 같은 주제는 한 행만 생긴다.
@@ -26,11 +29,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from postgrest.exceptions import APIError
 
 from app import ai_client, constellation_llm, llm_client
+from app import constellation_shape
 from app.config import settings
 from app.db import supabase
 from app.dependencies import get_current_user_id
 from app.routers.diaries import is_missing_column, mark_topic_column_missing, topic_column_ready
-from app.schemas.constellation import PersonalConstellation, PersonalConstellationCreate
+from app.schemas.constellation import PersonalConstellation, PersonalConstellationCreate, PersonalConstellationRedraw
 from app.schemas.diary import Topic
 
 logger = logging.getLogger(__name__)
@@ -108,6 +112,8 @@ def _public(row: dict) -> dict:
         "required_planets": int(row.get("required_planets") or settings.personal_constellation_threshold),
         "source_diary_count": row.get("source_diary_count"),
         "shape_source": row.get("shape_source") if ready else None,
+        # 예전 방식으로 만든 별자리 → '또렷한 모양으로 다시 그리기'를 한 번 할 수 있다
+        "can_redraw": ready and row.get("generation_version") != constellation_llm.GENERATION_VERSION,
         "created_at": row.get("created_at"),
         "completed_at": row.get("completed_at"),
         "attempts_left": attempts_left,
@@ -257,6 +263,37 @@ def create_personal(
 
     background.add_task(run_generation, user_id, topic, run_id, claimed["id"], diaries)
     return _public(claimed)
+
+
+@router.post("/personal/redraw", response_model=PersonalConstellation)
+def redraw_personal(body: PersonalConstellationRedraw, user_id: str = Depends(get_current_user_id)):
+    row = _get(user_id, body.topic)
+    if not row or row.get("status") != "ready":
+        raise HTTPException(404, {"code": "not_found", "message": "다시 그릴 별자리가 없어요."})
+    if row.get("generation_version") == constellation_llm.GENERATION_VERSION:
+        return _public(row)  # 이미 새 방식 → 그대로
+    tag = _tag(user_id, body.topic)
+    usage = llm_client.LLMUsage()
+    try:
+        key, same = constellation_llm.redraw_key(row.get("concept") or "", row.get("shape_label") or "", usage, tag)
+        built = constellation_shape.build_from_catalog(key)
+    except llm_client.LLMError as exc:
+        logger.info("personal constellation redraw failed code=%s tag=%s", exc.code, tag)
+        raise HTTPException(503, {"code": exc.code, "message": USER_MESSAGES.get(exc.code, USER_MESSAGES["internal"])})
+    except (constellation_llm.GenerationError, constellation_shape.ShapeError) as exc:
+        logger.info("personal constellation redraw failed code=%s tag=%s", exc.code, tag)
+        raise HTTPException(502, {"code": "internal", "message": USER_MESSAGES["internal"]})
+    analysis = dict(row.get("analysis") or {})
+    analysis["stats"] = dict(analysis.get("stats") or {}) | built["stats"] | {"catalog_key": key, "redrawn_from": "v1"}
+    values = {
+        "points": built["points"], "connections": built["connections"], "shape_source": "catalog",
+        "generation_version": constellation_llm.GENERATION_VERSION, "analysis": analysis,
+    }
+    if not same:  # 같은 사물의 도안이 없어 가장 가까운 도안으로 그렸다 → 모양 이름을 도안에 맞춘다
+        values["shape_label"] = constellation_shape.CATALOG[key]["label"]
+    saved = _cas(row["id"], row["run_id"], "ready", values)
+    logger.info("personal constellation redrawn key=%s same=%s llm_calls=%d saved=%s tag=%s", key, same, usage.calls, bool(saved), tag)
+    return _public(saved[0] if saved else (_get(user_id, body.topic) or row))
 
 
 # ---------------------------------------------------------------------------- 백그라운드 생성
