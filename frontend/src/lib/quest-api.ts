@@ -26,6 +26,7 @@ export type MeteorHit = { day: string; cycle: number; meteor: MeteorId };
 
 export type StarSmashStatus = { day: string; elapsed_ms: number | null; hits: number; destroyed_ids: string[]; round_id: string | null };
 export type StarSmashAction = { start: true } | { day: string; diary_id: string; round_id: string | null };
+export const STAR_SMASH_LASER_TRAVEL_MS = 235;
 
 export async function apiStarSmash(token: string, action?: StarSmashAction): Promise<StarSmashStatus> {
   const response = await apiFetch(`${API_BASE_URL}/me/quests/star-smash`, {

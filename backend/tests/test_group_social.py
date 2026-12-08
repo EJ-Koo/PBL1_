@@ -52,3 +52,9 @@ def test_valid_push_registration_strips_extra_data_and_hashes_proof(monkeypatch)
 def test_read_cursor_overflow_is_rejected():
     with pytest.raises(HTTPException) as error:social.read_chat(G,social.ReadChat(message_id='9223372036854775808'),'me')
     assert error.value.status_code==422
+
+
+def test_like_notification_rpc_uses_verified_identity_and_hides_extra_fields(monkeypatch):
+    db=DB({'count':3,'liked':True,'users':['hidden']});monkeypatch.setattr(social,'supabase',db)
+    assert social.set_heart(G,D,social.Heart(liked=True),'verified')=={'count':3,'liked':True}
+    assert db.calls==[('set_group_diary_heart',{'p_user':'verified','p_group':str(G),'p_diary':str(D),'p_liked':True})]

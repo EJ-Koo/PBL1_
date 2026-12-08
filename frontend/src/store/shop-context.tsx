@@ -13,6 +13,7 @@ import {
   type ShopItem,
 } from '@/lib/shop-api';
 import { authSession } from '@/lib/auth-session';
+import { retryRead } from '@/lib/request-deadline';
 import { readStarterChoice, saveStarterChoice, syncStarterChoice } from '@/lib/starter-cursor';
 import { STARTER_CURSOR_ID, equippedCursor, starterItem, withEquipment } from '@/lib/cursor-items';
 import { asSpecialType } from '@/lib/special-planet';
@@ -48,6 +49,7 @@ type ShopContextValue = {
 };
 
 const EMPTY: ShopItem[] = [];
+const EMPTY_SHOP = { token: null, revision: -1, coins: null, items: EMPTY, resetAllowed: false, catalogLoaded: false };
 
 const ShopContext = createContext<ShopContextValue | null>(null);
 
@@ -56,38 +58,47 @@ const message = (err: unknown, fallback: string) => (err instanceof Error ? err.
 export function ShopProvider({ children }: { children: ReactNode }) {
   const { accessToken, isRestoring, entries, setEntryEffect, setEntrySurface } = useDiary();
   // 받은 값에 "어느 로그인의 값인지"를 같이 저장해, 로그아웃·계정 변경 시 이전 계정 값이 보이지 않게 한다.
-  const [state, setState] = useState<{ token: string | null; coins: number | null; items: ShopItem[]; resetAllowed: boolean }>({
-    token: null,
-    coins: null,
-    items: [],
-    resetAllowed: false,
-  });
+  const [state, setState] = useState<Omit<typeof EMPTY_SHOP, 'token' | 'coins'> & { token: string | null; coins: number | null }>(EMPTY_SHOP);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<{ token: string | null; message: string } | null>(null);
+  const [error, setError] = useState<{ revision: number; message: string } | null>(null);
 
   const [starter, setStarter] = useState<Awaited<ReturnType<typeof readStarterChoice>> | null>(null);
   const owner = authSession.getSnapshot().session?.user_id;
+  const revision = authSession.getRevision();
   const catalogRequest = useRef(0);
+  const walletRequest = useRef(0);
   const fetchAll = useCallback((signal?: AbortSignal) => {
     if (!accessToken || !owner || authSession.getSnapshot().session?.access_token !== accessToken) return;
     const request = ++catalogRequest.current;
-    const currentRequest = () => !signal?.aborted && request === catalogRequest.current
+    const walletTicket = ++walletRequest.current;
+    const currentSession = () => !signal?.aborted && authSession.getRevision() === revision
       && authSession.getSnapshot().session?.access_token === accessToken;
+    const currentRequest = () => currentSession() && request === catalogRequest.current;
+    const currentWallet = () => currentSession() && walletTicket === walletRequest.current;
+    const update = (patch: Partial<typeof state>) => {
+      setState(previous => ({ ...(previous.revision === revision ? previous : EMPTY_SHOP), token: accessToken, revision, ...patch }));
+    };
     const choice = readStarterChoice(owner).catch(() => ({ owner, enabled: true, pending: false }));
     void choice.then(value => { if (currentRequest()) setStarter(value); });
-    return Promise.all([apiGetWallet(accessToken), apiListShopItems(accessToken), choice])
-      .then(async ([wallet, list, saved]) => {
+    const wallet = retryRead(() => apiGetWallet(accessToken)).then(result => {
+      if (currentWallet()) update({ coins: result.coins, resetAllowed: result.reset_allowed });
+    });
+    const catalog = Promise.all([apiListShopItems(accessToken), choice])
+      .then(async ([list, saved]) => {
         const items = await syncStarterChoice(accessToken, list, saved, currentRequest);
         if (!currentRequest()) return;
         if (saved.pending && list.some(item => item.id === STARTER_CURSOR_ID && item.quantity > 0)) {
           setStarter({ ...saved, pending: false });
         }
-        setState({ token: accessToken, coins: wallet.coins, items, resetAllowed: wallet.reset_allowed });
-        setError(null);
-      }).catch(err => {
-        if (currentRequest()) setError({ token: accessToken, message: message(err, '상점을 불러오지 못했습니다.') });
+        update({ items, catalogLoaded: true });
       });
-  }, [accessToken, owner]);
+    return Promise.allSettled([wallet, catalog]).then(([walletResult, catalogResult]) => {
+      if (!currentWallet() && !currentRequest()) return;
+      const failure = [currentWallet() && walletResult, currentRequest() && catalogResult]
+        .find(result => result && result.status === 'rejected');
+      setError(failure ? { revision, message: message(failure.reason, '상점을 불러오지 못했습니다.') } : null);
+    });
+  }, [accessToken, owner, revision]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -107,8 +118,9 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     };
   }, [fetchAll]);
 
-  const current = state.token !== null && state.token === accessToken;
-  const coins = current ? state.coins : null;
+  const sameSession = !!accessToken && state.revision === revision;
+  const current = sameSession && state.catalogLoaded;
+  const coins = sameSession ? state.coins : null;
   const catalog = current ? state.items : EMPTY;
   const hasServerStarter = catalog.some(item => item.id === STARTER_CURSOR_ID && item.quantity > 0);
   const localChoice = starter?.owner === owner ? starter : null;
@@ -132,7 +144,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       if (!accessToken) return { ok: false, error: '로그인이 필요합니다.' };
       try {
         const result = await apiPurchaseItem(accessToken, itemId);
-        if (authSession.getSnapshot().session?.access_token === accessToken) catalogRequest.current++;
+        if (authSession.getSnapshot().session?.access_token === accessToken) {
+          catalogRequest.current++;
+          walletRequest.current++;
+        }
         setState(prev => prev.token !== accessToken ? prev : {
           ...prev, coins: result.coins,
           items: prev.items.map(i => i.id === itemId ? { ...i, quantity: result.quantity } : i),
@@ -225,22 +240,23 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     }
   }, [accessToken, fetchAll, entries, setEntryEffect, setEntrySurface]);
 
+  const currentError = error?.revision === revision ? error.message : null;
   const value = useMemo<ShopContextValue>(
     () => ({
       coins,
       items,
-      loading: loading || (accessToken !== null && !current && error === null),
-      error: error && error.token === accessToken ? error.message : null,
+      loading: loading || (accessToken !== null && !current && currentError === null),
+      error: currentError,
       refresh,
       purchase,
       setEquipped,
-      resetAllowed: current && state.resetAllowed,
+      resetAllowed: sameSession && state.resetAllowed,
       resetShop,
       activeEffects: items.filter((i) => i.equipped && i.quantity > 0).map((i) => i.effect ?? {}),
       applyPlanetEffect,
       applyPlanetSurface,
     }),
-    [coins, items, loading, current, accessToken, error, refresh, purchase, setEquipped, state.resetAllowed, resetShop, applyPlanetEffect, applyPlanetSurface]
+    [coins, items, loading, current, sameSession, accessToken, currentError, refresh, purchase, setEquipped, state.resetAllowed, resetShop, applyPlanetEffect, applyPlanetSurface]
   );
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;

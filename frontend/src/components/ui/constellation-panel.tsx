@@ -24,7 +24,7 @@ import {
 import type { DiaryTopic } from '@/lib/special-planet';
 
 /** 모서리를 깎은 얇은 선 틀(퀘스트 버튼과 같은 모양). 크기는 그려진 뒤 잰다. */
-function ChamferFrame({ cut = 10, fill = grayAlpha(0.14), stroke = whiteAlpha(0.55) }: { cut?: number; fill?: string; stroke?: string }) {
+function ChamferFrame({ cut = 10, fill = grayAlpha(0.14), stroke = whiteAlpha(0.55), inset = 0.5 }: { cut?: number; fill?: string; stroke?: string; inset?: number }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   return (
     <View
@@ -34,7 +34,7 @@ function ChamferFrame({ cut = 10, fill = grayAlpha(0.14), stroke = whiteAlpha(0.
       {box.w > 0 && (
         <Svg width={box.w} height={box.h}>
           <Path
-            d={`M${cut + 0.5} .5H${box.w - 0.5}V${box.h - cut - 0.5}L${box.w - cut - 0.5} ${box.h - 0.5}H.5V${cut + 0.5}Z`}
+            d={`M${cut + inset} ${inset}H${box.w - inset}V${box.h - cut - inset}L${box.w - cut - inset} ${box.h - inset}H${inset}V${cut + inset}Z`}
             fill={fill}
             stroke={stroke}
             strokeWidth={1}
@@ -43,6 +43,10 @@ function ChamferFrame({ cut = 10, fill = grayAlpha(0.14), stroke = whiteAlpha(0.
       )}
     </View>
   );
+}
+
+export function ConstellationPanelFrame({ scale, inset, stroke }: { scale: number; inset?: number; stroke?: string }) {
+  return <ChamferFrame cut={12 * scale} fill="rgba(8,9,16,0.78)" inset={inset} stroke={stroke} />;
 }
 
 /** 하단바 위 전환 버튼: [나의 우주] [별자리 보기] */
@@ -291,6 +295,9 @@ export type ConstellationMember = { id: string; createdAt: number; color: string
 
 type PanelProps = {
   countsAvailable?: boolean;
+  drawFrame?: boolean;
+  centerLevelCards?: boolean;
+  wrapTopics?: boolean;
   intro?: string;
   emptyTopicText?: string;
   scale: number;
@@ -324,6 +331,9 @@ function formatDate(ms: number) {
 /** 아래쪽 별자리 정보 패널 */
 export function ConstellationPanel({
   countsAvailable = true,
+  drawFrame = true,
+  centerLevelCards = false,
+  wrapTopics = false,
   scale,
   statuses,
   topic,
@@ -366,9 +376,37 @@ export function ConstellationPanel({
         : emptyTopicText
       : '';
 
+  const topicChips = statuses.map((s) => {
+    const selected = s.topic === topic;
+    return (
+      <TouchableOpacity
+        key={s.topic}
+        onPress={() => onSelectTopic(s.topic)}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        accessibilityLabel={countsAvailable ? `${s.label} 일기 ${s.count}개` : `${s.label} 주제 정보 확인 필요`}
+        testID={`constellation-topic-${s.topic}`}
+        style={[
+          styles.chip,
+          { paddingHorizontal: f(11), height: f(30), borderRadius: f(15) },
+          selected && { backgroundColor: whiteAlpha(0.92), borderColor: whiteAlpha(0.92) },
+        ]}>
+        <Text
+          style={[
+            styles.chipText,
+            { fontSize: f(12.5), lineHeight: f(17) },
+            selected && { color: DesignPaint.menuText, fontFamily: DesignFonts.bold },
+            !selected && s.count === 0 && { color: whiteAlpha(0.45) },
+          ]}>
+          {s.label} {countsAvailable ? s.count : '—'}
+        </Text>
+      </TouchableOpacity>
+    );
+  });
+
   return (
     <View style={[styles.panel, { padding: f(14), paddingTop: f(12) }]} onLayout={onLayout} testID="constellation-panel">
-      <ChamferFrame cut={f(12)} fill="rgba(8,9,16,0.78)" />
+      {drawFrame && <ConstellationPanelFrame scale={scale} />}
 
       {/* 제목 줄: 주제 콘셉트 · 별자리 이름 · 접기 */}
       <View style={styles.headerRow}>
@@ -415,44 +453,24 @@ export function ConstellationPanel({
           )}
 
           {/* 주제 칩 */}
-          <ScrollView
-            horizontal
-            testID="constellation-topic-scroll"
-            showsHorizontalScrollIndicator
-            style={{ marginTop: f(10), flexGrow: 0 }}
-            contentContainerStyle={{ gap: f(6) }}>
-            {statuses.map((s) => {
-              const selected = s.topic === topic;
-              return (
-                <TouchableOpacity
-                  key={s.topic}
-                  onPress={() => onSelectTopic(s.topic)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  accessibilityLabel={countsAvailable ? `${s.label} 일기 ${s.count}개` : `${s.label} 주제 정보 확인 필요`}
-                  testID={`constellation-topic-${s.topic}`}
-                  style={[
-                    styles.chip,
-                    { paddingHorizontal: f(11), height: f(30), borderRadius: f(15) },
-                    selected && { backgroundColor: whiteAlpha(0.92), borderColor: whiteAlpha(0.92) },
-                  ]}>
-                  <Text
-                    style={[
-                      styles.chipText,
-                      { fontSize: f(12.5), lineHeight: f(17) },
-                      selected && { color: DesignPaint.menuText, fontFamily: DesignFonts.bold },
-                      !selected && s.count === 0 && { color: whiteAlpha(0.45) },
-                    ]}>
-                    {s.label} {countsAvailable ? s.count : '—'}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+          {wrapTopics ? (
+            <View testID="constellation-topic-wrap" style={[styles.wrappedTopics, { marginTop: f(10), gap: f(6) }]}>
+              {topicChips}
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              testID="constellation-topic-scroll"
+              showsHorizontalScrollIndicator
+              style={{ marginTop: f(10), flexGrow: 0 }}
+              contentContainerStyle={{ gap: f(6) }}>
+              {topicChips}
+            </ScrollView>
+          )}
 
           {/* 레벨 카드 */}
           {status && countsAvailable && (
-            <ScrollView horizontal showsHorizontalScrollIndicator testID="constellation-level-scroll" style={{marginTop:f(10),flexGrow:0}} contentContainerStyle={[styles.levelRow,{gap:f(8)}]}>
+            <ScrollView horizontal showsHorizontalScrollIndicator testID="constellation-level-scroll" style={{marginTop:f(10),flexGrow:0}} contentContainerStyle={[styles.levelRow,{gap:f(8)},centerLevelCards&&styles.centeredLevelRow]}>
               {status.levels.map((l) => {
                 const selected = l.unlocked && l.template.id === current?.id;
                 return (
@@ -644,6 +662,7 @@ const styles = StyleSheet.create({
   frontButton: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: whiteAlpha(0.45) },
   frontText: { color: DesignPaint.ink, fontFamily: DesignFonts.regular, includeFontPadding: false },
   hint: { color: whiteAlpha(0.75), fontFamily: DesignFonts.regular },
+  wrappedTopics: { flexDirection: 'row', flexWrap: 'wrap' },
   chip: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -653,6 +672,7 @@ const styles = StyleSheet.create({
   },
   chipText: { color: DesignPaint.ink, fontFamily: DesignFonts.regular, includeFontPadding: false },
   levelRow: { flexDirection: 'row' },
+  centeredLevelRow: { flexGrow: 1, justifyContent: 'center' },
   levelCard: { flexShrink: 0, alignItems: 'center' },
   lockBadge: { position: 'absolute' },
   levelText: { color: DesignPaint.ink, fontFamily: DesignFonts.regular, marginTop: 2, includeFontPadding: false },

@@ -14,13 +14,13 @@ function compile(path,require,globals={}) {
 }
 function fixture(native=false){
   const state={ready:true,session:{user_id:'A',access_token:'access-A'}};
-  const calls=[],identities=[],events=new Map();
+  const calls=[],identities=[],events=new Map(),registrations=[];
   let saved={id:'device',secret:'test-device-secret',user_id:'A',platform:native?'expo':'web',subscription:{endpoint:'old'}};
   const preferences=new Map();
   let subscription,permissions='granted',fail=false,revokeFail=false,keyMatches=true,subscribes=0,unsubscribes=0,prompts=0,handler;
   const makeSub=(endpoint)=>({options:{applicationServerKey:new Uint8Array([1])},toJSON:()=>({endpoint}),unsubscribe:async()=>{unsubscribes++;subscription=null;return true;}});
   subscription=makeSub('old');
-  const registration={pushManager:{getSubscription:async()=>subscription,subscribe:async()=>{subscribes++;return subscription=makeSub('new');}}};
+  const registration={installing:null,pushManager:{getSubscription:async()=>subscription,subscribe:async()=>{subscribes++;return subscription=makeSub('new');}}};
   const device={groupPushOptIn:async user=>preferences.has(user)?preferences.get(user):saved?.user_id===user&&saved.enabled!==false,saveGroupPushOptIn:async(user,on)=>{preferences.set(user,on);},savedPush:async()=>saved,savePush:async value=>{saved=value;},forgetPush:async()=>{saved=null;},pushIdentity:async()=>({id:'device',secret:'test-device-secret'}),serialPush:work=>work(),revokePushRegistration:async value=>{calls.push({revoke:value.user_id});if(revokeFail)throw Error('offline');}};
   const authSession={getSnapshot:()=>state};
   const socialRequest=async(token,path,method,body)=>{
@@ -50,8 +50,8 @@ function fixture(native=false){
   const window={isSecureContext:true,PushManager(){},Notification:{},addEventListener:(name,fn)=>events.set(name,fn),removeEventListener:name=>events.delete(name)};
   const indexedDB={open(){const request={result:{createObjectStore(){},close(){},transaction(){const tx={objectStore:()=>({put:user=>{identities.push(user);queueMicrotask(()=>tx.oncomplete?.());}})};return tx;}}};queueMicrotask(()=>request.onsuccess?.());return request;}};
   const notification={get permission(){return permissions;},requestPermission:async()=>{prompts++;return permissions;}};
-  const api=compile(native?'../src/lib/group-push.ts':'../src/lib/group-push.web.ts',require,{window,navigator:{serviceWorker:{register:async()=>registration,ready:Promise.resolve(registration),getRegistration:async()=>registration}},Notification:notification,indexedDB});
-  return {api,state,calls,identities,events,preferences,get saved(){return saved;},get prompts(){return prompts;},get subscribes(){return subscribes;},get unsubscribes(){return unsubscribes;},setFail:v=>{fail=v;},setRevokeFail:v=>{revokeFail=v;},setPermission:v=>{permissions=v;},setKeys:v=>{keyMatches=v;},notificationHandler:()=>handler};
+  const api=compile(native?'../src/lib/group-push.ts':'../src/lib/group-push.web.ts',require,{window,navigator:{serviceWorker:{register:async(...args)=>{registrations.push(args);return registration;},ready:Promise.resolve(registration),getRegistration:async()=>registration}},Notification:notification,indexedDB});
+  return {api,state,calls,identities,events,preferences,registrations,setWorker:worker=>{registration.installing=worker;},get saved(){return saved;},get prompts(){return prompts;},get subscribes(){return subscribes;},get unsubscribes(){return unsubscribes;},setFail:v=>{fail=v;},setRevokeFail:v=>{revokeFail=v;},setPermission:v=>{permissions=v;},setKeys:v=>{keyMatches=v;},notificationHandler:()=>handler};
 }
 test('web reload waits for auth restoration and silently restores an existing opt-in',async()=>{
   const f=fixture();f.state.ready=false;f.state.session=null;
@@ -138,4 +138,24 @@ for(const native of [false,true])test(`${native?'native':'web'} explicit off sti
  await f.api.disableGroupPush('token','A');assert.equal(f.preferences.get('A'),false);assert.equal(f.saved,null);
  const other=fixture(native);other.state.session={user_id:'B'};await other.api.disableGroupPush('old-A','A');
  assert.equal(other.saved.user_id,'A');assert.equal(other.saved.enabled,undefined);assert.equal(other.calls.length,0);
+});
+
+
+test('web reconnect waits for the updated notification worker without replacing its subscription',async()=>{
+ const f=fixture(),listeners=new Set();
+ const worker={state:'installing',addEventListener:(_name,fn)=>listeners.add(fn),removeEventListener:(_name,fn)=>listeners.delete(fn)};
+ f.setWorker(worker);const connecting=f.api.restoreGroupPush('access-A','A');
+ for(let i=0;i<20&&!listeners.size;i++)await Promise.resolve();
+ assert.equal(listeners.size,1);assert.equal(f.calls.filter(c=>c.method==='PUT').length,0);
+ worker.state='activated';for(const fn of [...listeners])fn();await connecting;
+ assert.equal(f.registrations[0][0],'/group-push-sw.js?v=20261203-event-messages');
+ assert.equal(f.registrations[0][1].updateViaCache,'none');assert.equal(f.registrations[0][1].scope,'/');
+ assert.equal(f.unsubscribes,0);assert.equal(f.subscribes,0);assert.equal(listeners.size,0);
+ assert.ok(f.calls.some(c=>c.method==='PUT'&&c.body.enabled));
+});
+
+test('failed web worker update leaves the current push subscription intact',async()=>{
+ const f=fixture();f.setWorker({state:'redundant',addEventListener(){},removeEventListener(){}});
+ await assert.rejects(f.api.restoreGroupPush('access-A','A'),/갱신에 실패/);
+ assert.equal(f.unsubscribes,0);assert.equal(f.subscribes,0);assert.equal(f.saved.user_id,'A');
 });

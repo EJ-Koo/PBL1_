@@ -9,6 +9,16 @@ export function withDeadline<T>(task: Promise<T>, milliseconds: number, onTimeou
   });
 }
 
+export async function retryRead<T>(read: () => Promise<T>): Promise<T> {
+  try { return await read(); }
+  catch (error) {
+    const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined;
+    if (typeof status === 'number' && status < 500 && status !== 408 && status !== 429) throw error;
+    await new Promise(resolve => setTimeout(resolve, 400));
+    return read();
+  }
+}
+
 // Bound reads only. A slow diary write must never be reported as failed while it may still save.
 export async function readFetch(url:string, init:RequestInit={}, milliseconds=30_000):Promise<Response> {
   const controller=new AbortController();

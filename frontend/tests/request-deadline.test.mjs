@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {withDeadline,readFetch,RequestTimeoutError} from '../src/lib/request-deadline.ts';
+import {withDeadline,readFetch,retryRead,RequestTimeoutError} from '../src/lib/request-deadline.ts';
+
+test('a transient loading error is retried once and an authorization error is returned immediately', async () => {
+  let attempts = 0;
+  const value = await retryRead(async () => {
+    if (++attempts === 1) throw Object.assign(new Error('Unavailable'), {status: 503});
+    return 'restored';
+  });
+  assert.equal(value, 'restored');
+  assert.equal(attempts, 2);
+  attempts = 0;
+  const forbidden = Object.assign(new Error('Forbidden'), {status: 403});
+  await assert.rejects(retryRead(async () => { attempts++; throw forbidden; }), error => error === forbidden);
+  assert.equal(attempts, 1);
+});
 
 test('a stalled read aborts and rejects instead of leaving the loading screen pending',async()=>{
   const original=globalThis.fetch;let signal;

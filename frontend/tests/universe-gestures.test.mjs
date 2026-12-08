@@ -1,5 +1,10 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createOrbitGesture,wheelZoomFactor,installWebOrbit} from '../src/lib/universe-gestures.ts';
+import {createOrbitGesture,wheelZoomFactor,installWebOrbit,touchPinchDistance} from '../src/lib/universe-gestures.ts';
+test('native pinch reads both active touches from one responder event',()=>{
+ assert.equal(touchPinchDistance([{pageX:10,pageY:20},{pageX:40,pageY:60}]),50);
+ assert.equal(touchPinchDistance([{pageX:10,pageY:20}]),null);
+ assert.equal(touchPinchDistance(),null);
+});
 test('pinch uses a proportional ratio and releases back to drag without jumping',()=>{
  const rotations=[],zooms=[];const g=createOrbitGesture({rotate:(...x)=>rotations.push(x),zoom:x=>zooms.push(x)});
  g.down(1,{x:0,y:0});g.down(2,{x:100,y:0});g.move(2,{x:200,y:0});assert.equal(zooms[0],.5);

@@ -51,7 +51,7 @@ async function request<T>(path: string, token: string, init: RequestInit = {}, f
       : typeof detail === 'string'
         ? detail
         : fallback;
-    throw new Error(message || fallback);
+    throw Object.assign(new Error(message || fallback), { status: res.status });
   }
   return data as T;
 }

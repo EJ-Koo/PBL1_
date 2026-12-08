@@ -23,7 +23,7 @@ export function GroupPushGuard(){
   const session=authSession.getSnapshot().session;
   if(!session){router.replace('/login');return;}
   if(data.user_id!==session.user_id)return;
-  router.push({pathname:'/',params:{groupId:data.group_id,...(data.kind==='chat'?{chat:'1'}:{}),...(data.kind==='diary'&&typeof data.source_id==='string'?{diaryId:data.source_id}:{})}});
+  router.push({pathname:'/',params:{groupId:data.group_id,...(data.kind==='chat'?{chat:'1'}:{}),...((data.kind==='comment'||data.kind==='heart')&&typeof data.diary_id==='string'&&/^[0-9a-f-]{36}$/i.test(data.diary_id)?{diaryId:data.diary_id}:{}),...(data.kind==='diary'&&typeof data.source_id==='string'?{diaryId:data.source_id}:{})}});
  }),[]);
  return null;
 }

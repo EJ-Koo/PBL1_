@@ -7,7 +7,7 @@ import { UniverseCanvas } from '@/components/universe-scene';
 import { useOrbitInput } from '@/hooks/use-orbit-input';
 import { authSession } from '@/lib/auth-session';
 import { useLanguage } from '@/lib/language';
-import { apiStarSmash, type StarSmashAction, type StarSmashStatus } from '@/lib/quest-api';
+import { apiStarSmash, STAR_SMASH_LASER_TRAVEL_MS, type StarSmashAction, type StarSmashStatus } from '@/lib/quest-api';
 import type { DiaryEntry } from '@/store/diary-context';
 
 const roundMs = 20_000;
@@ -41,7 +41,7 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
       shotTimers.current.set(id, setTimeout(() => {
         shotTimers.current.delete(id);
         setShots(current => new Set([...current].filter(shot => shot !== id)));
-      }, 190));
+      }, STAR_SMASH_LASER_TRAVEL_MS));
     } else {
       if (requestPending.current) return;
       requestPending.current = true;
@@ -101,10 +101,14 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
   const playing = startedAt !== null && elapsed < roundMs;
   const { orbitInput, nativeHandlers } = useOrbitInput(true);
   useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => setNow(Date.now()), 100);
+    if (!playing || startedAt === null) return;
+    const secondsLeft = (time: number) => Math.max(0, Math.ceil((roundMs - (time - startedAt)) / 1000));
+    const timer = setInterval(() => {
+      const currentTime = Date.now();
+      setNow(previous => secondsLeft(previous) === secondsLeft(currentTime) ? previous : currentTime);
+    }, 100);
     return () => clearInterval(timer);
-  }, [playing]);
+  }, [playing, startedAt]);
 
   const score = Math.max(round?.destroyed_ids.length ?? 0, (round?.hits ?? 0).toString(2).replaceAll('0', '').length);
   const destroyed = useMemo(() => new Set([...(round?.destroyed_ids ?? []), ...pendingPlanets]), [round?.destroyed_ids, pendingPlanets]);
@@ -136,7 +140,7 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
         <Text style={styles.stat}>{t('남은 시간')} {Math.max(0, Math.ceil((roundMs - elapsed) / 1000))}s</Text>
         <Text style={styles.stat}>✦ {score}</Text>
       </View>
-      <View pointerEvents="box-none" style={styles.arena}>
+      <View pointerEvents={playing ? 'none' : 'box-none'} style={styles.arena}>
         {!playing && <View style={styles.center}>
           <Text style={styles.message}>
             {round?.elapsed_ms === null ? (entries.length

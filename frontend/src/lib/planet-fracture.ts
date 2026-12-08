@@ -2,13 +2,12 @@ import { BufferGeometry, Float32BufferAttribute, OctahedronGeometry, Vector3 } f
 import { seededRandoms } from './planet-visual';
 
 /** Tessellate each chunk's curved shell and close it with angular fracture faces. */
-export function createPlanetFracture(id: string) {
+export function createPlanetFracture(id: string, divisions = 6) {
   const shell = new OctahedronGeometry();
   const corners = shell.getAttribute('position');
   const [xSeed, ySeed, zSeed, countSeed, ...faceSeeds] = seededRandoms(id + ':fracture', 12);
   const bias = new Vector3(xSeed - 0.5, ySeed - 0.5, zSeed - 0.5).normalize().multiplyScalar(0.34);
   const core = bias.clone().multiplyScalar(0.65);
-  const divisions = 6;
   const chunks = [];
   const splitFaces = new Set(faceSeeds.map((order, face) => ({ order, face }))
     .sort((a, b) => a.order - b.order)
@@ -51,8 +50,9 @@ export function createPlanetFracture(id: string) {
         warp(a.clone().multiplyScalar(divisions - i - j).addScaledVector(b, j).addScaledVector(c, i)),
       ),
     );
-    const direction = rows[2][2].clone().sub(core).normalize();
-    const pivot = core.clone().lerp(rows[2][2], 0.58);
+    const center = warp(a.clone().add(b).add(c));
+    const direction = center.clone().sub(core).normalize();
+    const pivot = core.clone().lerp(center, 0.58);
     const positions: number[] = [];
     const normals: number[] = [];
     const cut: number[] = [];

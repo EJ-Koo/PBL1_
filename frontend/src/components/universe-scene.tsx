@@ -1,4 +1,4 @@
-import { installWebOrbit, wheelZoomFactor } from '@/lib/universe-gestures';
+import { installWebOrbit, touchPinchDistance, wheelZoomFactor } from '@/lib/universe-gestures';
 // [NEW FILE 2026-09-29] front 브랜치 frontend/src/app/index.jsx의 FloatingStar/UniverseScene을
 // mockup 구조(TypeScript, expo-router)에 맞게 분리·이식한 파일.
 // [MODIFIED] 원본은 화면 전체를 <View onResponderMove>로 감싸서 드래그를 잡는 방식이었는데,
@@ -12,8 +12,9 @@ import { installWebOrbit, wheelZoomFactor } from '@/lib/universe-gestures';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { groupPreviewLayout } from '@/lib/group-preview-layout';
 import { createPlanetFracture } from '@/lib/planet-fracture';
+import { STAR_SMASH_LASER_TRAVEL_MS } from '@/lib/quest-api';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber/native';
-import { AccessibilityInfo, AppState, Platform, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import {
   AddEquation,
   BackSide,
@@ -856,17 +857,10 @@ function Planet({
  * r3f가 별 클릭(onClick)에 쓰는 것과 같은 자체 포인터 이벤트 시스템으로 통일함.
  */
 const CAMERA_FOV = 50;
-function pointerDistance(points: Map<number, { x: number; y: number }>) {
-  const [a, b] = Array.from(points.values());
-  return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
 function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<UniverseControls>; onBackgroundPress?: () => void }) {
   const dragging = useRef(false);
   const lastPoint = useRef({ x: 0, y: 0 });
-  // 동시에 눌려 있는 포인터(손가락/마우스)를 id별로 추적 — 2개가 되면 핀치 줌으로 전환
-  const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const lastPinchDist = useRef<number | null>(null);
+  const wasPinching = useRef(false);
 
   return (
     <mesh
@@ -874,48 +868,36 @@ function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<Univer
       onClick={event => { if (event.delta <= 4) onBackgroundPress?.(); }}
       onPointerDown={(e: ThreeEvent<PointerEvent>) => {
         if (Platform.OS === 'web') return;
-        activePointers.current.set(e.pointerId, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
-        if (activePointers.current.size >= 2) {
-          dragging.current = false;
-          lastPinchDist.current = pointerDistance(activePointers.current);
-        } else {
-          dragging.current = true;
-          lastPoint.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-        }
+        const touch = e.nativeEvent as unknown as GestureResponderEvent['nativeEvent'];
+        wasPinching.current = touchPinchDistance(touch.touches) !== null;
+        dragging.current = true;
+        lastPoint.current = { x: touch.pageX, y: touch.pageY };
       }}
       onPointerMove={(e: ThreeEvent<PointerEvent>) => {
-        if (Platform.OS === 'web' || !activePointers.current.has(e.pointerId)) return;
-        activePointers.current.set(e.pointerId, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY });
-
-        if (activePointers.current.size >= 2) {
-          const currentDist = pointerDistance(activePointers.current);
-          if (lastPinchDist.current !== null) {
-            zoomView(controls.current, Math.pow(lastPinchDist.current / Math.max(currentDist, 1),getRotateSensitivity()));
-          }
-          lastPinchDist.current = currentDist;
+        if (Platform.OS === 'web') return;
+        const touch = e.nativeEvent as unknown as GestureResponderEvent['nativeEvent'];
+        const pinching = touchPinchDistance(touch.touches) !== null;
+        const skipRotation = pinching || wasPinching.current;
+        wasPinching.current = pinching;
+        if (!dragging.current) return;
+        if (skipRotation) {
+          lastPoint.current = { x: touch.pageX, y: touch.pageY };
           return;
         }
-
-        if (!dragging.current) return;
         const deltaX = e.nativeEvent.pageX - lastPoint.current.x;
         const deltaY = e.nativeEvent.pageY - lastPoint.current.y;
         rotateView(controls.current, deltaX, deltaY, getRotateSensitivity());
         lastPoint.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
       }}
       onPointerUp={(e: ThreeEvent<PointerEvent>) => {
-        activePointers.current.delete(e.pointerId);
-        lastPinchDist.current = null;
-        if (activePointers.current.size === 1) {
-          const [remaining] = Array.from(activePointers.current.values());
-          lastPoint.current = remaining;
-          dragging.current = true;
-        } else {
-          dragging.current = false;
-        }
+        const touch = e.nativeEvent as unknown as GestureResponderEvent['nativeEvent'];
+        const remaining = touch.touches?.[0];
+        wasPinching.current = touchPinchDistance(touch.touches) !== null;
+        dragging.current = !!remaining;
+        if (remaining) lastPoint.current = { x: remaining.pageX, y: remaining.pageY };
       }}
-      onPointerOut={(e: ThreeEvent<PointerEvent>) => {
-        activePointers.current.delete(e.pointerId);
-        lastPinchDist.current = null;
+      onPointerOut={() => {
+        wasPinching.current = false;
         dragging.current = false;
       }}
     >
@@ -924,25 +906,6 @@ function DragPlane({ controls, onBackgroundPress }: { controls: RefObject<Univer
       <meshBasicMaterial transparent opacity={0} depthWrite={false} />
     </mesh>
   );
-}
-
-// One wheel dispatcher routes to the canvas under the pointer; control state is scoped per universe.
-let wheelUsers = 0;
-let removeWheel: (() => void) | undefined;
-function installWheelZoom() {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-  wheelUsers++;
-  if (wheelUsers > 1) return () => { if (--wheelUsers === 0) removeWheel?.(); };
-  const onWheel = (e: WheelEvent) => {
-    if (e.defaultPrevented) return;
-    const scene = (e.target as Element | null)?.closest?.('[data-universe-scene]')?.getAttribute('data-universe-scene');
-    if (!scene) return;
-    if (e.cancelable) e.preventDefault();
-    zoomView(controlsFor(scene), wheelZoomFactor(e.deltaY, e.deltaMode, window.innerHeight, getRotateSensitivity()));
-  };
-  window.addEventListener('wheel', onWheel, { passive: false });
-  removeWheel = () => window.removeEventListener('wheel', onWheel);
-  return () => { if (--wheelUsers === 0) removeWheel?.(); };
 }
 
 type Framing = { center: [number, number, number]; spread: number; distance: number };
@@ -995,6 +958,7 @@ type SmashScene = { destroyed: ReadonlySet<string>; shots: ReadonlySet<string>; 
 
 const LASER_AXIS = new Vector3(0, 1, 0);
 const LASER_MUZZLE = new Vector3(0, -0.94, 0.65);
+const SMASH_SHAKE_DURATION = 0.12;
 
 function PlanetLaser({ position, radius, reducedMotion }: {
   position: DiaryEntry['position']; radius: number; reducedMotion: boolean;
@@ -1015,8 +979,9 @@ function PlanetLaser({ position, radius, reducedMotion }: {
       beam.current.quaternion.setFromUnitVectors(LASER_AXIS, origin.clone().normalize());
     }
     elapsed.current += delta;
-    const progress = Math.min(1, elapsed.current / 0.16);
-    const tail = Math.min(1, Math.max(0, (elapsed.current - 0.027) / 0.16));
+    const travelTime = STAR_SMASH_LASER_TRAVEL_MS / 1000;
+    const progress = Math.min(1, elapsed.current / travelTime);
+    const tail = Math.min(1, Math.max(0, (elapsed.current - 0.036) / travelTime));
     const distance = origin.length();
     const travel = Math.max(0, distance - radius * 0.94);
     beam.current.position.copy(origin).multiplyScalar(1 - (progress + tail) * travel / (2 * Math.max(0.001, distance)));
@@ -1057,7 +1022,7 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
   const shards = useRef<Group>(null);
   const elapsed = useRef(0);
   const impactDirection = useRef(new Vector3());
-  const chunks = useMemo(() => createPlanetFracture(id), [id]);
+  const chunks = useMemo(() => createPlanetFracture(id, Platform.OS === 'android' ? 4 : 6), [id]);
   const materialRef = useRef<ShaderMaterial | null>(null);
   const material = useMemo(() => new ShaderMaterial({
     uniforms: {
@@ -1127,8 +1092,8 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
   return <group scale={radius}>
     <group ref={shards}>
       {chunks.map(({ geometry, pivot, meshOffset }) => (
-        <group key={geometry.uuid} position={pivot}>
-          <mesh geometry={geometry} material={material} position={meshOffset} dispose={null} />
+        <group key={geometry.uuid} position={[pivot.x, pivot.y, pivot.z]}>
+          <mesh geometry={geometry} material={material} position={[meshOffset.x, meshOffset.y, meshOffset.z]} dispose={null} />
         </group>
       ))}
     </group>
@@ -1140,8 +1105,9 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
   const impact = useRef<Group>(null);
   const cloud = useRef<Points>(null);
   const material = useRef<PointsMaterial>(null);
-  const wave = useRef<Mesh>(null);
+  const wave = useRef<Group>(null);
   const waveMaterial = useRef<MeshBasicMaterial>(null);
+  const streakMaterial = useRef<MeshBasicMaterial>(null);
   const elapsed = useRef(0);
   const direction = useRef(new Vector3());
   const grains = useMemo(() => {
@@ -1156,21 +1122,40 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
     }
     return positions;
   }, [id]);
+  const streaks = useMemo(() => {
+    const random = seededRandoms(id + ':impact-streaks', 42);
+    const positions = new Float32Array(14 * 9);
+    for (let i = 0; i < 14; i++) {
+      const angle = (i + random[i * 3] * 0.7) / 14 * Math.PI * 2;
+      const x = Math.cos(angle);
+      const z = Math.sin(angle);
+      const start = 0.82 + random[i * 3 + 1] * 0.18;
+      const end = start + 0.18 + random[i * 3 + 2] * 0.36;
+      positions.set([
+        x * start - z * 0.036, 0.015, z * start + x * 0.036,
+        x * start + z * 0.036, 0.015, z * start - x * 0.036,
+        x * end, 0.015, z * end,
+      ], i * 9);
+    }
+    return positions;
+  }, [id]);
 
   useFrame(({ camera }, delta) => {
-    if (!impact.current || !cloud.current || !material.current || !wave.current || !waveMaterial.current || elapsed.current >= 0.85) return;
+    if (!impact.current || !cloud.current || !material.current || !wave.current
+      || !waveMaterial.current || !streakMaterial.current || elapsed.current >= 0.85) return;
     if (elapsed.current === 0) {
       direction.current.copy(LASER_MUZZLE).unproject(camera);
       impact.current.parent?.worldToLocal(direction.current);
       direction.current.normalize();
       impact.current.quaternion.setFromUnitVectors(LASER_AXIS, direction.current);
-      impact.current.position.copy(direction.current).multiplyScalar(0.82);
+      impact.current.position.copy(direction.current).multiplyScalar(1.02);
     }
     elapsed.current += delta;
     const time = elapsed.current;
-    const waveProgress = Math.min(1, time / 0.32);
-    wave.current.scale.setScalar(0.17 + 1.93 * (1 - (1 - waveProgress) ** 2));
-    waveMaterial.current.opacity = 0.35 * (1 - waveProgress) ** 1.5;
+    const waveProgress = Math.min(1, time / 0.44);
+    wave.current.scale.setScalar(0.48 + 2.4 * (1 - (1 - waveProgress) ** 2));
+    waveMaterial.current.opacity = 0.76 * (1 - waveProgress) ** 1.25;
+    streakMaterial.current.opacity = 0.95 * Math.max(0, 1 - waveProgress * 1.55);
     wave.current.visible = waveProgress < 1;
     cloud.current.scale.setScalar(0.18 + 1.65 * (1 - Math.exp(-time * 6)));
     material.current.opacity = 0.58 * Math.max(0, 1 - time / 0.85) ** 1.5;
@@ -1179,11 +1164,20 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
 
   return (
     <group ref={impact}>
-      <mesh ref={wave} rotation={[-Math.PI / 2, 0, 0]} scale={0.17}>
-        <ringGeometry args={[0.94, 1, 32]} />
-        <meshBasicMaterial ref={waveMaterial} color={color} side={DoubleSide}
-          transparent opacity={0} depthWrite={false} />
-      </mesh>
+      <group ref={wave} scale={0.48}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.88, 1, 48]} />
+          <meshBasicMaterial ref={waveMaterial} color="#8be9ff" side={DoubleSide}
+            transparent opacity={0} depthWrite={false} toneMapped={false} />
+        </mesh>
+        <mesh>
+          <bufferGeometry>
+            <bufferAttribute attach="attributes-position" args={[streaks, 3]} />
+          </bufferGeometry>
+          <meshBasicMaterial ref={streakMaterial} color="#d9faff" side={DoubleSide}
+            transparent opacity={0} depthWrite={false} toneMapped={false} />
+        </mesh>
+      </group>
       <points ref={cloud} scale={0.18}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[grains, 3]} />
@@ -1235,6 +1229,18 @@ export function UniverseScene({
   const { width } = useWindowDimensions();
   const quality = choosePlanetQuality(entries.length, width);
   const size = useThree((s) => s.size);
+  const getSceneState = useThree((s) => s.get);
+  const isSmash = !!smash;
+  const previousShots = useRef(smash?.shots);
+  const shakeTime = useRef(SMASH_SHAKE_DURATION);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !isSmash) return;
+    const { viewport, setDpr } = getSceneState();
+    const originalDpr = viewport.dpr;
+    if (originalDpr <= 1.25) return;
+    setDpr(1.25);
+    return () => setDpr(originalDpr);
+  }, [getSceneState, isSmash]);
 
   useEffect(() => {
     void loadSettings();
@@ -1492,6 +1498,18 @@ export function UniverseScene({
   });
 
   useFrame((state, delta) => {
+    if (smash) {
+      const shots = previousShots.current;
+      if (shots !== smash.shots) {
+        if (shots && [...shots].some(id => !smash.shots.has(id) && smash.destroyed.has(id))) shakeTime.current = 0;
+        previousShots.current = smash.shots;
+      }
+      shakeTime.current = Math.min(SMASH_SHAKE_DURATION, shakeTime.current + delta);
+      const progress = shakeTime.current / SMASH_SHAKE_DURATION;
+      const amplitude = reducedMotion ? 0 : Math.abs(state.camera.position.z) * 0.0025 * (1 - progress) ** 2;
+      state.camera.position.x = amplitude * Math.sin(progress * Math.PI * 3);
+      state.camera.position.y = amplitude * 0.4 * Math.sin(progress * Math.PI * 4);
+    }
     if (selectedEntryId) limitDiaryZoom(controls.current);
     if (!synced.current && groupRef.current) {
       groupRef.current.rotation.y = controls.current.yaw;
@@ -1554,15 +1572,17 @@ export function UniverseScene({
         for (const [id, tier] of tiers) SURFACE_TIERS.set(id, tier);
       }
     }
+    const draggingInSmash = !!smash && !!orbitInput?.current.pointers.size;
     const smoothing = 1 - Math.exp(-delta * 9);
+    const rotationSmoothing = draggingInSmash ? 1 - Math.exp(-delta * 28) : smoothing;
     if (groupRef.current) {
       if (orbitInput && !reducedMotion && AppState.currentState === 'active') {
         const turn = idleOrbitYaw(orbitInput.current, performance.now(), delta);
         controls.current.yaw += turn;
         groupRef.current.rotation.y += turn;
       }
-      groupRef.current.rotation.y += (controls.current.yaw - groupRef.current.rotation.y) * smoothing;
-      groupRef.current.rotation.x += (controls.current.pitch - groupRef.current.rotation.x) * smoothing;
+      groupRef.current.rotation.y += (controls.current.yaw - groupRef.current.rotation.y) * rotationSmoothing;
+      groupRef.current.rotation.x += (controls.current.pitch - groupRef.current.rotation.x) * rotationSmoothing;
     }
     const focus = SCENE_UNIFORMS.uFocus;
     focus.value += ((selectedId ? 1 : 0) - focus.value) * Math.min(1, delta * 8);
@@ -1690,18 +1710,42 @@ export function UniverseCanvas({
   unreadIds?: readonly string[];
 }) {
   const container = useRef<View>(null);
-  useEffect(() => installWheelZoom(), []);
+  const pinchDistance = useRef<number | null>(null);
+  const readPinch = (event: GestureResponderEvent, moving: boolean) => {
+    const previous = pinchDistance.current;
+    const distance = touchPinchDistance(event.nativeEvent.touches);
+    pinchDistance.current = distance;
+    if (moving && previous && distance) {
+      zoomView(controlsFor(sceneKey ?? 'home'), Math.pow(previous / distance, getRotateSensitivity()));
+    }
+  };
+  const nativePinchHandlers = Platform.OS === 'web' ? {} : {
+    onTouchStartCapture: (event: GestureResponderEvent) => readPinch(event, false),
+    onTouchMoveCapture: (event: GestureResponderEvent) => readPinch(event, true),
+    onTouchEndCapture: (event: GestureResponderEvent) => readPinch(event, false),
+    onTouchCancelCapture: () => { pinchDistance.current = null; },
+  };
   useEffect(() => {
     if (Platform.OS !== 'web' || !container.current) return;
     const controls = controlsFor(sceneKey ?? 'home');
-    return installWebOrbit(container.current as unknown as HTMLElement, {
+    const element = container.current as unknown as HTMLElement;
+    const removeOrbit = installWebOrbit(element, {
       rotate: (dx, dy) => rotateView(controls, dx, dy, getRotateSensitivity()),
       zoom: ratio => zoomView(controls, Math.pow(ratio, getRotateSensitivity())),
     });
+    const wheel = (event: WheelEvent) => {
+      if (event.defaultPrevented || event.deltaY === 0) return;
+      if (event.cancelable) event.preventDefault();
+      zoomView(controls, wheelZoomFactor(event.deltaY, event.deltaMode, element.clientHeight, getRotateSensitivity()));
+    };
+    element.addEventListener('wheel', wheel, { capture: true, passive: false });
+    return () => {
+      removeOrbit();
+      element.removeEventListener('wheel', wheel, { capture: true });
+    };
   }, [sceneKey]);
   return (
-    // dataSet은 웹에서 data-universe-zoom 속성이 된다 (휠 줌 대상 판단용, installWheelZoom 참고).
-    <View ref={container} style={{ flex: 1 }} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
+    <View ref={container} style={{ flex: 1 }} {...nativePinchHandlers} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
       {/* 시야각 50도(기본 75도): 화면 가장자리 행성이 타원처럼 늘어나는 왜곡과 가까운 행성만 크게 보이는 차이를 줄인다 */}
       <Canvas style={{ flex: 1 }} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>
         <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput} smash={smash}

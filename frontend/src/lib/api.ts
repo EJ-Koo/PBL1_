@@ -116,13 +116,14 @@ export type ApiStar = {
   topic?: DiaryTopic | null;
 };
 
-export async function apiListStars(accessToken: string) {
+export async function apiListStars(accessToken: string, signal?: AbortSignal) {
   const res = await apiFetch(`${API_BASE_URL}/stars`, {
     headers: authHeaders(accessToken),
+    signal,
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data.detail ?? '별 목록을 불러오지 못했습니다.');
+    throw Object.assign(new Error(data.detail ?? '별 목록을 불러오지 못했습니다.'), { status: res.status });
   }
   return data as ApiStar[];
 }

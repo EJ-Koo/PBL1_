@@ -187,7 +187,7 @@ function Card({
         {description}
       </Text>
       {/* 가격 줄은 항상 같은 높이 → 구매 후에도 버튼 위치가 그대로 */}
-      <UIThemeView style={styles.priceRow}><CoinIcon size={15} /><Text style={styles.price}>{t(priceText)}</Text></UIThemeView>
+      <UIThemeView style={styles.priceRow}><CoinIcon size={13} /><Text style={styles.price}>{t(priceText)}</Text></UIThemeView>
       <UIThemeView style={styles.buttonRow}>
         <UIThemeTouchableOpacity
           testID={`${testID}-action`}
@@ -275,7 +275,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
   const compact = viewportWidth < 768;
   const sheetWidth = Math.min(viewportWidth - (compact ? 32 : 96), 1180);
   const sheetHeight = Math.min(height - 48, compact ? Math.min(height * 0.82, 720) : 700);
-  const cardWidth = compact ? Math.min(CARD_WIDTH, Math.max(124, (sheetWidth - 32 - CARD_GAP - 4) / 2)) : CARD_WIDTH;
+  const cardWidth = compact ? Math.min(CARD_WIDTH, Math.max(96, (sheetWidth - 32 - CARD_GAP - 4) / 2)) : CARD_WIDTH;
   const [tabId, setTabId] = useState(TABS[0].id);
   const [busyId, setBusyId] = useState<string | null>(null);
   // 행성 표면·효과 줄: 미리보기 중인 표면·효과(하나의 미리보기에 함께), 행성 꾸미기 팝업(적용하기)
@@ -361,7 +361,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
                     ? require('../../public/cursors/astronaut-blue-idle.png')
                     : cursor?.style === 'astronaut_pink'
                       ? require('../../public/cursors/astronaut-pink-idle.png') : undefined}
-                  artwork={cursor?.style === 'ufo_mint' ? <UfoSprite pose="idle" size={android ? 44 : 56} /> : undefined}
+                  artwork={cursor?.style === 'ufo_mint' ? <UfoSprite pose="idle" size={CARD_ART_SIZE} /> : undefined}
                   name={item.id === STARTER_CURSOR_ID ? t(item.name) : item.name}
                   description={item.id === STARTER_CURSOR_ID ? t(item.description) : item.description}
                   priceText={item.id === STARTER_CURSOR_ID ? '기본 제공' : item.kind === 'equip' && owned ? '보유 중' : String(item.price)}
@@ -541,8 +541,9 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
 }
 
 const android = Platform.OS === 'android';
-const CARD_WIDTH = android ? 138 : 164;
-const CARD_GAP = android ? 10 : 14;
+const CARD_WIDTH = android ? 114 : 140;
+const CARD_GAP = android ? 8 : 10;
+const CARD_ART_SIZE = android ? 34 : 42;
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center' },
@@ -591,15 +592,15 @@ const styles = StyleSheet.create({
   row: { gap: CARD_GAP, padding: 2, alignItems: 'stretch' },
   card: {
     flexShrink: 0,
-    paddingHorizontal: android ? 8 : 12,
-    paddingVertical: android ? 7 : 10,
+    paddingHorizontal: android ? 6 : 8,
+    paddingVertical: android ? 5 : 7,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#858589',
   },
   cardEquipped: { borderColor: '#D9D9D9', outlineColor: '#D9D9D9', outlineWidth: 2, outlineStyle: 'solid' },
   cardPreviewing: { borderColor: '#B888FF' },
-  cardCorner: { position: 'absolute', width: 13, height: 13, borderColor: '#D9D9D9' },
+  cardCorner: { position: 'absolute', width: 10, height: 10, borderColor: '#D9D9D9' },
   cardCornerPreviewing: { borderColor: '#B888FF' },
   topLeft: { top: -1, left: -1, borderTopWidth: 3, borderLeftWidth: 3 },
   topRight: { top: -1, right: -1, borderTopWidth: 3, borderRightWidth: 3 },
@@ -630,12 +631,12 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#D9D9D9',
   },
-  artwork: { minHeight: android ? 50 : 64, alignItems: 'center', justifyContent: 'center' },
-  icon: { fontSize: android ? 36 : 46, lineHeight: android ? 44 : 56 },
-  cursorImage: { width: android ? 44 : 56, height: android ? 44 : 56 },
-  name: { alignSelf: 'stretch', fontSize: 14, lineHeight: android ? 19 : 22, marginBottom: android ? 3 : 6, color: '#fff', textAlign: 'center', flexShrink: 0 },
-  desc: { alignSelf: 'stretch', fontSize: 13, lineHeight: android ? 17 : 20, color: '#C4C4CA', textAlign: 'center', marginBottom: android ? 5 : 10, minHeight: android ? 34 : 40, flexShrink: 0 },
-  priceRow: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 22, marginBottom: 6, marginTop: 'auto' },
+  artwork: { minHeight: CARD_ART_SIZE + 4, alignItems: 'center', justifyContent: 'center' },
+  icon: { fontSize: android ? 28 : 34, lineHeight: CARD_ART_SIZE },
+  cursorImage: { width: CARD_ART_SIZE, height: CARD_ART_SIZE },
+  name: { alignSelf: 'stretch', fontSize: 13, lineHeight: 18, marginBottom: 3, color: '#fff', textAlign: 'center', flexShrink: 0 },
+  desc: { alignSelf: 'stretch', fontSize: 12, lineHeight: 16, color: '#C4C4CA', textAlign: 'center', marginBottom: 4, minHeight: 32, flexShrink: 0 },
+  priceRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 19, marginBottom: 4, marginTop: 'auto' },
   price: { fontSize: 12, lineHeight: 18, color: '#fff' },
   button: {
     backgroundColor: '#D9D9D9',
@@ -648,7 +649,7 @@ const styles = StyleSheet.create({
     minHeight: 28,
     justifyContent: 'center',
   },
-  buttonRow: { flexDirection: 'row', gap: 6, alignSelf: 'stretch' },
+  buttonRow: { flexDirection: 'row', gap: 4, alignSelf: 'stretch' },
   buttonHalf: { flex: 1, alignSelf: 'auto' },
   buttonApply: { backgroundColor: '#D9D9D9' },
   buttonGhost: { backgroundColor: 'transparent' },
