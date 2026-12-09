@@ -1,5 +1,5 @@
 import { UIThemeG as G, UIThemePath as Path, UIThemeRect as Rect } from '@/components/ui-themed';
-import { CoinIcon } from '@/components/coin-icon';
+import { Image } from 'expo-image';
 import { useId } from 'react';
 import Svg, { ClipPath, Defs } from 'react-native-svg';
 
@@ -52,17 +52,16 @@ export function QuestFrame({ scale, width = 77 * scale, highlighted=false }: { s
   );
 }
 
-export function HudIcon({ kind, scale }: { kind: 'star' | 'coin' | 'check'; scale: number }) {
-  if (kind === 'coin') return <CoinIcon size={24 * scale} />;
+const hudIcons = {
+  star: require('../../../assets/images/hud/star.png'),
+  coin: require('../../../assets/images/hud/coin.png'),
+  check: require('../../../assets/images/hud/check.png'),
+};
+
+export function HudIcon({ kind, scale }: { kind: keyof typeof hudIcons; scale: number }) {
   return (
-    <Svg width={22 * scale} height={24 * scale} viewBox="0 0 22 24" pointerEvents="none">
-      {kind === 'star' && (
-        <Path d="M11 1L14.2 8.1L21.8 8.8L16 14L17.8 21.5L11 17.4L4.2 21.5L6 14L.2 8.8L7.8 8.1Z" fill={DesignPaint.ink} />
-      )}
-      {kind === 'check' && (
-        <Path d="M3 13L8 18L18 6" fill="none" stroke={DesignPaint.ink} strokeWidth={1.7} />
-      )}
-    </Svg>
+    <Image source={hudIcons[kind]} contentFit="contain" accessible={false} pointerEvents="none"
+      style={{ width: (kind === 'coin' ? 24 : 22) * scale, height: 24 * scale }} />
   );
 }
 
