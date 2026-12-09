@@ -17,8 +17,8 @@ import { Text } from '@/components/app-text';
 //  - [ADDED 2026-11-21] slot=planet_surface → 소모품 탭 '행성 표면' 줄 (오팔 유리·진주 실크·크리스탈 프리즘·오로라 리본)
 //      [2026-12-03] 솜사탕 구름은 상점에서 내렸다(shop-catalog.ts, 이미 적용한 행성은 그대로)
 //      행성 효과와 같은 규칙(소모품, 1개 = 행성 1개). 행성 하나에 표면 하나 + 효과 하나를 따로 고른다.
-import { useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Platform, StyleSheet, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 
 import { ShopFrame, ShopSectionRule } from '@/components/ui/shop-frame';
 import { DesignFonts } from '@/constants/ui-design';
@@ -32,11 +32,12 @@ import { PLANET_EFFECT_SLOT, SAMPLE_PLANET, effectOfItem, type SpecialType } fro
 import { PLANET_SURFACE_SLOT, surfaceOfItem, type SurfaceStyle } from '@/lib/surface-style';
 import { useDiary } from '@/store/diary-context';
 import { useShop } from '@/store/shop-context';
-import { UfoSprite } from '@/components/ufo-sprite';
+import { ShopArt, shopArtForItem, type ShopArtKey } from '@/components/shop-art';
+import { ShopPurchaseDialog } from '@/components/shop-purchase-dialog';
 
 const KNOWN_SLOTS = ['effect', 'background', 'music', 'cursor', PLANET_EFFECT_SLOT, PLANET_SURFACE_SLOT];
 
-type DefaultCard = { name: string; icon: string; description: string };
+type DefaultCard = { name: string; art: ShopArtKey; description: string };
 type Section = {
   title: string;
   match: (item: ShopItem) => boolean;
@@ -57,7 +58,7 @@ const TABS: Tab[] = [
       {
         title: '테마',
         match: (i) => i.kind === 'equip' && i.slot === 'background',
-        defaultCard: { slot: 'background', name: '기본 우주', icon: '🌠', description: '처음 우주 배경' },
+        defaultCard: { slot: 'background', name: '기본 우주', art: 'universe', description: '처음 우주 배경' },
       },
       { title: '기타', match: (i) => i.kind === 'equip' && !KNOWN_SLOTS.includes(i.slot ?? '') },
     ],
@@ -69,7 +70,7 @@ const TABS: Tab[] = [
       {
         title: '배경음악',
         match: (i) => i.kind === 'equip' && i.slot === 'music',
-        defaultCard: { slot: 'music', name: '음악 끄기', icon: '🔇', description: '배경음악 없이' },
+        defaultCard: { slot: 'music', name: '음악 끄기', art: 'mute', description: '배경음악 없이' },
         emptyText: '아직 음악이 없어요. 관리자 화면에서 추가하면 바로 나타나요.',
       },
     ],
@@ -125,9 +126,7 @@ function actionFor(item: ShopItem, coins: number): Action {
 }
 
 function Card({
-  icon,
-  imageSource,
-  artwork,
+  art,
   name,
   description,
   priceText,
@@ -143,9 +142,7 @@ function Card({
   testID,
   width,
 }: {
-  icon: string;
-  imageSource?: ImageSourcePropType;
-  artwork?: ReactNode;
+  art: ShopArtKey;
   name: string;
   description: string;
   priceText: string;
@@ -178,8 +175,7 @@ function Card({
       </UIThemeView>
       {badge && !highlighted ? <Text style={styles.badge}>{t(badge)}</Text> : null}
       <UIThemeView style={styles.artwork}>
-        {artwork ?? (imageSource ? <Image source={imageSource} style={styles.cursorImage} resizeMode="contain" accessibilityLabel={name} />
-          : <Text style={styles.icon}>{icon}</Text>)}
+        <ShopArt art={art} size={CARD_ART_SIZE} />
       </UIThemeView>
       <Text style={styles.name}>
         {name}
@@ -244,7 +240,7 @@ function PlanetLookPreview({
   const { t } = useLanguage();
   const surface = surfaceItem ? surfaceOfItem(surfaceItem) : null;
   const effect = effectItem ? effectOfItem(effectItem) : null;
-  const names = [surfaceItem, effectItem].filter(Boolean).map((i) => `${i!.icon} ${i!.name}`);
+  const selected = [surfaceItem, effectItem].filter((item): item is ShopItem => !!item);
   // 세로로 긴 칸(왼쪽 미리보기)에서는 카메라 화각이 세로 기준이라 행성·고리가 좌우로 넘친다 → 가로 폭에 맞춰 줄인다.
   // 3D 카메라 설정은 처음 만들 때만 적용되므로, 칸 크기를 잰 뒤에 그리고 비율이 바뀌면(0.05 단위) 다시 만든다.
   const [zoom, setZoom] = useState<number | null>(null);
@@ -263,9 +259,15 @@ function PlanetLookPreview({
       <Text style={styles.previewTag} pointerEvents="none">
         {t('미리보기 · 샘플 행성')}
       </Text>
-      <Text style={styles.previewName} pointerEvents="none" testID="shop-preview-name">
-        {names.length ? names.join('  +  ') : t('기본 행성')}
-      </Text>
+      <UIThemeView style={styles.previewCaption} pointerEvents="none" testID="shop-preview-name">
+        {selected.length ? selected.map((item, index) => (
+          <UIThemeView key={item.id} style={styles.previewLabel}>
+            {index > 0 && <Text style={styles.previewName}>+</Text>}
+            <ShopArt art={shopArtForItem(item)} size={18} />
+            <Text style={styles.previewName}>{item.name}</Text>
+          </UIThemeView>
+        )) : <Text style={styles.previewName}>{t('기본 행성')}</Text>}
+      </UIThemeView>
     </UIThemeView>
   );
 }
@@ -279,6 +281,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
   const sheetWidth = Math.min(viewportWidth - (compact ? 32 : 96), 1180);
   const sheetHeight = Math.min(height - 48, compact ? Math.min(height * 0.82, 720) : 700);
   const cardWidth = compact ? Math.min(CARD_WIDTH, Math.max(96, (sheetWidth - 32 - CARD_GAP - 4) / 2)) : CARD_WIDTH;
+  const [purchaseItem, setPurchaseItem] = useState<ShopItem | null>(null);
   const [tabId, setTabId] = useState(TABS[0].id);
   const [busyId, setBusyId] = useState<string | null>(null);
   // 행성 표면·효과 줄: 미리보기 중인 표면·효과(하나의 미리보기에 함께), 행성 꾸미기 팝업(적용하기)
@@ -325,7 +328,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
               <Card
                 testID={`shop-item-default-${slot}`}
                 width={cardWidth}
-                icon={section.defaultCard.icon}
+                art={section.defaultCard.art}
                 name={t(section.defaultCard.name)}
                 description={t(section.defaultCard.description)}
                 priceText="무료"
@@ -353,18 +356,12 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
                   : 0;
               const left = Math.max(item.quantity - applied, 0);
               const previewing = section.preview ? preview[section.preview] === item.id : false;
-              const cursor = item.slot === 'cursor' ? cursorEffect(item.effect) : null;
               return (
                 <Card
                   key={item.id}
                   testID={`shop-item-${item.id}`}
                   width={cardWidth}
-                  icon={item.icon}
-                  imageSource={cursor?.style === 'astronaut_blue'
-                    ? require('../../public/cursors/astronaut-blue-idle.png')
-                    : cursor?.style === 'astronaut_pink'
-                      ? require('../../public/cursors/astronaut-pink-idle.png') : undefined}
-                  artwork={cursor?.style === 'ufo_mint' ? <UfoSprite pose="idle" size={CARD_ART_SIZE} /> : undefined}
+                  art={shopArtForItem(item)}
                   name={item.id === STARTER_CURSOR_ID ? t(item.name) : item.name}
                   description={item.id === STARTER_CURSOR_ID ? t(item.description) : item.description}
                   priceText={item.id === STARTER_CURSOR_ID ? '기본 제공' : item.kind === 'equip' && owned ? '보유 중' : String(item.price)}
@@ -440,10 +437,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
     const action = actionFor(item, balance);
     if (action.disabled || action.kind === 'none' || busyId) return;
     if (action.kind === 'buy') {
-      const note = item.slot === PLANET_EFFECT_SLOT || item.slot === PLANET_SURFACE_SLOT ? `\n${t('1개로 행성 1개를 꾸밀 수 있어요.')}` : '';
-      confirmChoice(t('구매'), `${item.icon} ${t('{name}을(를) {price}코인에 살까요?',{name:item.name,price:item.price})}${note}`, t('구매'), () =>
-        run(item.id, () => purchase(item.id))
-      );
+      setPurchaseItem(item);
       return;
     }
     run(item.id, () => setEquipped(item.id, action.kind === 'equip'));
@@ -537,6 +531,11 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
           </ScrollArea>
         </MotionSurface>
       </UIThemeView>
+      <ShopPurchaseDialog item={purchaseItem} onCancel={() => setPurchaseItem(null)} onConfirm={() => {
+        if (!purchaseItem || busyId) return;
+        setPurchaseItem(null);
+        void run(purchaseItem.id, () => purchase(purchaseItem.id));
+      }} />
       {/* 적용하기 → 행성 고르기 → 미리보기 → 적용 */}
       <PlanetDecorator
         visible={decorating !== null}
@@ -551,7 +550,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
 const android = Platform.OS === 'android';
 const CARD_WIDTH = android ? 114 : 140;
 const CARD_GAP = android ? 8 : 10;
-const CARD_ART_SIZE = android ? 34 : 42;
+const CARD_ART_SIZE = android ? 37 : 45;
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center' },
@@ -628,7 +627,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   previewTag: { position: 'absolute', top: 8, left: 10, color: '#D9D9D9', fontSize: 12 },
-  previewName: { position: 'absolute', bottom: 8, left: 10, color: '#fff', fontSize: 13, fontWeight: 'bold' },
+  previewCaption: { position: 'absolute', bottom: 8, left: 10, right: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  previewLabel: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  previewName: { color: '#fff', fontSize: 13, fontWeight: 'bold' },
   previewHint: { color: '#ADADB2', fontSize: 12, lineHeight: 17, marginBottom: 10 },
   badge: {
     position: 'absolute',
@@ -638,9 +639,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#D9D9D9',
   },
-  artwork: { minHeight: CARD_ART_SIZE + 4, alignItems: 'center', justifyContent: 'center' },
-  icon: { fontSize: android ? 28 : 34, lineHeight: CARD_ART_SIZE },
-  cursorImage: { width: CARD_ART_SIZE, height: CARD_ART_SIZE },
+  artwork: { minHeight: android ? 50 : 60, alignItems: 'center', justifyContent: 'center' },
   name: { alignSelf: 'stretch', fontSize: 13, lineHeight: 18, marginBottom: 3, color: '#fff', textAlign: 'center', flexShrink: 0 },
   desc: { alignSelf: 'stretch', fontSize: 12, lineHeight: 16, color: '#C4C4CA', textAlign: 'center', marginBottom: 4, minHeight: 32, flexShrink: 0 },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 19, marginBottom: 4, marginTop: 'auto' },

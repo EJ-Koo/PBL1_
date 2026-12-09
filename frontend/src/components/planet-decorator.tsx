@@ -4,7 +4,8 @@ import { CoinIcon } from '@/components/coin-icon';
 import { Text } from '@/components/app-text';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ShopFrame, ShopSectionRule } from '@/components/ui/shop-frame';
-import { AngularButton, SpaceDialogFrame } from '@/components/ui/space-dialog';
+import { ShopArt, surfaceArt, type ShopArtKey } from '@/components/shop-art';
+import { ShopPurchaseDialog } from '@/components/shop-purchase-dialog';
 import { DesignFonts } from '@/constants/ui-design';
 // [ADDED 2026-11-12] 행성 꾸미기 팝업: 산 특수 효과를 원하는 일기 행성에 적용·변경·해제한다. 상점 팝업과 같은 모양.
 //  - 상점에서 열기(방법 A): 효과를 고른 채로 열림 → 내 일기(행성) 목록에서 행성 고르기 → 미리보기 → 적용
@@ -48,7 +49,7 @@ type Kind<T extends string> = {
   ofItem: (item: ShopItem) => T | null;
   current: (e: DiaryEntry) => T | null;
   fallbackName: (t: T) => string;
-  fallbackIcon: (t: T) => string;
+  art: (t: T) => ShopArtKey;
   noun: string;
   noneLabel: string;
   noneStatus: string;
@@ -61,7 +62,7 @@ const EFFECT_KIND: Kind<SpecialType> = {
   ofItem: effectOfItem,
   current: (e) => e.effect,
   fallbackName: (t) => EFFECT_LABELS[t].name,
-  fallbackIcon: (t) => EFFECT_LABELS[t].icon,
+  art: (t) => t,
   noun: '효과',
   noneLabel: '효과 없음',
   noneStatus: '기본 행성',
@@ -74,7 +75,7 @@ const SURFACE_KIND: Kind<SurfaceStyle> = {
   ofItem: surfaceOfItem,
   current: (e) => e.surface,
   fallbackName: (t) => SURFACE_STYLES[t].name,
-  fallbackIcon: (t) => SURFACE_STYLES[t].icon,
+  art: surfaceArt,
   noun: '표면',
   noneLabel: '기본 표면',
   noneStatus: '기본',
@@ -122,8 +123,7 @@ function useKindState<T extends string>(kind: Kind<T>, entry: DiaryEntry | undef
   // 이 행성에 적용할 수 있는지: 이미 이 행성에 있거나 남은 개수가 있을 때
   const canApply = (t: T) => t === current || left(t) > 0;
   const name = (t: T) => itemByType.get(t)?.name ?? kind.fallbackName(t);
-  const icon = (t: T) => itemByType.get(t)?.icon ?? kind.fallbackIcon(t);
-  return { kind, itemByType, types, current, selected, setChosen, quantity, left, canApply, name, icon };
+  return { kind, itemByType, types, current, selected, setChosen, quantity, left, canApply, name };
 }
 
 type KindState<T extends string> = ReturnType<typeof useKindState<T>>;
@@ -159,14 +159,14 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
   const confirmPurchase = () => {
     if (!purchaseItem || busy) return;
     setPurchaseItem(null);
-    void run(() => purchase(purchaseItem.id), `${purchaseItem.icon} ${purchaseItem.name} 1개를 샀어요. 이제 이 행성에 적용할 수 있어요.`);
+    void run(() => purchase(purchaseItem.id), `${purchaseItem.name} 1개를 샀어요. 이제 이 행성에 적용할 수 있어요.`);
   };
 
   const sorted = useMemo(() => [...entries].sort((a, b) => b.createdAt - a.createdAt), [entries]);
   const listTarget = surface
-    ? { icon: sf.icon(surface), name: sf.name(surface) }
+    ? { art: sf.kind.art(surface), name: sf.name(surface) }
     : effect
-      ? { icon: fx.icon(effect), name: fx.name(effect) }
+      ? { art: fx.kind.art(effect), name: fx.name(effect) }
       : null;
 
   const preview = entry ? <View style={[styles.previewColumn, !stacked && styles.previewColumnWide]}>
@@ -187,11 +187,13 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
       <Text style={styles.currentHeading}>현재 적용</Text>
       <View style={styles.currentRow}>
         <Text style={styles.currentLabel}>표면</Text>
-        <Text style={styles.currentValue}>{sf.current ? `${sf.icon(sf.current)} ${sf.name(sf.current)}` : '기본 표면'}</Text>
+        {sf.current && <ShopArt art={sf.kind.art(sf.current)} size={20} />}
+        <Text style={styles.currentValue}>{sf.current ? sf.name(sf.current) : '기본 표면'}</Text>
       </View>
       <View style={styles.currentRow}>
         <Text style={styles.currentLabel}>효과</Text>
-        <Text style={styles.currentValue}>{fx.current ? `${fx.icon(fx.current)} ${fx.name(fx.current)}` : '없음'}</Text>
+        {fx.current && <ShopArt art={fx.kind.art(fx.current)} size={20} />}
+        <Text style={styles.currentValue}>{fx.current ? fx.name(fx.current) : '없음'}</Text>
       </View>
     </View>
   </View> : null;
@@ -217,7 +219,7 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
         if (busy) return;
         const item = type ? sf.itemByType.get(type) : undefined;
         run(() => applyPlanetSurface(entry.id, item?.id ?? null),
-          type ? `${sf.icon(type)} ${sf.name(type)}을(를) 적용했어요.` : '표면을 해제했어요. 기본 표면으로 돌아갔어요.');
+          type ? `${sf.name(type)}을(를) 적용했어요.` : '표면을 해제했어요. 기본 표면으로 돌아갔어요.');
       }}
     /> : <KindPanel
       key="effect" state={fx} coins={coins} busy={busy} notice={notice} cardWidth={cardWidth} onBuy={setPurchaseItem}
@@ -225,7 +227,7 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
         if (busy) return;
         const item = type ? fx.itemByType.get(type) : undefined;
         run(() => applyPlanetEffect(entry.id, item?.id ?? null),
-          type ? `${fx.icon(type)} ${fx.name(type)}를 적용했어요.` : '효과를 해제했어요. 기본 행성으로 돌아갔어요.');
+          type ? `${fx.name(type)}를 적용했어요.` : '효과를 해제했어요. 기본 행성으로 돌아갔어요.');
       }}
     />}
   </View> : null;
@@ -280,24 +282,7 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
           </ScrollArea>
         </View>}
       </MotionSurface>
-      <MotionModal transparent visible={!!purchaseItem} onRequestClose={() => setPurchaseItem(null)}>
-        {purchaseItem && <View style={styles.backdrop}>
-          <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setPurchaseItem(null)} />
-          <MotionSurface role="dialog" accessibilityViewIsModal accessibilityLabel="구매" style={styles.purchaseDialog}>
-            <SpaceDialogFrame />
-            <Text accessibilityRole="header" style={[styles.title, styles.titleCompact]}>구매</Text>
-            <Text style={styles.purchaseMessage}>{purchaseItem.icon} {purchaseItem.name}을(를) 살까요?</Text>
-            <View style={styles.coinBalance}>
-              <CoinIcon size={18} /><Text style={styles.coinText}>{purchaseItem.price}코인</Text>
-            </View>
-            <Text style={styles.subtitle}>1개로 행성 1개를 꾸밀 수 있어요.</Text>
-            <View style={styles.purchaseActions}>
-              <AngularButton label="취소" onPress={() => setPurchaseItem(null)} style={styles.body} />
-              <AngularButton label="구매" primary onPress={confirmPurchase} style={styles.body} />
-            </View>
-          </MotionSurface>
-        </View>}
-      </MotionModal>
+      <ShopPurchaseDialog item={purchaseItem} onCancel={() => setPurchaseItem(null)} onConfirm={confirmPurchase} />
     </View>
   );
 }
@@ -320,7 +305,7 @@ function KindPanel<T extends string>({
   onApply: (t: T | null) => void;
   onBuy: (item: ShopItem) => void;
 }) {
-  const { kind, types, current, selected, setChosen, quantity, left, canApply, name, icon, itemByType } = state;
+  const { kind, types, current, selected, setChosen, quantity, left, canApply, name, itemByType } = state;
   const { error } = useShop();
   const selectedItem = selected ? itemByType.get(selected) : undefined;
 
@@ -355,7 +340,7 @@ function KindPanel<T extends string>({
         <EffectChip
           testID={`decorator-${kind.category}-none`}
           width={cardWidth}
-          icon={null}
+          art={null}
           name={kind.noneLabel}
           status={current === null ? '사용 중' : kind.noneStatus}
           selected={selected === null}
@@ -369,7 +354,7 @@ function KindPanel<T extends string>({
               key={t}
               testID={`decorator-${kind.category}-${t}`}
               width={cardWidth}
-              icon={icon(t)}
+              art={kind.art(t)}
               name={name(t)}
               status={
                 current === t
@@ -437,7 +422,7 @@ function PlanetList({
   onPick,
 }: {
   entries: DiaryEntry[];
-  target: { icon: string; name: string } | null;
+  target: { art: ShopArtKey; name: string } | null;
   fx: KindState<SpecialType>;
   sf: KindState<SurfaceStyle>;
   onPick: (id: string) => void;
@@ -445,15 +430,14 @@ function PlanetList({
   return (
     <ScrollArea style={styles.body} contentContainerStyle={styles.listContent}
       label="꾸밀 행성 목록" scrollbarLabel="행성 목록 세로 스크롤" testID="decorator-list">
-      <Text style={styles.sectionTitle}>
-        {target ? `${target.icon} ${target.name}을(를) 적용할 행성을 골라 주세요` : '꾸밀 행성을 골라 주세요'}
-      </Text>
+      <View style={styles.listHeading}>
+        {target && <ShopArt art={target.art} size={24} />}
+        <Text style={styles.sectionTitle}>
+          {target ? `${target.name}을(를) 적용할 행성을 골라 주세요` : '꾸밀 행성을 골라 주세요'}
+        </Text>
+      </View>
       {entries.length === 0 ? <Text style={styles.empty}>아직 일기가 없어요. 일기를 쓰면 행성이 생겨요.</Text> : null}
       {entries.map((e) => {
-        const parts = [
-          e.surface ? `${sf.icon(e.surface)} ${SURFACE_STYLES[e.surface].name}` : '',
-          e.effect ? `${fx.icon(e.effect)} ${EFFECT_LABELS[e.effect].name.replace(' 효과', '')}` : '',
-        ].filter(Boolean);
         return (
           <TouchableOpacity
             key={e.id}
@@ -469,9 +453,17 @@ function PlanetList({
                 {e.text}
               </Text>
             </View>
-            <Text style={[styles.planetEffect, parts.length > 0 && styles.planetEffectOn]} numberOfLines={2}>
-              {parts.length ? parts.join('\n') : '기본'}
-            </Text>
+            <View style={styles.planetStyles}>
+              {e.surface && <View style={styles.listArt}>
+                <ShopArt art={sf.kind.art(e.surface)} size={18} />
+                <Text style={styles.planetEffectOn}>{sf.name(e.surface)}</Text>
+              </View>}
+              {e.effect && <View style={styles.listArt}>
+                <ShopArt art={fx.kind.art(e.effect)} size={18} />
+                <Text style={styles.planetEffectOn}>{fx.name(e.effect)}</Text>
+              </View>}
+              {!e.surface && !e.effect && <Text style={styles.planetEffect}>기본</Text>}
+            </View>
             <Svg width={12} height={18} viewBox="0 0 12 18" pointerEvents="none" aria-hidden>
               <Path d="M3 3l6 6-6 6" fill="none" stroke="#D9D9D9" strokeWidth={1.2} />
             </Svg>
@@ -483,7 +475,7 @@ function PlanetList({
 }
 
 function EffectChip({
-  icon,
+  art,
   name,
   status,
   price,
@@ -494,7 +486,7 @@ function EffectChip({
   onPress,
   testID,
 }: {
-  icon: string | null;
+  art: ShopArtKey | null;
   name: string;
   status: string;
   price?: number;
@@ -520,7 +512,7 @@ function EffectChip({
       </View>
       <Text style={[styles.chipBadge, selected && styles.chipBadgeSelected]}>{selected ? '미리보기' : locked && price !== undefined ? '미보유' : ''}</Text>
       <View style={styles.chipArtwork}>
-        {icon ? <Text style={styles.chipIcon}>{icon}</Text> : <Svg width={48} height={48} viewBox="0 0 48 48" pointerEvents="none" aria-hidden>
+        {art ? <ShopArt art={art} size={43} /> : <Svg width={48} height={48} viewBox="0 0 48 48" pointerEvents="none" aria-hidden>
           <Circle cx={24} cy={24} r={13} fill="none" stroke="#D9D9D9" strokeWidth={1.2} />
           <Path d="M10 22C-2 33 13 39 29 31S52 13 37 17" fill="none" stroke="#D9D9D9" strokeWidth={1.2} />
         </Svg>}
@@ -539,9 +531,6 @@ function EffectChip({
 // Match SPACE SHOP: charcoal panels, cut corners, white actions and violet previews.
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center' },
-  purchaseDialog: { width: '90%', maxWidth: 420, padding: 28, gap: 10 },
-  purchaseMessage: { color: '#D9D9D9', fontSize: 15, lineHeight: 22 },
-  purchaseActions: { flexDirection: 'row', gap: 10, marginTop: 8 },
   sheet: { paddingTop: 28, paddingHorizontal: 40, paddingBottom: 32 },
   sheetCompact: { paddingTop: 24, paddingHorizontal: 16, paddingBottom: 24 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 16, marginBottom: 22, borderBottomWidth: 1, borderBottomColor: '#747478' },
@@ -595,7 +584,6 @@ const styles = StyleSheet.create({
   chipBadge: { alignSelf: 'stretch', minHeight: 18, color: '#ADADB2', fontSize: 9, lineHeight: 15, textAlign: 'right' },
   chipBadgeSelected: { color: '#B888FF' },
   chipArtwork: { height: 64, alignItems: 'center', justifyContent: 'center' },
-  chipIcon: { fontSize: 40, lineHeight: 54 },
   chipName: { alignSelf: 'stretch', minHeight: 42, fontSize: 14, lineHeight: 21, color: '#fff', textAlign: 'center' },
   chipStatusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 22, marginTop: 'auto' },
   chipPrice: { color: '#fff', fontSize: 12, lineHeight: 18 },
@@ -616,6 +604,9 @@ const styles = StyleSheet.create({
   planetRowText: { flex: 1, minWidth: 0 },
   planetDate: { color: '#fff', fontSize: 13, lineHeight: 20, fontFamily: DesignFonts.bold },
   planetSnippet: { color: '#ADADB2', fontSize: 12, lineHeight: 19, marginTop: 4 },
-  planetEffect: { maxWidth: '30%', color: '#ADADB2', fontSize: 11, lineHeight: 18, textAlign: 'right' },
-  planetEffectOn: { color: '#D3B6FF' },
+  listHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  planetStyles: { maxWidth: '35%' },
+  listArt: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  planetEffect: { color: '#ADADB2', fontSize: 11, lineHeight: 18, textAlign: 'right' },
+  planetEffectOn: { flexShrink: 1, color: '#D3B6FF', fontSize: 11, lineHeight: 18 },
 });
