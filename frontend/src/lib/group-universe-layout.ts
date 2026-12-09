@@ -9,7 +9,7 @@ export function groupUniverseLayout(layout:ReturnType<typeof getResponsiveLayout
   const headerHeight=titleHeight+24*s;
   const controlsTop=layout.headerTop+headerHeight+9*s;
   const panelTop=controlsTop+Math.max(44,40*s)+4*s;
-  const panelWidth=Math.min(236*s,layout.chromeWidth-24*s);
+  const panelWidth=Math.min((layout.wide?236:280)*s,layout.chromeWidth-24*s);
   const chatWidth=Math.min(460,layout.chromeWidth-68*s);
   const chatLeft=layout.chromeLeft+(layout.chromeWidth-chatWidth)/2;
   const chatBottom=layout.navBottom+24*s;

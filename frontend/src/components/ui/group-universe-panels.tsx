@@ -22,31 +22,46 @@ export function GroupMembersPanel({left,top,width,height,scale:s,code,members,er
       <View style={{alignItems:'center',borderBottomWidth:1,borderColor:'#ffffff60',paddingBottom:13*s}}>
         <Text selectable accessibilityLabel={t('방 코드')} style={{color:'#fff',fontFamily:DesignFonts.regular,textAlign:'center',fontSize:15*s}}>{t('코드: {code}',{code})}</Text>
       </View>
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{flex:1}} contentContainerStyle={{paddingBottom:12*s}}>
-        {members.map((member,index)=><View key={member.user_id} style={{flexDirection:'row',alignItems:'center',paddingVertical:14,minHeight:88*s,gap:18*s,...(index>0?{borderTopWidth:1,borderColor:'#ffffff60'}:{})}}>
-          <Avatar uri={member.avatar_url} size={40*s}/>
-          <View style={{flex:1,minWidth:0,gap:7}}>
-            <Text style={{color:'#fff',fontSize:Math.max(16,16*s),lineHeight:Math.max(24,24*s)}}>{member.nickname}</Text>
-            <Text style={{color:'#f0f0f4',fontSize:Math.max(13,13*s),lineHeight:Math.max(20,20*s)}}>{member.bio||t('한줄소개')}</Text>
-            <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+      <ScrollView testID="group-members-scroll" keyboardShouldPersistTaps="handled" style={{flex:1,minHeight:0}}
+        contentContainerStyle={{paddingBottom:12*s}}>
+        {members.map((member,index)=><View key={member.user_id} style={{paddingVertical:12,gap:8,...(index>0?{borderTopWidth:1,borderColor:'#ffffff60'}:{})}}>
+          <View style={{flexDirection:'row',alignItems:'center',gap:10*s}}>
+            <Avatar uri={member.avatar_url} size={36*s}/>
+            <View style={{flex:1,minWidth:0}}>
+              <Text style={{color:'#fff',fontSize:Math.max(14,15*s),lineHeight:Math.max(20,22*s)}}>{member.nickname}</Text>
+              <Text style={{color:'#f0f0f4',fontSize:Math.max(12,13*s),lineHeight:Math.max(18,19*s)}}>{member.bio||t('한줄소개')}</Text>
+            </View>
+          </View>
+          <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
             {onReadMember&&<Pressable accessibilityRole="button" accessibilityLabel={t('{name}님이 작성한 글 보기',{name:member.nickname})}
               testID={`group-member-records-${member.user_id}`} disabled={recordsUnavailable} accessibilityState={{disabled:recordsUnavailable}}
-              onPress={()=>onReadMember(member)} style={{alignSelf:'flex-start',minHeight:44,justifyContent:'center',paddingHorizontal:10,borderWidth:1,borderColor:'#ffffff80',borderRadius:6,opacity:recordsUnavailable?.45:1}}>
-              <Text style={{color:'#fff',fontSize:Math.max(12,12*s),lineHeight:18*s}}>{t('작성한 글 보기')}</Text>
+              onPress={()=>onReadMember(member)} style={[styles.memberRecords,{opacity:recordsUnavailable?.45:1}]}>
+              <Text style={styles.memberRecordsText}>{t('작성한 글 보기')}</Text>
             </Pressable>}
-            {onPokeMember&&member.user_id!==currentUserId&&<Pressable accessibilityRole="button" accessibilityLabel={t('{name}님 콕 찌르기',{name:member.nickname})} onPress={()=>onPokeMember(member)} disabled={pokeBusy} accessibilityState={{disabled:pokeBusy}} hitSlop={6} style={{width:32,minHeight:40,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#ffffff80',borderRadius:4}}><Text style={{fontSize:20}}>👆</Text></Pressable>}
-            </View>
+            {onPokeMember&&member.user_id!==currentUserId&&<Pressable accessibilityRole="button" accessibilityLabel={t('{name}님 콕 찌르기',{name:member.nickname})} onPress={()=>onPokeMember(member)} disabled={pokeBusy} accessibilityState={{disabled:pokeBusy}} style={styles.memberPoke}><Text style={{fontSize:20}}>👆</Text></Pressable>}
           </View>
         </View>)}
         {recordsUnavailable&&<Pressable accessibilityRole="button" onPress={onRetry} style={{minHeight:44,paddingVertical:8}}>
           <Text style={{color:'#ffe2d5',fontSize:12,lineHeight:19}}>{t('작성자 정보를 불러오지 못했어요. 다시 불러오기')}</Text>
         </Pressable>}
         {error&&<Pressable accessibilityRole="button" onPress={onRetry}><Text style={{color:'#ffe2d5',fontSize:11,lineHeight:18,paddingVertical:8}}>{t('추가 정보를 불러오지 못했어요. 다시 시도')}</Text></Pressable>}
+        {children}
       </ScrollView>
-      {children}
     </View>
   </View>;
 }
+
+const styles = StyleSheet.create({
+  memberRecords: {
+    flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 5,
+    borderWidth: 1, borderColor: '#ffffff80', borderRadius: 6,
+  },
+  memberRecordsText: { color: '#fff', fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  memberPoke: {
+    flexShrink: 0, width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: '#ffffff80', borderRadius: 6,
+  },
+});
 
 /** Only presentation; callers supply server or in-memory history and controls. */
 export function GroupChatFrame({left,bottom,width,scale,expanded,unread,onToggle,history,error,children}: {

@@ -233,10 +233,12 @@ function PlanetLookPreview({
   surfaceItem,
   effectItem,
   visible,
+  compactHeight,
 }: {
   surfaceItem: ShopItem | undefined;
   effectItem: ShopItem | undefined;
   visible: boolean;
+  compactHeight?: number;
 }) {
   const { t } = useLanguage();
   const surface = surfaceItem ? surfaceOfItem(surfaceItem) : null;
@@ -247,7 +249,7 @@ function PlanetLookPreview({
   const [zoom, setZoom] = useState<number | null>(null);
   return (
     <UIThemeView
-      style={styles.preview}
+      style={[styles.preview, compactHeight !== undefined && { flex: 0, minHeight: 0, height: compactHeight }]}
       testID="shop-planet-preview"
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
@@ -412,6 +414,19 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
   // [2026-11-24] 소모품 탭: 행성 표면·효과 줄은 [미리보기 | 표면 줄 / 효과 줄] 배치로 묶는다(좁은 화면은 위아래로)
   const indexed = sections.map((entry, index) => ({ entry, index }));
   const lookSections = indexed.filter(({ entry }) => entry.section.preview);
+  const lookPreview = lookSections.length > 0 ? (
+    <PlanetLookPreview
+      surfaceItem={items.find((item) => item.id === preview.surface)}
+      effectItem={items.find((item) => item.id === preview.effect)}
+      visible={visible && decorating === null}
+      compactHeight={compact ? Math.min(132, Math.max(80, sheetHeight * 0.23)) : undefined}
+    />
+  ) : null;
+  const lookHint = lookPreview ? (
+    <Text style={styles.previewHint}>
+      {t('표면 카드와 효과 카드를 누르면 함께 미리 볼 수 있어요. 한 번 더 누르면 빠져요. 감정으로 정해진 색과 무늬는 그대로예요.')}
+    </Text>
+  ) : null;
 
   const run = async (id: string, task: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
     setBusyId(id);
@@ -491,21 +506,13 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
           ) : null}
           {loading && coins === null ? <ActivityIndicator color="#fff" style={styles.loading} /> : null}
 
+          {compact && lookPreview}
           <ScrollArea key={tab.id} hideScrollbarWhenNotScrollable style={[styles.body, compact && styles.bodyCompact]} contentContainerStyle={styles.bodyContent}
             label={t('상점 상품 목록')} scrollbarLabel={t('상점 세로 스크롤')} testID="shop-scroll">
             {indexed.filter(({ entry }) => !entry.section.preview).map(({ entry, index }) => renderSection(entry, index))}
             {lookSections.length > 0 ? (
               <UIThemeView style={[styles.look, compact && styles.lookCompact]} testID="shop-planet-look">
-                <UIThemeView style={[styles.lookPreview, compact && styles.lookPreviewCompact]}>
-                  <PlanetLookPreview
-                    surfaceItem={items.find((i) => i.id === preview.surface)}
-                    effectItem={items.find((i) => i.id === preview.effect)}
-                    visible={visible && decorating === null}
-                  />
-                  <Text style={styles.previewHint}>
-                    {t('표면 카드와 효과 카드를 누르면 함께 미리 볼 수 있어요. 한 번 더 누르면 빠져요. 감정으로 정해진 색과 무늬는 그대로예요.')}
-                  </Text>
-                </UIThemeView>
+                {compact ? lookHint : <UIThemeView style={styles.lookPreview}>{lookPreview}{lookHint}</UIThemeView>}
                 <UIThemeView style={styles.lookRows}>
                   {lookSections.map(({ entry, index }) => renderSection(entry, index))}
                 </UIThemeView>
@@ -609,7 +616,6 @@ const styles = StyleSheet.create({
   look: { flexDirection: 'row', alignItems: 'stretch', gap: 16 },
   lookCompact: { flexDirection: 'column', gap: 0 },
   lookPreview: { width: '36%', paddingBottom: 18 },
-  lookPreviewCompact: { width: '100%', paddingBottom: 0 },
   lookRows: { flex: 1, minWidth: 0 },
   preview: {
     flex: 1,
