@@ -31,9 +31,11 @@ export function LegalDocumentPage({ document }: { document: 'terms' | 'privacy' 
   };
   return <View style={styles.screen}>
     <View style={[styles.toolbar, { paddingTop: insets.top + 8 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel="문서 닫고 돌아가기" style={styles.close} onPress={close}>
-        <Text style={styles.link}>닫기 ×</Text>
-      </Pressable>
+      <View style={styles.toolbarContent}>
+        <Pressable accessibilityRole="button" accessibilityLabel="문서 닫고 돌아가기" style={styles.close} onPress={close}>
+          <Text style={styles.link}>닫기 ×</Text>
+        </Pressable>
+      </View>
     </View>
     <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]}>
       <Pressable accessible={false} focusable={false} style={styles.outside} onPress={close} />
@@ -67,7 +69,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#03040a' },
   scroll: { flexDirection: 'row', alignItems: 'stretch', flexGrow: 1 },
   outside: { flex: 1, minWidth: 16 },
-  toolbar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 8, backgroundColor: '#03040a' },
+  toolbar: { alignItems: 'center', paddingHorizontal: 16, paddingBottom: 8, backgroundColor: '#03040a' },
+  toolbarContent: { width: '100%', maxWidth: 860, paddingHorizontal: 20, flexDirection: 'row', justifyContent: 'flex-end' },
   close: { minWidth: 80, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#777c8e' },
   panel: { width: '100%', flexShrink: 1, maxWidth: 860, padding: 20, borderWidth: 1, borderColor: '#777c8e', backgroundColor: '#171920', gap: 20 },
   badge: { color: '#d4d6e0', fontSize: 13, lineHeight: 22 },
