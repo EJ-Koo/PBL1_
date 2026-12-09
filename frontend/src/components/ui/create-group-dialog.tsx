@@ -1,8 +1,9 @@
+import { MotionModal, MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
-import { KeyboardAvoidingView, Modal, Platform, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SpaceButton, SpaceIcon, SpaceSurface } from './space-ui';
@@ -18,13 +19,14 @@ export function CreateGroupDialog({ visible, scale, name, defaultName, saving, o
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => { if (!saving) onClose(); }}>
+    <MotionModal visible={visible} transparent onRequestClose={() => { if (!saving) onClose(); }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.overlay}>
         <Pressable accessibilityLabel={t("그룹 생성 닫기")} onPress={onClose} disabled={saving} style={StyleSheet.absoluteFill} />
         <ScrollView keyboardShouldPersistTaps="always" style={{ width: '100%', flexGrow: 0 }}
           contentContainerStyle={{ paddingLeft: insets.left + 25 * scale, paddingRight: insets.right + 25 * scale,
             paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }}>
-          <SpaceSurface style={{ padding: 23 * scale, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
+          <MotionSurface style={{ width: '100%', maxWidth: 420, alignSelf: 'center' }}>
+          <SpaceSurface style={{ padding: 23 * scale }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 * scale }}>
               <Text style={[styles.muted, { fontSize: 10 * scale, letterSpacing: 2 }]}>NEW CONSTELLATION</Text>
               <SpaceIcon kind="group" size={36 * scale} />
@@ -45,9 +47,10 @@ export function CreateGroupDialog({ visible, scale, name, defaultName, saving, o
               <SpaceButton label={t(saving ? '만드는 중…' : '우주 만들기')} scale={scale} disabled={saving} onPress={onCreate} primary style={{ flex: 1.5 }} />
             </View>
           </SpaceSurface>
+          </MotionSurface>
         </ScrollView>
       </KeyboardAvoidingView>
-    </Modal>
+    </MotionModal>
   );
 }
 

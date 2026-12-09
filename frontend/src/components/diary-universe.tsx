@@ -1,3 +1,4 @@
+import { MotionLayer } from '@/components/ui/motion';
 import { GroupDiaryComments } from '@/components/group-diary-comments';
 import { UIThemeView } from '@/components/ui-themed';
 import { useFontScale } from '@/hooks/use-font-scale';
@@ -94,6 +95,7 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
       orbitInput={orbitInput} renderOverlay={renderOverlay}
       selectedEntryId={entry?.id} onStarPositionChange={setAnchor} onBackgroundPress={close} backgroundStarScale={backgroundStarScale} unreadIds={unreadIds}
       constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
+    <MotionLayer visible={!!resolved && readable} style={StyleSheet.absoluteFill}>
     {resolved && popupAnchor?.id === resolved.id && <StarDiaryPopup key={resolved.id} entry={resolved} anchor={popupAnchor}
       groupId={groupId} author={author} viewport={{ ...size, topInset: popupInsets?.top ?? headerTop + 84 * scale, bottomInset: popupInsets?.bottom ?? (groupId ? 20 : bottomSpace) }}
       owned={owned} editable={owned && isEditableToday(resolved.id)} loading={!!groupId && !verified} error={verified?.error}
@@ -102,6 +104,7 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
       renderComments={commentsOpen&&groupId?(onReveal)=><GroupDiaryComments key={`${revision}:${groupId}:${resolved.id}`} groupId={groupId} diaryId={resolved.id} onClose={closeComments} onReveal={onReveal}/>:undefined}
       onEdit={() => { close(); router.push(`/write?id=${resolved.id}`); }}
       onDecorate={() => { if (owned) setDecoratingId(resolved.id); }} />}
+    </MotionLayer>
     <PlanetDecorator visible={decoratingId !== null} diaryId={decoratingId} onClose={() => setDecoratingId(null)} />
   </UIThemeView>;
 }

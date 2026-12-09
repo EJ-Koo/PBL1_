@@ -1,3 +1,4 @@
+import { MotionLayer, MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeTouchableOpacity as TouchableOpacity, UIThemeView as View } from '@/components/ui-themed';
 import { Text } from '@/components/app-text';
 // [ADDED 2026-11-12] 화면 가운데 뜨는 팝업 창 (검색·그룹 만들기에서 사용, 상점과 같은 모양).
@@ -33,12 +34,11 @@ export function PopupWindow({ visible, onClose, title, width, height, children, 
     return () => sub.remove();
   }, [visible, onClose]);
 
-  if (!visible) return null;
-
   return (
+    <MotionLayer visible={visible} style={styles.layer}>
     <View style={styles.backdrop} testID={testID ? `${testID}-backdrop` : undefined}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={`${title} 닫기`} />
-      <View style={[styles.card, appearance === 'search' && styles.searchCard, { width: width - 24 }, height !== undefined && { height }]} testID={testID}>
+      <MotionSurface style={[styles.card, appearance === 'search' && styles.searchCard, { width: width - 24 }, height !== undefined && { height }]} testID={testID}>
         {appearance === 'search' && <SearchPopupFrame />}
         <View style={styles.header}>
           <View style={styles.side} />
@@ -52,12 +52,14 @@ export function PopupWindow({ visible, onClose, title, width, height, children, 
           </View>
         </View>
         <View style={height !== undefined ? styles.bodyFill : undefined}>{children}</View>
-      </View>
+      </MotionSurface>
     </View>
+    </MotionLayer>
   );
 }
 
 const styles = StyleSheet.create({
+  layer: { ...StyleSheet.absoluteFill, zIndex: 100 },
   backdrop: {
     position: 'absolute',
     top: 0,

@@ -1,3 +1,4 @@
+import { MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { useFontScale } from '@/hooks/use-font-scale';
 import { useLanguage } from '@/lib/language';
@@ -106,7 +107,7 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
   const dateLabel = `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}.${WEEKDAYS[date.getDay()]}`;
 
   return (
-    <View pointerEvents="box-none" style={[styles.popup, { left, top, width, height }]} testID="star-diary-popup"
+    <MotionSurface motion="zoom" pointerEvents="box-none" style={[styles.popup, { left, top, width, height }]} testID="star-diary-popup"
       {...({ dataSet: { starX: anchor.x, starY: anchor.y, starRadius: anchor.radius, tailX, tailY: above ? height - 1 : 1 } } as object)}>
       <Svg width={width + Math.max(0, -tailX + 2) + Math.max(0, tailX - width + 2)} height={height}
         viewBox={`${-Math.max(0, -tailX + 2)} 0 ${width + Math.max(0, -tailX + 2) + Math.max(0, tailX - width + 2)} ${height}`}
@@ -155,7 +156,7 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
           )}
         </View>}
       </View>
-    </View>
+    </MotionSurface>
   );
 }
 

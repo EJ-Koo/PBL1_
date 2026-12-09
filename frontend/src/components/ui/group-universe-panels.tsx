@@ -1,3 +1,4 @@
+import { MotionLayer, MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import type {ReactNode} from 'react';
 import { StyleSheet } from 'react-native';
@@ -16,7 +17,7 @@ export function GroupMembersPanel({left,top,width,height,scale:s,code,members,er
   onReadMember?:(member:{user_id:string;nickname:string})=>void;recordsUnavailable?:boolean;
 }) {
   const {t}=useLanguage();
-  return <View accessibilityViewIsModal testID="group-members-panel" style={{position:'absolute',zIndex:6,left,top,width,height}}>
+  return <MotionSurface motion="right" accessibilityViewIsModal testID="group-members-panel" style={{position:'absolute',zIndex:6,left,top,width,height}}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}><GroupPanelFrame/></View>
     <View style={{flex:1,paddingHorizontal:20*s,paddingTop:18*s,paddingBottom:12*s}}>
       <View style={{alignItems:'center',borderBottomWidth:1,borderColor:'#ffffff60',paddingBottom:13*s}}>
@@ -48,7 +49,7 @@ export function GroupMembersPanel({left,top,width,height,scale:s,code,members,er
         {children}
       </ScrollView>
     </View>
-  </View>;
+  </MotionSurface>;
 }
 
 const styles = StyleSheet.create({
@@ -70,7 +71,9 @@ export function GroupChatFrame({left,bottom,width,scale,expanded,unread,onToggle
 }) {
   const {t}=useLanguage();
   return <View style={{position:'absolute',left,width,bottom}} testID="group-chat">
-    {expanded&&<View style={{backgroundColor:'rgba(217,217,217,0.38)'}} testID="group-chat-history">{history}</View>}
+    <MotionLayer visible={expanded} motion="page">
+      {expanded&&<View style={{backgroundColor:'rgba(217,217,217,0.38)'}} testID="group-chat-history">{history}</View>}
+    </MotionLayer>
     <Pressable accessibilityRole="button" accessibilityLabel={`${t(expanded?'그룹 채팅 접기':'그룹 채팅 펼치기')}${unread>0?` · ${t('미확인 {count}개',{count:unread})}`:''}`}
       accessibilityState={{expanded}} onPress={onToggle} style={{position:'absolute',right:2,width:32,height:32,alignItems:'center',justifyContent:'center',zIndex:1,top:expanded?0:-32}}>
       <GroupChatChevron expanded={expanded} size={12*scale}/>

@@ -1,3 +1,4 @@
+import { MotionLayer } from '@/components/ui/motion';
 import { UIThemeTouchableOpacity as TouchableOpacity, UIThemeView as View } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { Text } from '@/components/app-text';
@@ -115,12 +116,15 @@ export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount,
           </View>
         )}
       </View>
-      {menuVisible && <HomeMenuPanel {...menuProps} scale={contentScale} onClose={onCloseMenu} />}
+      <MotionLayer visible={menuVisible} style={styles.menuLayer}>
+        <HomeMenuPanel {...menuProps} scale={contentScale} onClose={onCloseMenu} />
+      </MotionLayer>
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  menuLayer: { ...StyleSheet.absoluteFill, zIndex: 5 },
   container: { position: 'absolute', zIndex: 10 },
   button: { position: 'absolute' },
   hintAnchor: { position: 'absolute', alignItems: 'center' },

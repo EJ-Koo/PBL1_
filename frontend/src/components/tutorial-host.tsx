@@ -1,6 +1,6 @@
+import { MotionModal } from '@/components/ui/motion';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal } from 'react-native';
 import { hasSeenTutorial, tutorialStorageKey, type TutorialChapter } from '@/lib/tutorial';
 import { TutorialUniverse } from './tutorial-universe';
 import { TutorialChapterPicker } from './tutorial-chapter-picker';
@@ -40,9 +40,9 @@ export function TutorialHost({ userId, ready, autoEligible, request, onVisibilit
   };
   const visible = !!run && run.owner === userId && ready;
   useEffect(() => { onVisibilityChange?.(visible); }, [visible, onVisibilityChange]);
-  return <Modal visible={visible} animationType="fade" presentationStyle="fullScreen" onRequestClose={() => close()}>
+  return <MotionModal key={userId} motion="page" visible={visible} presentationStyle="fullScreen" onRequestClose={() => close()}>
     {visible && (run.chapter==='choose'
       ? <TutorialChapterPicker onChoose={start} onExit={()=>close()} />
       : <TutorialUniverse key={run.id} sceneId={`${run.owner}:${run.id}`} chapter={run.chapter} onExit={close} onChooseChapter={()=>start('choose')} />)}
-  </Modal>;
+  </MotionModal>;
 }

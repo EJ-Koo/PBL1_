@@ -1,6 +1,7 @@
+import { MotionModal } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import { useState } from 'react';
-import { Image, Keyboard, KeyboardAvoidingView, Modal, Platform, StyleSheet } from 'react-native';
+import { Image, Keyboard, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
@@ -171,14 +172,14 @@ export function DiaryWriteScreen({
           </View>
         </View>
       </ScrollView>
-      <Modal visible={preview !== null} transparent animationType="fade" onRequestClose={() => setPreview(null)}>
+      <MotionModal motion="zoom" visible={preview !== null} transparent onRequestClose={() => setPreview(null)}>
         <View style={{ flex: 1, backgroundColor: '#000e', paddingTop: insets.top, paddingBottom: insets.bottom }}>
           <Pressable accessibilityRole="button" accessibilityLabel="사진 미리보기 닫기" onPress={() => setPreview(null)} style={{ padding: 20, alignSelf: 'flex-end' }}>
             <Text style={[styles.text, { fontSize: 24 }]}>×</Text>
           </Pressable>
           {preview && <Image source={{ uri: preview.uri }} resizeMode="contain" style={{ flex: 1 }} />}
         </View>
-      </Modal>
+      </MotionModal>
     </KeyboardAvoidingView>
   );
 }

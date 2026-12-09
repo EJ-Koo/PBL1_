@@ -20,6 +20,7 @@ const uiRequire=name=>{
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx,Fragment:'Fragment'};
   if(name==='react')return {useState:initial=>[initial,()=>{}],useEffect(){},useRef:initial=>({current:initial}),useCallback:fn=>fn};
   if(name==='react-native')return {View:'View',Pressable:'Pressable',ActivityIndicator:'ActivityIndicator',Image:'Image',Platform:{OS:'web'},StyleSheet:{create:value=>value,absoluteFill:{position:'absolute',top:0,right:0,bottom:0,left:0}}};
+  if(name==='@/components/ui/motion')return {MotionLayer:'MotionLayer',MotionSurface:'View'};
   if(name==='@/components/app-text')return {Text:'Text'};
   if(name==='@/components/app-scroll-view')return {ScrollView:'ScrollView'};
   if(name==='@/constants/ui-design')return {DesignFonts:{regular:'font',bold:'font-bold'}};

@@ -1,3 +1,4 @@
+import { MotionModal, MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable, UIThemeTouchableOpacity, UIThemeView } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -17,7 +18,7 @@ import { Text } from '@/components/app-text';
 //      [2026-12-03] 솜사탕 구름은 상점에서 내렸다(shop-catalog.ts, 이미 적용한 행성은 그대로)
 //      행성 효과와 같은 규칙(소모품, 1개 = 행성 1개). 행성 하나에 표면 하나 + 효과 하나를 따로 고른다.
 import { useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Modal, Platform, StyleSheet, useWindowDimensions, type ImageSourcePropType } from 'react-native';
+import { ActivityIndicator, Image, Platform, StyleSheet, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 
 import { ShopFrame, ShopSectionRule } from '@/components/ui/shop-frame';
 import { DesignFonts } from '@/constants/ui-design';
@@ -459,11 +460,11 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
   };
 
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
+    <MotionModal transparent visible={visible} onRequestClose={onClose}>
       <UIThemeView style={styles.backdrop}>
         {/* 창 바깥(어두운 부분)을 누르면 닫힘 */}
         <UIThemePressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t("상점 닫기")} testID="shop-backdrop" />
-        <UIThemeView
+        <MotionSurface
           testID="shop-sheet"
           style={[
             styles.sheet,
@@ -534,7 +535,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
               </UIThemeTouchableOpacity>
             ) : null}
           </ScrollArea>
-        </UIThemeView>
+        </MotionSurface>
       </UIThemeView>
       {/* 적용하기 → 행성 고르기 → 미리보기 → 적용 */}
       <PlanetDecorator
@@ -543,7 +544,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
         surface={decorating?.surface ?? null}
         onClose={() => setDecorating(null)}
       />
-    </Modal>
+    </MotionModal>
   );
 }
 

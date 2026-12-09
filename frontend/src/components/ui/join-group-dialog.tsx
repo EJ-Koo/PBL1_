@@ -1,7 +1,8 @@
+import { MotionModal, MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
 import { ScrollView } from '@/components/app-scroll-view';
-import { KeyboardAvoidingView, Modal, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg from 'react-native-svg';
 import { Text, TextInput } from '@/components/app-text';
 import { LoginFocusReset } from './login-focus-reset';
@@ -12,12 +13,12 @@ export function JoinGroupDialog({ visible, code, joining, onChangeCode, onClose,
 }) {
   const { t } = useLanguage();
   const { width } = useWindowDimensions();
-  return <Modal transparent visible={visible} animationType="fade" onRequestClose={() => { if (!joining) onClose(); }}>
+  return <MotionModal transparent visible={visible} onRequestClose={() => { if (!joining) onClose(); }}>
     <LoginFocusReset />
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
       <Pressable accessibilityLabel={t("그룹 참여 닫기")} disabled={joining} onPress={onClose} style={StyleSheet.absoluteFill} />
       <ScrollView keyboardShouldPersistTaps="handled" style={{ width: '100%', flexGrow: 0 }} contentContainerStyle={{ paddingVertical: 28, paddingHorizontal: 16, alignItems: 'center' }}>
-        <View style={{ width: Math.min(620, width - 32), paddingHorizontal: width < 400 ? 22 : 38, paddingVertical: 30, gap: 22 }}>
+        <MotionSurface style={{ width: Math.min(620, width - 32), paddingHorizontal: width < 400 ? 22 : 38, paddingVertical: 30, gap: 22 }}>
           <SpaceDialogFrame footer />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#c7cbd477' }}>
             <Text style={{ color: '#fff', fontSize: 26 }}>🚀</Text><Text accessibilityRole="header" style={{ color: '#fff', fontSize: width < 400 ? 21 : 26, fontWeight: '700', flexShrink: 1 }}>{t("코드로 그룹 참여")}</Text>
@@ -35,9 +36,9 @@ export function JoinGroupDialog({ visible, code, joining, onChangeCode, onClose,
             <AngularButton label={t("취소")} disabled={joining} onPress={onClose} style={{ flex: 1, maxWidth: 150 }} />
             <AngularButton label={t(joining ? '참여 중…' : '참여하기')} primary disabled={joining} onPress={onJoin} style={{ flex: 1.4, maxWidth: 220 }} />
           </View>
-        </View>
+        </MotionSurface>
       </ScrollView>
     </KeyboardAvoidingView>
-  </Modal>;
+  </MotionModal>;
 }
 const styles = StyleSheet.create({ overlay: { flex: 1, justifyContent: 'center', backgroundColor: '#000b' } });

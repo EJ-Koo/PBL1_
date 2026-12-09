@@ -37,7 +37,7 @@ function hostFixture(initialStorage=new Map(),getOverride){
     if(name==='react')return react;
     if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable',UIThemeTouchableOpacity:'TouchableOpacity',UIThemePath:'Path',UIThemeRect:'Rect',UIThemeCircle:'Circle',UIThemeG:'G'};
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx};
-    if(name==='react-native')return {Modal:'Modal'};
+    if(name==='@/components/ui/motion')return {MotionModal:'Modal'};
     if(name==='@react-native-async-storage/async-storage')return {__esModule:true,default:storage};
     if(name==='@/lib/tutorial')return core;
     if(name==='./tutorial-universe')return {TutorialUniverse:'TutorialUniverse'};
@@ -98,6 +98,7 @@ for(const width of [390,1440])test(`every practice step at width ${width} expose
     if(name==='react')return hooks;
     if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable',UIThemeTouchableOpacity:'TouchableOpacity',UIThemePath:'Path',UIThemeRect:'Rect',UIThemeCircle:'Circle',UIThemeG:'G'};
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx,Fragment:'Fragment'};
+    if(name==='@/components/ui/motion')return {MotionLayer:'MotionLayer',MotionSurface:'View'};
     if(name==='react-native')return native;
     if(name==='react-native-safe-area-context')return {useSafeAreaInsets:()=>({top:0,bottom:0,left:0,right:0})};
     if(name==='expo-asset')return {Asset:{fromModule:()=>({uri:'/bundled-sample.png'})}};

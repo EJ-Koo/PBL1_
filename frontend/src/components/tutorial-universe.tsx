@@ -1,3 +1,4 @@
+import { MotionLayer, MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { Image, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions } from 'react-native';
@@ -223,9 +224,10 @@ export function TutorialUniverse({sceneId,onExit,chapter='all',onChooseChapter}:
         <Button compact label="종료하기" onPress={quit}/>
       </UIThemeView>}
     </KeyboardAvoidingView>
+    <MotionLayer visible={guideOpen} style={styles.guideLayer}>
     {guideOpen&&<UIThemeView testID="tutorial-guide-overlay" style={styles.guideOverlay}>
       <UIThemeView pointerEvents="none" style={styles.guideBackdrop}/>
-      <UIThemeView testID="tutorial-guide-dialog" accessibilityViewIsModal role="dialog" aria-modal
+      <MotionSurface testID="tutorial-guide-dialog" accessibilityViewIsModal role="dialog" aria-modal
         accessibilityLabel={step.title} style={[styles.guide,{maxHeight:Math.max(120,height-insets.top-insets.bottom-48)}]}>
         <UIThemeView style={styles.guideHeading}>
           <Text style={styles.badge}>{progress.index+1}. {progress.chapter.title} · {progress.step}/{progress.total}</Text>
@@ -239,13 +241,15 @@ export function TutorialUniverse({sceneId,onExit,chapter='all',onChooseChapter}:
           {step.event==='finish'&&onChooseChapter&&<Button label="챕터 선택" onPress={onChooseChapter}/>}
           <Button label={step.event==='finish'?'나의 우주로 돌아가기':'다음'} active onPress={guideNext}/>
         </UIThemeView>
-      </UIThemeView>
+      </MotionSurface>
     </UIThemeView>}
+    </MotionLayer>
   </UIThemeView>;
 }
 
 const styles=StyleSheet.create({
   root:{flex:1,backgroundColor:'#000'},content:{flex:1,minHeight:0},
+  guideLayer:{...StyleSheet.absoluteFill,zIndex:100},
   guideOverlay:{position:'absolute',top:0,left:0,right:0,bottom:0,zIndex:100,alignItems:'center',justifyContent:'center',padding:20},
   guideBackdrop:{position:'absolute',top:0,left:0,right:0,bottom:0,backgroundColor:'rgba(0,0,0,0.16)'},
   guide:{width:'100%',maxWidth:480,backgroundColor:'rgba(20,25,39,0.82)',borderWidth:1,borderColor:'rgba(246,216,121,0.65)',borderRadius:18,padding:24,gap:20},

@@ -1,7 +1,8 @@
+import { MotionModal, MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { ScrollView } from '@/components/app-scroll-view';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg from 'react-native-svg';
 import { Text, TextInput } from '@/components/app-text';
@@ -21,6 +22,7 @@ export function Avatar({ uri, size }: { uri?: string | null; size: number }) {
 export function GroupProfileControl({ scale }: { scale: number }) {
   const { accessToken, profile, saveProfile } = useDiary();
   const button = useRef<View>(null);
+  const requestClose = useRef<(() => void) | null>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   return <>
     <View ref={button} collapsable={false} style={{ position: 'absolute', top: 7 * scale, right: 8 * scale }}>
@@ -29,11 +31,16 @@ export function GroupProfileControl({ scale }: { scale: number }) {
         <Avatar uri={profile?.avatar_url} size={Math.max(44, 48 * scale)} />
       </Pressable>
     </View>
-    {anchor && accessToken && <ProfilePanel anchor={anchor} token={accessToken} initial={profile} onSave={saveProfile} onClose={() => setAnchor(null)} />}
+    <MotionModal key={accessToken ? profile?.user_id : 'signed-out'} transparent visible={!!anchor && !!accessToken} statusBarTranslucent
+      onRequestClose={() => requestClose.current?.()}>
+      {anchor && accessToken && <ProfilePanel anchor={anchor} token={accessToken} initial={profile} onSave={saveProfile}
+        requestClose={requestClose} onClose={() => setAnchor(null)} />}
+    </MotionModal>
   </>;
 }
 
-function ProfilePanel({ anchor, token, initial, onSave, onClose }: {
+function ProfilePanel({ anchor, token, initial, onSave, onClose, requestClose }: {
+  requestClose: React.RefObject<(() => void) | null>;
   anchor: Anchor; token: string; initial: ApiProfile | null;
   onSave: (draft: ProfileDraft) => Promise<SaveResult>; onClose: () => void;
 }) {
@@ -58,7 +65,8 @@ function ProfilePanel({ anchor, token, initial, onSave, onClose }: {
   const top = Math.max(insets.top + 12, anchor.y + anchor.height + 14);
   const maxHeight = Math.max(100, Math.min(540, availableHeight - top - insets.bottom - 16));
   const pointer = Math.max(20, Math.min(panelWidth - 20, anchor.x + anchor.width / 2 - left));
-  const close = () => { if (!lock.current) onClose(); };
+  const close = useCallback(() => { if (!lock.current) onClose(); }, [onClose]);
+  useImperativeHandle(requestClose, () => close, [close]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     let active = true;
@@ -98,11 +106,10 @@ function ProfilePanel({ anchor, token, initial, onSave, onClose }: {
     } catch { if (alive.current) setError('프로필을 저장하지 못했어요. 다시 시도해주세요.'); }
     finally { lock.current = false; if (alive.current) setBusy(false); }
   };
-  return <Modal transparent visible animationType="fade" statusBarTranslucent onRequestClose={close}>
-    <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ flex: 1 }} onLayout={event => setAvailableHeight(event.nativeEvent.layout.height)}>
         <Pressable accessibilityLabel="프로필 설정 닫기" style={StyleSheet.absoluteFill} onPress={close} />
-        <View accessibilityViewIsModal style={[styles.panel, { left, top, width: panelWidth, maxHeight }]}>
+        <MotionSurface accessibilityViewIsModal style={[styles.panel, { left, top, width: panelWidth, maxHeight }]}>
           <View pointerEvents="none" style={[styles.pointer, { left: pointer - 8 }]} />
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
             <View style={styles.heading}><Text accessibilityRole="header" style={styles.title}>내 프로필</Text>
@@ -122,10 +129,9 @@ function ProfilePanel({ anchor, token, initial, onSave, onClose }: {
                 : <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy} style={[styles.save, busy && { opacity: 0.5 }]} onPress={save}><Text style={styles.saveText}>{busy ? '처리 중…' : '완료'}</Text></Pressable>}
             </>}
           </ScrollView>
-        </View>
+        </MotionSurface>
       </View>
-    </KeyboardAvoidingView>
-  </Modal>;
+    </KeyboardAvoidingView>;
 }
 
 const styles = StyleSheet.create({

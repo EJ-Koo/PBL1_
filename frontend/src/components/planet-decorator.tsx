@@ -1,3 +1,4 @@
+import { MotionModal, MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeTouchableOpacity as TouchableOpacity, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { CoinIcon } from '@/components/coin-icon';
 import { Text } from '@/components/app-text';
@@ -15,7 +16,7 @@ import { DesignFonts } from '@/constants/ui-design';
 //  - 행성 하나에 표면 하나 + 효과 하나를 따로 고른다. 미리보기에는 둘 다 함께 보인다.
 //  - 구매·남은 개수·적용·해제 규칙은 두 카테고리가 같다(서버 표만 따로: planet_surfaces / planet_effects).
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, StyleSheet, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg from 'react-native-svg';
 
 import { PlanetPreview } from '@/components/universe-scene';
@@ -87,12 +88,12 @@ export function dateLabel(createdAt: number) {
 
 export function PlanetDecorator({ visible, onClose, diaryId = null, effect = null, surface = null }: Props) {
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
+    <MotionModal transparent visible={visible} onRequestClose={onClose}>
       {/* 열 때마다 처음 상태(고른 행성·효과·표면)로 시작하도록 key 로 새로 만든다 */}
       {visible ? (
         <DecoratorSheet key={`${diaryId}-${effect}-${surface}`} onClose={onClose} diaryId={diaryId} effect={effect} surface={surface} />
       ) : null}
-    </Modal>
+    </MotionModal>
   );
 }
 
@@ -232,7 +233,7 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
   return (
     <View style={styles.backdrop}>
       <Pressable accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="행성 꾸미기 닫기" />
-      <View testID="decorator-sheet" role="dialog" aria-modal accessibilityLabel="행성 꾸미기"
+      <MotionSurface testID="decorator-sheet" role="dialog" aria-modal accessibilityLabel="행성 꾸미기"
         style={[styles.sheet, compact && styles.sheetCompact, { width: sheetWidth, height: sheetHeight }]}>
         <ShopFrame fill="#1F2025" cut={compact ? 22 : 32} />
         <View style={styles.header}>
@@ -278,11 +279,11 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
             {controls}
           </ScrollArea>
         </View>}
-      </View>
-      {purchaseItem && <Modal transparent visible onRequestClose={() => setPurchaseItem(null)}>
-        <View style={styles.backdrop}>
+      </MotionSurface>
+      <MotionModal transparent visible={!!purchaseItem} onRequestClose={() => setPurchaseItem(null)}>
+        {purchaseItem && <View style={styles.backdrop}>
           <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setPurchaseItem(null)} />
-          <View role="dialog" accessibilityViewIsModal accessibilityLabel="구매" style={styles.purchaseDialog}>
+          <MotionSurface role="dialog" accessibilityViewIsModal accessibilityLabel="구매" style={styles.purchaseDialog}>
             <SpaceDialogFrame />
             <Text accessibilityRole="header" style={[styles.title, styles.titleCompact]}>구매</Text>
             <Text style={styles.purchaseMessage}>{purchaseItem.icon} {purchaseItem.name}을(를) 살까요?</Text>
@@ -294,9 +295,9 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
               <AngularButton label="취소" onPress={() => setPurchaseItem(null)} style={styles.body} />
               <AngularButton label="구매" primary onPress={confirmPurchase} style={styles.body} />
             </View>
-          </View>
-        </View>
-      </Modal>}
+          </MotionSurface>
+        </View>}
+      </MotionModal>
     </View>
   );
 }

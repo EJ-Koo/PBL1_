@@ -1,3 +1,4 @@
+import { MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
 import { useState } from 'react';
 import { ScrollView } from '@/components/app-scroll-view';
@@ -59,7 +60,7 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
   return (
     <View style={styles.overlay}>
       <Pressable accessibilityLabel={t('퀘스트 닫기')} style={StyleSheet.absoluteFill} onPress={onClose} />
-      <View accessibilityViewIsModal style={{ position: 'absolute', left: chromeLeft + chromeWidth - width - 17 * layoutScale, top, width, height: panelHeight }}>
+      <MotionSurface motion="right" accessibilityViewIsModal style={{ position: 'absolute', left: chromeLeft + chromeWidth - width - 17 * layoutScale, top, width, height: panelHeight }}>
         <QuestPanelFrame width={width} height={panelHeight} scale={scale} />
         <View style={{ paddingTop: 22 * scale, paddingHorizontal: 28 * scale }}>
           <View style={[styles.headingRow, { minHeight: 40 * scale }]}>
@@ -178,7 +179,7 @@ export function QuestPanel({ scale: layoutScale, onClose, onWriteDiary, meteorQu
             <Text style={[styles.muted, { fontSize: 11 * scale, lineHeight: 18 * scale }]}>{t('개발용 퀘스트 초기화')}</Text>
           </Pressable>}
         </ScrollView>
-      </View>
+      </MotionSurface>
     </View>
   );
 }

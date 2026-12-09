@@ -34,6 +34,7 @@ function fixture(width=1440,oldServer=false,missingTopic=false){
   const members=[{user_id:'a',nickname:'same',avatar_url:null,bio:''},{user_id:'b',nickname:'same',avatar_url:null,bio:''}];
   const hook=compile('../src/hooks/use-group-constellation.ts',name=>name==='react'?react:name==='@/lib/constellation'?{allTopicStatus,groupTopicStatuses,selectMembers}:pure(name));
   const names={
+    '@/components/ui/motion':['MotionLayer'],
     '@/components/app-scroll-view':['ScrollView'],'@/components/app-text':['Text'],'@/components/diary-universe':['DiaryUniverse'],
     '@/components/group-chat-dock':['GroupChatDock'],'@/components/group-quest-drawer':['GroupQuestDrawer'],
     '@/components/ui/group-universe-panels':['GroupMembersPanel'],'@/components/ui/group-member-records-panel':['GroupMemberRecordsPanel'],

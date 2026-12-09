@@ -2,7 +2,8 @@ import { loadLanguage } from '@/lib/language';
 import { GroupPushGuard } from '@/components/group-push-guard';
 import { QuestProvider } from '@/store/quest-context';
 import { SessionGuard } from '@/components/session-guard';
-import { Stack } from 'expo-router';
+import { Stack, pageTransition } from '@/components/app-stack';
+import { MotionPreference, useSystemReducedMotion } from '@/components/ui/motion';
 import { useEffect } from 'react';
 import { loadAudioSettings } from '@/lib/audio-settings';
 import { UiSoundEffects } from '@/components/ui-sound-effects';
@@ -21,6 +22,7 @@ import { UIThemeProvider } from '@/components/ui-themed';
 
 export default function RootLayout() {
   useEffect(() => { void loadSettings(); void loadAudioSettings(); void loadLanguage(); }, []);
+  const reducedMotion = useSystemReducedMotion();
   const [fontsLoaded, fontError] = useFonts({
     [DesignFonts.regular]: require('../../assets/fonts/Orbitron-Regular.ttf'),
     [DesignFonts.bold]: require('../../assets/fonts/Orbitron-Bold.ttf'),
@@ -30,6 +32,7 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
 
   return (
+    <MotionPreference.Provider value={reducedMotion}>
     <AdminProvider>
       <DiaryProvider>
         <ShopProvider>
@@ -38,7 +41,7 @@ export default function RootLayout() {
           {/* [ADDED 2026-11-10] 상점에서 장착한 배경음악 (모든 화면에서 이어서 재생) */}
           <ShopMusic /><UiSoundEffects />
           <StatusBar style="light" />
-          <Stack initialRouteName="login" screenOptions={{ headerShown: false, title: '오늘의 별일' }}>
+          <Stack initialRouteName="login" screenOptions={{ ...pageTransition, animation: reducedMotion ? 'none' : pageTransition.animation, headerShown: false, title: '오늘의 별일' }}>
             <Stack.Screen name="login" />
             <Stack.Screen name="signup" />
             <Stack.Screen name="index" />
@@ -56,5 +59,6 @@ export default function RootLayout() {
         </ShopProvider>
       </DiaryProvider>
     </AdminProvider>
+    </MotionPreference.Provider>
   );
 }

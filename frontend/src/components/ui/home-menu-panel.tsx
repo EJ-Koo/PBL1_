@@ -1,3 +1,4 @@
+import { MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
@@ -74,7 +75,7 @@ export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalenda
 
   return <View style={styles.overlay} pointerEvents="box-none">
     <Pressable accessibilityLabel={t('메뉴 닫기')} onPress={onClose} style={StyleSheet.absoluteFill} />
-    <View accessibilityViewIsModal style={[styles.panel, { left: chromeLeft + 15 * layoutScale, top, width: panelWidth, height: visibleHeight }]}>
+    <MotionSurface motion="left" accessibilityViewIsModal style={[styles.panel, { left: chromeLeft + 15 * layoutScale, top, width: panelWidth, height: visibleHeight }]}>
       <MenuDecoration scale={scale} height={visibleHeight} width={panelWidth} />
       <ScrollView accessibilityLabel={t('설정 메뉴')} style={{ flex: 1, marginVertical: 15 * scale }}
         bounces={false} showsVerticalScrollIndicator={false} nestedScrollEnabled keyboardShouldPersistTaps="handled"
@@ -185,7 +186,7 @@ export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalenda
         </Pressable>
 
       </ScrollView>
-    </View>
+    </MotionSurface>
   </View>;
 }
 

@@ -1,3 +1,5 @@
+import { CommonActions } from 'expo-router/react-navigation';
+import { MotionLayer, MotionModal } from '@/components/ui/motion';
 import { UIThemeTouchableOpacity as TouchableOpacity, UIThemeView as View } from '@/components/ui-themed';
 import { GroupExperience } from '@/components/group-experience';
 import { TutorialHost } from '@/components/tutorial-host';
@@ -26,8 +28,8 @@ import { Text } from '@/components/app-text';
 //  - [ADDED 2026-11-15] Level 4 나만의 별자리: 같은 주제 일기 30개 이상이면 동의 후 서버(LLM)가 만든다.
 //    만든 결과는 서버에 저장되고, 볼 때는 저장된 좌표만 불러와 기존 별자리 애니메이션으로 그린다.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
-import { AppState, Modal, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import { router, useFocusEffect, useIsFocused, useNavigation, useLocalSearchParams } from 'expo-router';
+import { AppState, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 
 import { CreateGroupDialog } from '@/components/ui/create-group-dialog';
 import { diaryWritingStreak, getMemberStars, groupDayKey } from '@/lib/group-attendance';
@@ -79,6 +81,7 @@ let pendingHomeHighlight: { id: string; revision: number } | null = null;
 export default function HomeScreen() {
   const [tutorialRequest,setTutorialRequest] = useState(0);
   const [tutorialVisible, setTutorialVisible] = useState(false);
+  const navigation = useNavigation();
   const isFocused = useIsFocused();
   const { isLoggedIn, isRestoring, dataLoading, loadError, retryLoad, accessToken, entries, groups, createGroup, joinGroup, leaveGroup, logout, refreshGroups } = useDiary();
   const { coins, activeEffects, refresh: refreshShop, error: shopError } = useShop();
@@ -396,7 +399,11 @@ export default function HomeScreen() {
     setQuestVisible(false);
     setShopVisible(false);
     setSearchPopup(null);
-    if (Platform.OS === 'web') router.replace(homeTabHref(next));
+    if (Platform.OS === 'web') {
+      const href = homeTabHref(next);
+      // Update the URL in place so a tab change keeps the composer and its draft mounted.
+      navigation.dispatch(CommonActions.replaceParams(typeof href === 'string' ? {} : href.params));
+    }
   };
 
   const handleLogout = () => {
@@ -468,9 +475,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.container} {...nativeHandlers}>
       {/* ===== 가운데: 나의 우주 ===== */}
-      {screen === 'home' && (
-        // [MODIFIED 2026-11-12] 배경 사진(night-sky.png) 제거 → 단색 배경 + 3D 우주의 배경 별만 사용
-        <View style={[styles.fill, styles.spaceBackground]}>
+      <MotionLayer visible={screen === 'home'} style={[styles.fill, styles.spaceBackground]}>
           <BackgroundTint effects={activeEffects} />
           {/* Comets sit behind the transparent 3D canvas so planets occlude them. */}
           <CometLayer effects={activeEffects} />
@@ -540,9 +545,7 @@ export default function HomeScreen() {
           )}
 
           {/* 별자리 정보 패널 (전환 탭 위) */}
-          {constellationOn && (
-            <View
-              pointerEvents="box-none"
+          <MotionLayer visible={constellationOn} motion="page"
               style={[
                 styles.constellationPanelWrap,
                 {
@@ -569,13 +572,11 @@ export default function HomeScreen() {
                 onCreatePersonal={() => constellationTopic && setConsentTopic(constellationTopic)}
                 onRedrawPersonal={redrawPersonal}
               />
-            </View>
-          )}
-        </View>
-      )}
+          </MotionLayer>
+      </MotionLayer>
 
       {/* ===== 왼쪽: 일기 작성 — 다른 탭에 갔다 와도 쓰던 내용이 남도록 화면을 숨기기만 한다 ===== */}
-      <View style={[styles.fill, screen !== 'diary' && styles.hidden]}>
+      <MotionLayer visible={screen === 'diary'} keepMounted motion="left" style={styles.fill}>
         <DiaryComposer onBack={() => navigateTab('home')} onSaved={id => {
           if (id) {
             if (Platform.OS === 'web') pendingHomeHighlight = { id, revision: authSession.getRevision() };
@@ -583,11 +584,10 @@ export default function HomeScreen() {
           }
           navigateTab('home');
         }} />
-      </View>
+      </MotionLayer>
 
       {/* ===== 오른쪽: 그룹 우주 (반응형 그리드 — 전체 뷰포트, useResponsiveLayout 사용) ===== */}
-      {screen === 'group' && (
-        <View style={styles.fill}>
+      <MotionLayer visible={screen === 'group'} motion="right" style={styles.fill}>
           <GroupSpaceScreen
             scale={rScale}
             groups={groups.map((g) => ({
@@ -607,18 +607,17 @@ export default function HomeScreen() {
             onAddGroup={() => setCreateGroupVisible(true)}
             onJoinByCode={() => setJoinVisible(true)}
           />
-        </View>
-      )}
+      </MotionLayer>
 
       {/* ===== 상점 팝업 (HUD 코인을 누르면 열림, ✕ 또는 바깥을 누르면 닫힘) ===== */}
       <ShopSheet visible={shopVisible} width={frameWidth} onClose={() => setShopVisible(false)} />
 
       {/* ===== 그룹 카드를 눌렀을 때: 그 그룹의 우주를 3D로 크게 보기 ===== */}
-      <Modal transparent={false} visible={activeGroup !== null} animationType="slide" onRequestClose={() => sharedDiaryId ? setSharedDiaryId(null) : closeGroup()}>
+      <MotionModal transparent={false} visible={activeGroup !== null} motion="page" onRequestClose={() => sharedDiaryId ? setSharedDiaryId(null) : closeGroup()}>
         {activeGroup && <GroupExperience key={`${authSession.getRevision()}:${activeGroup.id}`} group={activeGroup} entries={groupStars}
           loading={groupLoading} error={groupError} onReload={reloadGroup} onBack={closeGroup}
           onLeave={handleLeaveGroup} leaving={leaving} selection={{id:sharedDiaryId,onChange:setSharedDiaryId}} initialChat={routeChat==='1'} />}
-      </Modal>
+      </MotionModal>
 
       {/* ===== 그룹에 친구 초대 (방 ID 코드 공유 + 멤버 목록) ===== */}
 
@@ -627,7 +626,7 @@ export default function HomeScreen() {
         onClose={() => setJoinVisible(false)} onJoin={handleJoinGroup} />
 
       {/* ===== 퀘스트 (서버 진행률·보상 기록) ===== */}
-      <Modal transparent visible={questVisible} animationType="fade"
+      <MotionModal transparent visible={questVisible}
         onRequestClose={starSmashOpen ? closeStarSmash : () => setQuestVisible(false)}>
         {starSmashOpen && accessToken ? <StarSmashGame token={accessToken} entries={sceneEntries} onClose={closeStarSmash} onLateReward={refreshShop} /> : <QuestPanel scale={rScale}
           confirmedQuests={confirmedQuests}
@@ -639,7 +638,7 @@ export default function HomeScreen() {
           onWriteDiary={() => navigateTab('diary')}
           onStarSmash={() => setStarSmashRevision(authSession.getRevision())}
           onClose={() => setQuestVisible(false)} />}
-      </Modal>
+      </MotionModal>
 
       {/* ===== 공통: 하단 네비게이션 (fffju 반응형 — 전체 뷰포트) ===== */}
       {rewardEvent && <QuestRewardAnimation key={rewardEvent.id} event={rewardEvent} onDone={clearReward} />}
@@ -754,7 +753,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: DesignPaint.background },
   spaceBackground: { backgroundColor: '#000' },
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  hidden: { display: 'none' },
   frameOuter: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center' },
   frameInner: { flex: 1 },
   whiteText: { color: '#fff' },

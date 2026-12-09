@@ -1,3 +1,4 @@
+import { MotionLayer } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Platform, StyleSheet, useWindowDimensions } from 'react-native';
@@ -230,6 +231,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   };
 
 
+  const showMemberRecords = !!memberFilter && !constellation.enabled && !panel && !selection.id && !loading && !error;
   return <View style={styles.screen} testID="group-experience">
     {/* [2026-11-19] 홈 우주처럼 배경 사진(night-sky.png)을 빼고 단색(#000)+3D 배경 별 한 겹만 보이게 함 */}
     <DiaryUniverse groupId={group.id} sceneKey={`${revision}:group-${group.id}`} entries={entries} authorFilter={memberFilter?.id??null} backgroundStarScale={1}
@@ -259,6 +261,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       <ConstellationModeToggle scale={s} active={constellation.enabled} universeLabel={memberFilter?t('멤버의 별'):t('그룹 우주')}
         onChange={showConstellation} />
     </View>
+    <MotionLayer visible={constellation.enabled && !panel} motion="page" style={StyleSheet.absoluteFill}>
     {constellation.enabled && !panel && <View testID="group-constellation-info"
       style={{position:'absolute',left:constellationLeft,bottom:infoBottom,width:constellationWidth,maxHeight:Math.max(64,Math.min(height*.3,246*s,height-recordsTop-infoBottom-12)),padding:4,overflow:'hidden'}}
       onLayout={event=>constellation.setPanelHeight(event.nativeEvent.layout.height)}>
@@ -283,14 +286,18 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
         </View>
       )}
     </View>}
-    {memberFilter&&!constellation.enabled&&!panel&&!selection.id&&!loading&&!error&&<GroupMemberRecordsPanel entries={visibleEntries} name={memberFilter.name}
+    </MotionLayer>
+    <MotionLayer visible={showMemberRecords} motion="page" style={StyleSheet.absoluteFill}>
+    {showMemberRecords && <GroupMemberRecordsPanel entries={visibleEntries} name={memberFilter.name}
       left={infoLeft} bottom={infoBottom} width={infoWidth} maxHeight={geometry.memberRecordsMaxHeight} scale={s}
       onOpen={openRecord}/>}
+    </MotionLayer>
 
     {readError && <Text accessibilityRole="alert" style={[styles.readError, { top: panelTop }]}>{readError}</Text>}
     {!hideGroupControls && <GroupChatDock key={group.id} groupId={group.id} bottom={chatBottom} left={chatLeft} width={chatWidth} scale={s}
       unread={data?.chat_unread_count ?? 0} onRead={refresh} initialExpanded={initialChat} expanded={chatOpen} onExpandedChange={expanded=>{if(expanded){selection.onChange(null);setPanel(null);constellation.setEnabled(false);}setChatExpanded(expanded);}} />}
 
+    <MotionLayer visible={panel === 'members'} style={styles.backdrop}>
     {panel === 'members' && <>
       <Pressable style={styles.backdrop} accessibilityRole="button" accessibilityLabel={t('그룹 패널 닫기')} onPress={() => setPanel(null)} />
       <GroupMembersPanel left={layout.chromeLeft+layout.chromeWidth-panelWidth-10*s} top={panelTop}
@@ -310,6 +317,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
             </View>
       </GroupMembersPanel>
     </>}
+    </MotionLayer>
     {!hideGroupControls && !selection.id && panel !== 'members' && <GroupQuestDrawer open={panel === 'quest'} scale={s} top={panelTop}
       right={Math.max(0, width - layout.navLeft - layout.navWidth)} width={questPanelWidth} height={geometry.questPanelHeight}
       quest={data?.quest ?? null} error={socialError} onRetry={refresh}

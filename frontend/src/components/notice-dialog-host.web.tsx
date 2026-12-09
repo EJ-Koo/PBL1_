@@ -5,6 +5,7 @@ import { WebFonts } from '@/constants/ui-design';
 export function NoticeDialogHost() {
   const current = useSyncExternalStore(subscribeDialogs, getCurrentDialog, getServerDialog);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const closing = useRef<Animation | null>(null);
   const titleId = useId();
   const messageId = useId();
   useEffect(() => {
@@ -13,10 +14,27 @@ export function NoticeDialogHost() {
     if (!dialog.open) dialog.showModal();
     // Cancel receives initial focus so pressing Enter cannot purchase accidentally.
     dialog.querySelector<HTMLButtonElement>('button')?.focus();
-    return () => { if (dialog.open) dialog.close(); };
+    return () => {
+      closing.current?.cancel();
+      closing.current = null;
+      if (dialog.open) dialog.close();
+    };
   }, [current]);
   if (!current) return null;
-  const finish = (confirmed: boolean) => settleDialog(current.id, confirmed);
+  const finish = (confirmed: boolean) => {
+    if (closing.current) return;
+    const dialog = dialogRef.current;
+    const settle = () => settleDialog(current.id, confirmed);
+    if (!dialog?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      settle();
+      return;
+    }
+    const animation = dialog.animate([
+      { opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(6px) scale(.98)' },
+    ], { duration: 140, easing: 'ease-in', fill: 'forwards' });
+    closing.current = animation;
+    animation.onfinish = settle;
+  };
   return <>
     <style>{`
       .space-notice { position:fixed; inset:0; margin:auto; box-sizing:border-box;
@@ -24,6 +42,10 @@ export function NoticeDialogHost() {
         padding:28px; border:1px solid #9ba6b8; border-radius:8px; background:#0c1018;
         color:#f4f6fa; box-shadow:0 24px 100px #000b; font-family:${WebFonts.regular}; }
       .space-notice::backdrop { background:#000a; backdrop-filter:blur(5px); }
+      @media (prefers-reduced-motion: no-preference) {
+        .space-notice[open] { animation: notice-in 210ms cubic-bezier(.2,.8,.2,1); }
+        @keyframes notice-in { from { opacity:0; transform:translateY(8px) scale(.97); } }
+      }
       .space-notice h2 { margin:0 0 14px; font-family:${WebFonts.bold}; font-weight:normal; font-size:21px; line-height:1.4; }
       .space-notice p { margin:0; color:#bfc7d3; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; line-height:1.8; }
       .space-notice-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:28px; }
