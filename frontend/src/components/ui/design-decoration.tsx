@@ -7,11 +7,12 @@ import { CoinIcon } from '@/components/coin-icon';
 import { DesignColors, DesignPaint } from '@/constants/ui-design';
 import type { getBottomNavLayout } from '@/lib/responsive-layout';
 
-export function HomeHudFrame({ scale, width = 393 * scale, wide = false, highlightMenu=false }: { scale: number; width?: number; wide?: boolean; highlightMenu?:boolean }) {
+export function HomeHudFrame({ scale, width = 393 * scale, statsWidth, wide = false, highlightMenu=false }: { scale: number; width?: number; statsWidth: number; wide?: boolean; highlightMenu?:boolean }) {
   const frameWidth = scale > 0 ? width / scale : 393;
   const center = frameWidth / 2;
-  const notchLeft = center - (wide ? 154 : 73);
-  const notchRight = center + (wide ? 154 : 73);
+  const halfNotch = statsWidth / 2 + (wide ? 18 : 8);
+  const notchLeft = center - halfNotch;
+  const notchRight = center + halfNotch;
   const stripes = Math.max(0, Math.floor((notchLeft + 5) / 7));
   return (
     <Svg width={width} height={75 * scale} viewBox={`0 0 ${frameWidth} 75`} pointerEvents="none">

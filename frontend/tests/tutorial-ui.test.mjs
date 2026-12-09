@@ -225,7 +225,7 @@ test('HUD and bottom-nav highlights follow their original SVG geometry at every 
   for(const width of [320,390,768,1440]){
     const layout=responsive.getResponsiveLayout(width,900,{top:0,bottom:0,left:0,right:0});
     const cases=[
-      [frames.HomeHudFrame,{scale:layout.hudScale,width:layout.chromeWidth,wide:layout.wide},{highlightMenu:true}],
+      [frames.HomeHudFrame,{scale:layout.hudScale,width:layout.chromeWidth,wide:layout.wide,statsWidth:300},{highlightMenu:true}],
       [frames.QuestFrame,{scale:layout.hudScale},{highlighted:true}],
       [frames.BottomNavFrame,{layout:layout.navLayout},{highlighted:'diary'}],
       [frames.BottomNavFrame,{layout:layout.navLayout},{highlighted:'group'}],
