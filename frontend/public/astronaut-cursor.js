@@ -25,11 +25,12 @@ export function startAstronautCursor(theme = 'blue') {
     width: '100%', height: '100%', position: 'relative', pointerEvents: 'none',
     animation: 'star2day-astronaut-float 2.8s ease-in-out infinite',
     filter: variant === 'pink'
-      ? 'drop-shadow(0 2px 5px rgba(255,133,193,0.2))'
+      ? 'drop-shadow(0 0 2px rgba(255,175,210,0.4)) drop-shadow(0 0 5px rgba(255,133,193,0.32))'
       : 'drop-shadow(0 2px 5px rgba(72,223,255,0.2))',
   });
   element.appendChild(floating);
   const images = {};
+  const spriteSize = variant === 'pink' ? '90%' : '100%';
   for (const pose of ['idle', 'swim']) {
     const image = document.createElement('img');
     image.src = `/cursors/astronaut-${variant}-${pose}.png`;
@@ -37,8 +38,8 @@ export function startAstronautCursor(theme = 'blue') {
     image.draggable = false;
     image.dataset.astronautPose = pose;
     Object.assign(image.style, {
-      position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'contain',
-      imageRendering: 'pixelated', pointerEvents: 'none', visibility: pose === 'idle' ? 'visible' : 'hidden',
+      position: 'absolute', inset: '0', margin: 'auto', width: spriteSize, height: spriteSize, objectFit: 'contain',
+      imageRendering: variant === 'pink' ? 'auto' : 'pixelated', pointerEvents: 'none', visibility: pose === 'idle' ? 'visible' : 'hidden',
     });
     floating.appendChild(image);
     images[pose] = image;
