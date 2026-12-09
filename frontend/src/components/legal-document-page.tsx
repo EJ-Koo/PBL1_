@@ -26,12 +26,18 @@ export function LegalLinks() {
 export function LegalDocumentPage({ document }: { document: 'terms' | 'privacy' }) {
   const insets = useSafeAreaInsets();
   const blocks = documents[document].trim().split(/\n\s*\n/);
+  const close = () => {
+    if (router.canGoBack()) router.back(); else router.replace('/');
+  };
   return <View style={styles.screen}>
-    <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 32 }]}>
+    <View style={[styles.toolbar, { paddingTop: insets.top + 8 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="문서 닫고 돌아가기" style={styles.close} onPress={close}>
+        <Text style={styles.link}>닫기 ×</Text>
+      </Pressable>
+    </View>
+    <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]}>
+      <Pressable accessible={false} focusable={false} style={styles.outside} onPress={close} />
       <View style={styles.panel}>
-        <Pressable accessibilityRole="button" style={styles.back} onPress={() => {
-          if (router.canGoBack()) router.back(); else router.replace('/');
-        }}><Text style={styles.link}>‹ 돌아가기</Text></Pressable>
         <Text style={styles.badge}>검토용 초안 · 시행일 미정</Text>
         {blocks.map((block, index) => {
           if (block.startsWith('|')) {
@@ -52,15 +58,18 @@ export function LegalDocumentPage({ document }: { document: 'terms' | 'privacy' 
         })}
         <View style={styles.footer}><LegalLinks /></View>
       </View>
+      <Pressable accessible={false} focusable={false} style={styles.outside} onPress={close} />
     </ScrollView>
   </View>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#03040a' },
-  scroll: { paddingHorizontal: 16, alignItems: 'center' },
-  panel: { width: '100%', maxWidth: 860, padding: 20, borderWidth: 1, borderColor: '#777c8e', backgroundColor: '#171920', gap: 20 },
-  back: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  scroll: { flexDirection: 'row', alignItems: 'stretch', flexGrow: 1 },
+  outside: { flex: 1, minWidth: 16 },
+  toolbar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingBottom: 8, backgroundColor: '#03040a' },
+  close: { minWidth: 80, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#777c8e' },
+  panel: { width: '100%', flexShrink: 1, maxWidth: 860, padding: 20, borderWidth: 1, borderColor: '#777c8e', backgroundColor: '#171920', gap: 20 },
   badge: { color: '#d4d6e0', fontSize: 13, lineHeight: 22 },
   title: { color: '#fff', fontSize: 26, lineHeight: 38, fontWeight: '700' },
   heading: { color: '#fff', fontSize: 20, lineHeight: 30, fontWeight: '700', marginTop: 12 },

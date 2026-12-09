@@ -13,13 +13,10 @@ import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { useLanguage } from '@/lib/language';
 import { FONT_SCALE_MIN, FONT_SCALE_MAX, setFontScale, ROTATE_SENSITIVITY_MAX, ROTATE_SENSITIVITY_MIN } from '@/lib/settings';
 
-import { MenuCalendarIcon, MenuChartIcon, MenuChevron, MenuDecoration, MenuNotificationToggle, MenuSearchFrame, MenuSearchIcon } from './menu-decoration';
+import { MenuCalendarIcon, MenuChartIcon, MenuChevron, MenuDecoration, MenuSearchFrame, MenuSearchIcon } from './menu-decoration';
 import { MenuSlider } from './menu-slider';
 
 type AccordionId = 'logout' | 'delete-account' | 'preferences';
-
-// The global notification preview remains unchanged; group push is managed separately.
-const PLACEHOLDER = { notifications: false } as const;
 
 type Props = {
   scale: number;
@@ -143,15 +140,6 @@ export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalenda
           </View>
 
         </MenuAccordion>
-
-        {divider}
-        {heading('알림')}
-        <View accessible accessibilityRole="switch" accessibilityLabel={t('알림 설정')}
-          accessibilityState={{ checked: PLACEHOLDER.notifications, disabled: true }}
-          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginLeft: 16 * scale, minHeight: 64 * scale }}>
-          <Text style={[styles.label, { flex: 1, marginRight: 12 * scale }, type()]}>{t('알림 설정')}</Text>
-          <MenuNotificationToggle scale={scale} enabled={PLACEHOLDER.notifications} />
-        </View>
 
         {divider}
         {heading('계정관리')}
