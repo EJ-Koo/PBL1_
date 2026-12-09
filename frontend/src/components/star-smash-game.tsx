@@ -1,3 +1,4 @@
+import { playUiEffect } from '@/lib/audio-settings';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -117,6 +118,7 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
   const smashPlanet = useCallback((diaryId: string) => {
     if (!playing || startedAt === null || Date.now() - startedAt >= roundMs || !round ||
       destroyed.has(diaryId)) return;
+    playUiEffect();
     void request({ day: round.day, diary_id: diaryId, round_id: round.round_id });
   }, [playing, startedAt, round, destroyed, request]);
   const close = () => { if (!requestPending.current) onClose(); };

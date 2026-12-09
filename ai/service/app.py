@@ -263,3 +263,32 @@ def layout_related(req: LayoutItem):
     if out is None:
         raise HTTPException(status_code=404, detail="diary not in layout")
     return {"related": out}
+
+
+class RemoveAccountRequest(BaseModel):
+    user_id: str = Field(min_length=36, max_length=36)
+
+
+@app.post('/account/remove', dependencies=[Depends(check_token)])
+def remove_account(req: RemoveAccountRequest):
+    # Unlike optional inference, deletion is never exposed without service auth.
+    if not os.environ.get('AI_SERVICE_TOKEN'):
+        raise HTTPException(503, 'account cleanup requires service authentication')
+    from src.account_cleanup import remove_account_files
+    from uuid import UUID
+    try:
+        user = str(UUID(req.user_id))
+        if _layout is not None:
+            _layout.remove_user(user)
+        else:
+            config = load_json(AI_ROOT / 'configs' / 'service.json')
+            folder = Path(os.environ.get('AI_LAYOUT_DATA_DIR') or AI_ROOT / config['positioning']['data_dir'])
+            remove_account_files(folder, user, ('stars.json', 'embeddings.npy', 'stars.json.tmp', 'embeddings.npy.tmp'))
+        if _topics is not None:
+            _topics.remove_user(user)
+        else:
+            folder = Path(os.environ.get('AI_TOPIC_DATA_DIR') or AI_ROOT / 'data' / 'service' / 'topics')
+            remove_account_files(folder, user, ('topics.json', 'topics.tmp'))
+    except ValueError:
+        raise HTTPException(422, 'invalid account storage') from None
+    return {'removed': True}

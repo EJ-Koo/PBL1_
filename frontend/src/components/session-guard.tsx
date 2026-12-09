@@ -10,13 +10,15 @@ export function SessionGuard() {
   const navigation = useRootNavigationState();
   const page = segments[0] as string | undefined;
   const admin = page === 'admin';
-  const publicPage = page === 'login' || page === 'signup';
+  const authForm = page === 'login' || page === 'signup';
+  const utilityPage = page === 'terms' || page === 'privacy';
+  const publicPage = authForm || utilityPage;
   useEffect(() => {
     if (!navigation?.key || isRestoring || admin) return;
     if (!isLoggedIn && !publicPage) router.replace('/login');
-    else if (isLoggedIn && publicPage) router.replace('/');
-  }, [navigation?.key, isRestoring, isLoggedIn, admin, publicPage]);
-  if (admin || (!isRestoring && (!isLoggedIn || !dataLoading))) return null;
+    else if (isLoggedIn && authForm) router.replace('/');
+  }, [navigation?.key, isRestoring, isLoggedIn, admin, publicPage, authForm]);
+  if (admin || utilityPage || (!isRestoring && (!isLoggedIn || !dataLoading))) return null;
   return <UIThemeView accessibilityLabel={isRestoring ? '로그인 복원 중' : '기록 불러오는 중'} style={styles.cover}><ActivityIndicator color="#d4d6e0" /></UIThemeView>;
 }
 const styles = StyleSheet.create({ cover: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: '#03040a', alignItems: 'center', justifyContent: 'center', zIndex: 1000 } });

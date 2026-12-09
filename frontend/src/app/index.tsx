@@ -2,6 +2,7 @@ import { UIThemeTouchableOpacity as TouchableOpacity, UIThemeView as View } from
 import { GroupExperience } from '@/components/group-experience';
 import { TutorialHost } from '@/components/tutorial-host';
 import { DiaryUniverse } from '@/components/diary-universe';
+import { playUiEffect } from '@/lib/audio-settings';
 import { MeteorQuestField } from '@/components/meteor-quest-field';
 import { useMeteorQuest } from '@/hooks/use-meteor-quest';
 import { JoinGroupDialog } from '@/components/ui/join-group-dialog';
@@ -490,7 +491,7 @@ export default function HomeScreen() {
               <MeteorQuestField quest={meteorQuest} busy={meteorBusy} error={meteorError}
                 top={headerTop + responsive.hudHeight + 12}
                 bottom={constellationToggleBottom + constellationToggleHeight + 12}
-                onHit={meteor => { void requestMeteors({ day: meteorQuest.day, cycle: meteorQuest.cycle, meteor }); }} />
+                onHit={meteor => { playUiEffect(); void requestMeteors({ day: meteorQuest.day, cycle: meteorQuest.cycle, meteor }); }} />
             )}
 
           {entries.length === 0 && (

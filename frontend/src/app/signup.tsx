@@ -1,3 +1,4 @@
+import { LegalLinks } from '@/components/legal-document-page';
 import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
@@ -87,6 +88,7 @@ export default function SignupScreen() {
               <Text style={{ color: '#151822', fontSize: 17, fontWeight: '700' }}>{isSubmitting ? '가입 중…' : '회원가입'}</Text>
             </UIThemePressable>
             <GoogleAuthButton variant="rounded" />
+            <LegalLinks />
             <UIThemeView style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, flexWrap: 'wrap', marginTop: 10 }}>
               <Text style={{ color: '#b7bdcb', fontSize: 12 }}>이미 계정이 있으신가요?</Text><UIThemePressable accessibilityRole="link" accessibilityLabel="로그인으로 이동" hitSlop={8} onPress={() => router.replace('/login')}><Text style={{ color: '#f2f3f8', fontSize: 12, textDecorationLine: 'underline' }}>로그인</Text></UIThemePressable>
             </UIThemeView>

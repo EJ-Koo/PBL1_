@@ -9,6 +9,7 @@ import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { useEffect, useMemo, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 
+import { useAudioSettings } from '@/hooks/use-audio-settings';
 import { useShop } from '@/store/shop-context';
 
 const TRACKS: Record<string, number> = {
@@ -32,7 +33,8 @@ function ShopMusicPlayer() {
   const music = activeEffects.find((e) => e.type === 'music');
   const url = typeof music?.url === 'string' && music.url ? music.url : null;
   const track = typeof music?.track === 'string' ? music.track : null;
-  const volume = typeof music?.volume === 'number' ? Math.min(1, Math.max(0, music.volume)) : 0.6;
+  const { backgroundVolume } = useAudioSettings();
+  const volume = backgroundVolume / 100 * (typeof music?.volume === 'number' ? Math.min(1, Math.max(0, music.volume)) : 1);
 
   // 같은 음악이면 같은 source 객체를 넘겨야 플레이어가 처음부터 다시 시작하지 않는다.
   const source = useMemo(() => (url ? { uri: url } : track && TRACKS[track] ? TRACKS[track] : null), [url, track]);
@@ -55,7 +57,7 @@ function ShopMusicPlayer() {
       }
     };
 
-    if (!source) {
+    if (!source || volume === 0) {
       player.pause();
       return;
     }

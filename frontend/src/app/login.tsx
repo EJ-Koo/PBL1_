@@ -1,3 +1,4 @@
+import { LegalLinks } from '@/components/legal-document-page';
 import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
@@ -83,6 +84,7 @@ export default function LoginScreen() {
             </UIThemePressable>
             <GoogleAuthButton variant="space" />
           </UIThemeView>
+          <LegalLinks />
           <UIThemeView style={styles.signupRow}>
             <Text style={styles.signupPrompt}>계정이 없으신가요?</Text>
             <UIThemePressable accessibilityRole="link" onPress={() => router.push('/signup')} hitSlop={8}>

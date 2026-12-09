@@ -1,12 +1,13 @@
+import { playUiEffect } from '@/lib/audio-settings';
 // [NEW FILE 2026-11-05] 일기 작성·수정 화면.
 // 외관은 fffju의 DiaryWriteScreen(사진 최대 5장, 비공개/그룹 선택)을 그대로 쓰고,
 // 저장은 서버(useDiary의 addEntry/updateEntry)로 한다. 기기 저장(useJournal)은 쓰지 않는다.
 //  - 새 일기: 홈 화면의 왼쪽(일기) 탭
 //  - 수정: 행성 상세의 "수정" → /write?id=... (작성한 날에만)
 import { useEffect, useRef, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authSession } from '@/lib/auth-session';
-import { availableDiaryGroups, diaryWritePreferencesKey, parseDiaryWritePreferences } from '@/lib/diary-write-preferences';
+import { availableDiaryGroups } from '@/lib/diary-write-preferences';
+import { readDiaryWritePreferences, saveDiaryWritePreferences } from '@/lib/diary-write-preferences-storage';
 
 import { DiaryWriteScreen } from '@/components/ui/diary-write-screen';
 import { showMessage } from '@/lib/feedback';
@@ -30,7 +31,14 @@ function dateLabelOf(timestamp: number) {
   return `${date.getFullYear()}. ${month}. ${day}. ${weekday}`;
 }
 
-export function DiaryComposer({ editId, onBack, onSaved }: Props) {
+export function DiaryComposer(props: Props) {
+  useDiary(); // Subscribe to account changes, including logout/login on the same route.
+  const owner = authSession.getSnapshot().session?.user_id ?? 'signed-out';
+  // Never reuse another account's draft, checkbox or pending restoration.
+  return <OwnedDiaryComposer key={`${owner}:${props.editId ?? 'new'}`} {...props} />;
+}
+
+function OwnedDiaryComposer({ editId, onBack, onSaved }: Props) {
   const { addEntry, updateEntry, getEntry, groups, dataLoading } = useDiary();
   const editing = editId ? getEntry(editId) : undefined;
 
@@ -45,26 +53,35 @@ export function DiaryComposer({ editId, onBack, onSaved }: Props) {
   const busy = useRef(false);
   const owner = authSession.getSnapshot().session?.user_id;
   const [remember, setRemember] = useState(false);
+  const preferenceWrite = useRef(0);
   const [preferencesReady, setPreferencesReady] = useState(!!editId);
   useEffect(() => {
     if (editId || !owner) return;
     let active = true;
-    AsyncStorage.getItem(diaryWritePreferencesKey(owner)).then(raw => {
+    readDiaryWritePreferences(owner).then(saved => {
       if (!active) return;
-      const saved = parseDiaryWritePreferences(raw);
       setRemember(saved.enabled);
       setTopic(saved.enabled ? saved.topic : 'other');
       setGroupIds(saved.enabled ? saved.groupIds : []);
-    }).catch(() => {}).finally(() => { if (active) setPreferencesReady(true); });
+    }).catch(() => {
+      if (active) showMessage('선택 기억하기', '이전 선택을 불러오지 못했어요. 비공개·기타로 시작해요.');
+    }).finally(() => { if (active) setPreferencesReady(true); });
     return () => { active = false; };
   }, [owner, editId]);
   const toggleRemember = () => {
     if (!owner || !preferencesReady || saving) return;
     const enabled = !remember;
+    const ticket = ++preferenceWrite.current, revision = authSession.getRevision();
     setRemember(enabled);
-    void AsyncStorage.setItem(diaryWritePreferencesKey(owner), JSON.stringify({
-      enabled, topic: enabled ? topic ?? 'other' : 'other', groupIds: enabled ? groupIds : [],
-    })).catch(() => {});
+    void saveDiaryWritePreferences(owner, {
+      enabled, topic: enabled ? topic ?? 'other' : 'other',
+      groupIds: enabled ? availableDiaryGroups(groupIds, groups.map(group => group.id)) : [],
+    }).catch(() => {
+      if (ticket === preferenceWrite.current && revision === authSession.getRevision()) {
+        setRemember(!enabled);
+        showMessage('선택 기억하기', '설정을 저장하지 못했어요. 다시 선택해주세요.');
+      }
+    });
   };
 
   // 안드로이드는 사진 선택창이 열린 사이 앱이 다시 만들어질 수 있어서, 고르던 사진을 복구한다 (fffju 동작 유지).
@@ -115,13 +132,14 @@ export function DiaryComposer({ editId, onBack, onSaved }: Props) {
       showMessage('저장 실패', result.error);
       return;
     }
+    playUiEffect();
     if (!editing) {
       setText('');
       setPhotos([]);
       if (owner) {
-        void AsyncStorage.setItem(diaryWritePreferencesKey(owner), JSON.stringify({
+        void saveDiaryWritePreferences(owner, {
           enabled: remember, topic: remember ? topic ?? 'other' : 'other', groupIds: remember ? selectedGroups : [],
-        })).catch(() => {});
+        }).catch(() => showMessage('선택 기억하기', '일기는 저장했지만 다음 작성을 위한 선택은 기억하지 못했어요.'));
       }
       setGroupIds(remember ? selectedGroups : []);
       setTopic(remember ? topic ?? 'other' : 'other');
@@ -145,7 +163,7 @@ export function DiaryComposer({ editId, onBack, onSaved }: Props) {
       onRemovePhoto={(id) => setPhotos((prev) => prev.filter((p) => p.id !== id))}
       // 수정할 때는 공유 그룹을 바꿀 수 없어서(서버 미지원) 그룹 선택지를 숨긴다.
       groups={editing ? [] : groups.map((g) => ({ id: g.id, name: g.name }))}
-      selectedGroupIds={groupIds}
+      selectedGroupIds={availableDiaryGroups(groupIds, groups.map(group => group.id))}
       onSelectPrivate={() => setGroupIds([])}
       onToggleGroup={(id) =>
         setGroupIds((prev) => (prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id]))

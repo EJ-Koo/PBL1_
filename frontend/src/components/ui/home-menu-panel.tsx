@@ -6,6 +6,8 @@ import { Platform, StyleSheet } from 'react-native';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text } from '@/components/app-text';
 import { DesignFonts, DesignPaint } from '@/constants/ui-design';
+import { useAudioSettings } from '@/hooks/use-audio-settings';
+import { setAudioVolume, playUiEffect, type AudioKind } from '@/lib/audio-settings';
 import { useFontScale } from '@/hooks/use-font-scale';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { useLanguage } from '@/lib/language';
@@ -16,8 +18,8 @@ import { MenuSlider } from './menu-slider';
 
 type AccordionId = 'logout' | 'delete-account' | 'preferences';
 
-// Sound and notifications are previews until their settings are connected.
-const PLACEHOLDER = { backgroundVolume: 60, effectVolume: 40, notifications: false } as const;
+// The global notification preview remains unchanged; group push is managed separately.
+const PLACEHOLDER = { notifications: false } as const;
 
 type Props = {
   scale: number;
@@ -47,6 +49,7 @@ function MenuAccordion({ scale, title, expanded, onToggle, children }: {
 export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalendar, onLogout, onTutorial, sensitivity, onSensitivity }: Props) {
   const { t, language, setLanguage } = useLanguage();
   const fontScale = useFontScale();
+  const audio = useAudioSettings();
   const [expanded, setExpanded] = useState<Partial<Record<AccordionId, boolean>>>({});
   const [sensitivityPreview, setSensitivityPreview] = useState<number | null>(null);
   const { height, chromeLeft, chromeWidth, headerTop, bottomSpace, hudHeight } = useResponsiveLayout();
@@ -65,9 +68,9 @@ export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalenda
   const toggle = (id: AccordionId) => setExpanded(value => ({ ...value, [id]: !value[id] }));
   const heading = (text: string) => <Text accessibilityRole="header" style={[styles.label, styles.heading, { marginLeft: 16 * scale }, type(26, 36)]}>{t(text)}</Text>;
   const divider = <View style={{ height: 1.5 * scale, marginTop: 8 * scale, marginBottom: 20 * scale, backgroundColor: DesignPaint.menuText }} />;
-  const volumeRow = (label: string, value: number) => <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44 * scale, marginLeft: 16 * scale, gap: 10 * scale }}>
+  const volumeRow = (label: string, kind: AudioKind, value: number) => <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44 * scale, marginLeft: 16 * scale, gap: 10 * scale }}>
     <Text style={[styles.label, { width: 72 * scale * Math.max(1, fontScale) }, type()]}>{t(label)}</Text>
-    <MenuSlider scale={scale} label={t(label)} value={value} disabled onPreview={() => {}} onChange={() => {}} />
+    <MenuSlider scale={scale} label={t(label)} value={value} onPreview={next => setAudioVolume(kind, next)} onChange={next => { setAudioVolume(kind, next); if (kind === 'effectVolume') playUiEffect(); }} />
     <Text style={[styles.label, { width: 46 * scale * Math.max(1, fontScale), textAlign: 'right' }, type(17, 26)]}>{value}%</Text>
   </View>;
   const sensitivityValue = sensitivityPreview ?? Math.round(sensitivity * 100);
@@ -112,8 +115,8 @@ export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalenda
 
         {divider}
         {heading('소리')}
-        {volumeRow('배경음', PLACEHOLDER.backgroundVolume)}
-        {volumeRow('효과음', PLACEHOLDER.effectVolume)}
+        {volumeRow('배경음', 'backgroundVolume', audio.backgroundVolume)}
+        {volumeRow('효과음', 'effectVolume', audio.effectVolume)}
 
         {divider}
         <MenuAccordion scale={scale} title={t('사용자 설정')} expanded={!!expanded.preferences} onToggle={() => toggle('preferences')}>
@@ -167,10 +170,10 @@ export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalenda
           </Pressable>
         </MenuAccordion>
         <MenuAccordion scale={scale} title={t('회원 탈퇴')} expanded={!!expanded['delete-account']} onToggle={() => toggle('delete-account')}>
-          <Text style={[styles.label, type(14, 22)]}>{t('회원 탈퇴는 아직 준비 중이에요.')}</Text>
-          <View accessibilityState={{ disabled: true }} style={[styles.accountButton, styles.disabled, { minHeight: 44, padding: 8 * scale }]}>
+          <Text style={[styles.label, type(14, 22)]}>{t('탈퇴하면 내 일기와 사진, 프로필, 구매 내역이 삭제돼요. 다음 화면에서 확인해주세요.')}</Text>
+          <Pressable accessibilityRole="button" onPress={() => { onClose(); router.push('/delete-account'); }} style={[styles.accountButton, { minHeight: 44, padding: 8 * scale }]}>
             <Text style={[styles.label, type(16, 24)]}>{t('회원 탈퇴')}</Text>
-          </View>
+          </Pressable>
         </MenuAccordion>
 
         {divider}
@@ -186,9 +189,12 @@ export function HomeMenuPanel({ scale: layoutScale, onClose, onSearch, onCalenda
           <Text style={[styles.label, type(12, 19)]}>{t('선택한 언어는 이 기기에 저장돼요.')}</Text>
 
         {divider}
-        <View accessible accessibilityState={{ disabled: true }} style={{ minHeight: 44 * scale, justifyContent: 'center', paddingHorizontal: 16 * scale }}>
+        <Pressable accessibilityRole="link" onPress={() => { onClose(); router.push('/terms'); }} style={{ minHeight: 44 * scale, justifyContent: 'center', paddingHorizontal: 16 * scale }}>
           <Text style={[styles.label, type()]}>{t('이용약관')}</Text>
-        </View>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => { onClose(); router.push('/privacy'); }} style={{ minHeight: 44 * scale, justifyContent: 'center', paddingHorizontal: 16 * scale }}>
+          <Text style={[styles.label, type()]}>{t('개인정보 처리방침')}</Text>
+        </Pressable>
 
       </ScrollView>
     </View>

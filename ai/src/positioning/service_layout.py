@@ -132,6 +132,12 @@ class UserLayoutService:
                 store.save(self._user_dir(user_id))
             return removed
 
+    def remove_user(self, user_id: str) -> None:
+        from src.account_cleanup import remove_account_files
+        with self._lock(user_id):
+            remove_account_files(self.data_dir, user_id, ('stars.json', 'embeddings.npy', 'stars.json.tmp', 'embeddings.npy.tmp'))
+            self._stores.pop(user_id, None)
+
     def related(self, user_id: str, diary_id: str) -> list[dict] | None:
         with self._lock(user_id):
             store = self._store(user_id)

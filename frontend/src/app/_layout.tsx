@@ -4,6 +4,8 @@ import { QuestProvider } from '@/store/quest-context';
 import { SessionGuard } from '@/components/session-guard';
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
+import { loadAudioSettings } from '@/lib/audio-settings';
+import { UiSoundEffects } from '@/components/ui-sound-effects';
 import { loadSettings } from '@/lib/settings';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -18,7 +20,7 @@ import { EquippedCursor } from '@/components/equipped-cursor';
 import { UIThemeProvider } from '@/components/ui-themed';
 
 export default function RootLayout() {
-  useEffect(() => { void loadSettings(); void loadLanguage(); }, []);
+  useEffect(() => { void loadSettings(); void loadAudioSettings(); void loadLanguage(); }, []);
   const [fontsLoaded, fontError] = useFonts({
     [DesignFonts.regular]: require('../../assets/fonts/Orbitron-Regular.ttf'),
     [DesignFonts.bold]: require('../../assets/fonts/Orbitron-Bold.ttf'),
@@ -34,7 +36,7 @@ export default function RootLayout() {
           <UIThemeProvider>
           <QuestProvider>
           {/* [ADDED 2026-11-10] 상점에서 장착한 배경음악 (모든 화면에서 이어서 재생) */}
-          <ShopMusic />
+          <ShopMusic /><UiSoundEffects />
           <StatusBar style="light" />
           <Stack initialRouteName="login" screenOptions={{ headerShown: false, title: '오늘의 별일' }}>
             <Stack.Screen name="login" />

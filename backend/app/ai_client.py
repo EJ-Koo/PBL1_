@@ -267,3 +267,15 @@ def related_diaries(user_id: str, diary_id: str) -> list[dict] | None:
     except Exception as exc:
         logger.warning("관련 기억 조회 실패: %s", exc)
         return None
+
+
+
+def forget_account(user_id: str) -> None:
+    """Withdrawal must fail closed if the configured AI store cannot be cleaned."""
+    if not settings.ai_service_url:
+        return
+    if not settings.ai_service_token:
+        raise RuntimeError('account_cleanup_requires_ai_token')
+    response = _post('/account/remove', {'user_id': user_id})
+    if response.json().get('removed') is not True:
+        raise RuntimeError('account_cleanup_not_confirmed')

@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Depends, Header, HTTPException
 
 from app.db import new_auth_client, supabase
+from app import ai_client
 from app.dependencies import get_current_user_id
 from app.schemas.auth import (
-    GoogleAuthRequest,
+    GoogleAuthRequest, DeleteAccountRequest,
     LoginRequest,
     RefreshRequest,
     SignUpRequest,
@@ -103,3 +104,32 @@ def refresh(payload: RefreshRequest):
         raise HTTPException(status_code=401, detail="로그인이 만료됐어요. 다시 로그인해주세요.")
     return TokenResponse(access_token=result.session.access_token,
                          refresh_token=result.session.refresh_token, user_id=result.user.id)
+
+
+@router.delete('/account', status_code=204)
+def delete_my_account(payload: DeleteAccountRequest, user_id: str = Depends(get_current_user_id)):
+    from fastapi import Response
+    # RPC validates the installed deletion trigger before touching any files.
+    # Delete via Storage API (not SQL), including unused uploads owned by this user.
+    try:
+        supabase.rpc('account_storage_for_deletion', {'p_user': user_id}).execute()
+        ai_client.forget_account(user_id)
+        for _ in range(1000):
+            rows = supabase.rpc('account_storage_for_deletion', {'p_user': user_id}).execute().data
+            if not isinstance(rows, list):
+                raise ValueError('invalid storage response')
+            if not rows:
+                break
+            buckets = {}
+            for row in rows:
+                buckets.setdefault(row['bucket_id'], []).append(row['name'])
+            for bucket, paths in buckets.items():
+                supabase.storage.from_(bucket).remove(paths)
+        else:
+            raise HTTPException(503, '사진 정리가 아직 끝나지 않았어요. 다시 시도해주세요.')
+        supabase.auth.admin.delete_user(user_id)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, '탈퇴를 완료하지 못했어요. 일부 사진이 정리됐을 수 있어요. 잠시 후 다시 시도해주세요.') from None
+    return Response(status_code=204)

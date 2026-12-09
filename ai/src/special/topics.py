@@ -56,3 +56,9 @@ class TopicStore:
 
     def remove(self, user_id: str, diary_id: str) -> None:
         self.set(user_id, diary_id, None)
+
+
+    def remove_user(self, user_id: str) -> None:
+        from src.account_cleanup import remove_account_files
+        with self._lock:
+            remove_account_files(self.data_dir, user_id, ('topics.json', 'topics.tmp'))
