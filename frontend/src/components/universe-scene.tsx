@@ -1189,6 +1189,8 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
   );
 }
 
+export type UniverseOverlay = (zoomScale: number) => ReactNode;
+
 export function UniverseScene({
   entries,
   onStarPress,
@@ -1199,10 +1201,12 @@ export function UniverseScene({
   frontViewRequest = 0,
   backgroundStarScale = 1,
   smash,
+  onZoomScaleChange,
   selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds, topicFilter, authorFilter,
 }: {
   entries: DiaryEntry[];
   smash?: SmashScene;
+  onZoomScaleChange?: (scale: number) => void;
   onStarPress: (id: string) => void;
   /** 화면 위치를 기억할 이름 (홈 'home', 그룹 우주는 그룹 id) */
   sceneKey?: string;
@@ -1226,6 +1230,7 @@ export function UniverseScene({
   const groupRef = useRef<Group>(null);
   // 화면이 다시 만들어졌을 때 첫 프레임은 저장된 각도·거리로 바로 맞춘다(서서히 돌아가며 초기화되는 것처럼 보이지 않게).
   const synced = useRef(false);
+  const lastZoomScale = useRef(0);
   const { width } = useWindowDimensions();
   const quality = choosePlanetQuality(entries.length, width);
   const size = useThree((s) => s.size);
@@ -1511,10 +1516,12 @@ export function UniverseScene({
       state.camera.position.y = amplitude * 0.4 * Math.sin(progress * Math.PI * 4);
     }
     if (selectedEntryId) limitDiaryZoom(controls.current);
+    const baseDistance = framing?.distance ?? 5;
+    const targetZ = Math.max(1.2, baseDistance * controls.current.zoom);
     if (!synced.current && groupRef.current) {
       groupRef.current.rotation.y = controls.current.yaw;
       groupRef.current.rotation.x = controls.current.pitch;
-      state.camera.position.z = Math.max(1.2, (framing?.distance ?? 5) * controls.current.zoom);
+      state.camera.position.z = targetZ;
       synced.current = true;
     }
     lodClock.current += delta;
@@ -1586,9 +1593,17 @@ export function UniverseScene({
     }
     const focus = SCENE_UNIFORMS.uFocus;
     focus.value += ((selectedId ? 1 : 0) - focus.value) * Math.min(1, delta * 8);
-    state.camera.position.z += (Math.max(1.2, (framing?.distance ?? 5) * controls.current.zoom) - state.camera.position.z) * smoothing;
+    state.camera.position.z += (targetZ - state.camera.position.z) * smoothing;
     // 무리 중심보다 먼 행성일수록 조금 어둡게(셰이더 uDepthFade)
     const camZ = state.camera.position.z;
+    if (onZoomScaleChange) {
+      // Match the perspective scale at the center of the universe as the camera eases in or out.
+      const scale = Math.round(100 * baseDistance / camZ) / 100;
+      if (scale !== lastZoomScale.current) {
+        lastZoomScale.current = scale;
+        onZoomScaleChange(scale);
+      }
+    }
     SCENE_UNIFORMS.uDepthFade.value.set(camZ, camZ + (framing?.spread ?? 3) * 1.2);
 
     // Convert the actual mesh position to canvas pixels after rotation/zoom has moved it.
@@ -1688,10 +1703,12 @@ export function UniverseCanvas({
   frontViewRequest,
   backgroundStarScale = 1,
   smash,
+  renderOverlay,
   selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds, topicFilter, authorFilter,
 }: {
   entries: DiaryEntry[];
   smash?: SmashScene;
+  renderOverlay?: UniverseOverlay;
   onStarPress: (id: string) => void;
   sceneKey?: string;
   /** [2026-11-12] 별자리 보기(홈 우주에서만 사용). 없으면 예전과 같다. */
@@ -1710,6 +1727,7 @@ export function UniverseCanvas({
   unreadIds?: readonly string[];
 }) {
   const container = useRef<View>(null);
+  const [zoomScale, setZoomScale] = useState(1);
   const pinchDistance = useRef<number | null>(null);
   const readPinch = (event: GestureResponderEvent, moving: boolean) => {
     const previous = pinchDistance.current;
@@ -1720,6 +1738,8 @@ export function UniverseCanvas({
     }
   };
   const nativePinchHandlers = Platform.OS === 'web' ? {} : {
+    onStartShouldSetResponderCapture: (event: GestureResponderEvent) =>
+      !!renderOverlay && event.nativeEvent.touches.length > 1,
     onTouchStartCapture: (event: GestureResponderEvent) => readPinch(event, false),
     onTouchMoveCapture: (event: GestureResponderEvent) => readPinch(event, true),
     onTouchEndCapture: (event: GestureResponderEvent) => readPinch(event, false),
@@ -1749,9 +1769,11 @@ export function UniverseCanvas({
       {/* 시야각 50도(기본 75도): 화면 가장자리 행성이 타원처럼 늘어나는 왜곡과 가까운 행성만 크게 보이는 차이를 줄인다 */}
       <Canvas style={{ flex: 1 }} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>
         <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput} smash={smash}
+          onZoomScaleChange={renderOverlay ? setZoomScale : undefined}
           selectedEntryId={selectedEntryId} onStarPositionChange={onStarPositionChange} onBackgroundPress={onBackgroundPress} newStar={newStar} unreadIds={unreadIds}
           constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
       </Canvas>
+      {renderOverlay?.(zoomScale)}
     </View>
   );
 }

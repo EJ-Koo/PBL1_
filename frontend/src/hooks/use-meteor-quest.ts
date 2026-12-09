@@ -30,7 +30,7 @@ export function useMeteorQuest(token: string | null | undefined) {
       if (revision === authSession.getRevision()) {
         setState(prev => ({
           ...prev, busy: false,
-          error: error instanceof Error ? error.message : '운석 퀘스트를 처리하지 못했어요.',
+          error: error instanceof Error ? error.message : '우주쓰레기 퀘스트를 처리하지 못했어요.',
         }));
       }
     } finally {

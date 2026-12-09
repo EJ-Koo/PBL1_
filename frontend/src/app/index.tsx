@@ -486,13 +486,13 @@ export default function HomeScreen() {
             topicFilter={constellationOn?constellationTopic:null}
             frontViewRequest={frontViewRequest}
             popupInsets={{ top: headerTop + responsive.hudHeight + 9 * rScale, bottom: constellationToggleBottom + constellationToggleHeight + 12 }}
-          />}
-          {!homeOverlay && !staleMeteors && meteorQuest && meteorQuest.cleared.length < meteorQuest.target && (
-              <MeteorQuestField quest={meteorQuest} busy={meteorBusy} error={meteorError}
+            renderOverlay={!homeOverlay && !staleMeteors && meteorQuest && meteorQuest.cleared.length < meteorQuest.target
+              ? zoomScale => <MeteorQuestField quest={meteorQuest} busy={meteorBusy} error={meteorError} zoomScale={zoomScale}
                 top={headerTop + responsive.hudHeight + 12}
                 bottom={constellationToggleBottom + constellationToggleHeight + 12}
                 onHit={meteor => { playUiEffect(); void requestMeteors({ day: meteorQuest.day, cycle: meteorQuest.cycle, meteor }); }} />
-            )}
+              : undefined}
+          />}
 
           {entries.length === 0 && (
             <View style={styles.emptyState} pointerEvents="none">

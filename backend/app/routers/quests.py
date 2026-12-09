@@ -50,10 +50,10 @@ def sync_meteors(user_id: str, hit: MeteorQuestHit | None = None) -> MeteorQuest
         return MeteorQuestStatus.model_validate(result)
     except APIError as error:
         if error.code in ('PGRST202', 'PGRST205', '42883', '42P01'):
-            raise HTTPException(status_code=503, detail='운석 퀘스트를 준비하고 있어요.')
-        raise HTTPException(status_code=502, detail='운석 퀘스트를 저장하지 못했어요. 다시 시도해주세요.')
+            raise HTTPException(status_code=503, detail='우주쓰레기 퀘스트를 준비하고 있어요.')
+        raise HTTPException(status_code=502, detail='우주쓰레기 퀘스트를 저장하지 못했어요. 다시 시도해주세요.')
     except Exception:
-        raise HTTPException(status_code=502, detail='운석 퀘스트 연결을 확인해주세요.')
+        raise HTTPException(status_code=502, detail='우주쓰레기 퀘스트 연결을 확인해주세요.')
 
 
 @router.get('/meteors', response_model=MeteorQuestStatus)

@@ -47,7 +47,7 @@ export async function apiMeteorQuest(token: string, hit?: MeteorHit): Promise<Me
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) {
-    throw new Error(typeof data?.detail === 'string' ? data.detail : '운석 퀘스트를 불러오지 못했어요.');
+    throw new Error(typeof data?.detail === 'string' ? data.detail : '우주쓰레기 퀘스트를 불러오지 못했어요.');
   }
   return { ...data, cycle: data.cycle ?? 0, target: data.target ?? 3, reward: data.reward ?? 3 };
 }
