@@ -1,4 +1,4 @@
-import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
+import { UIThemePressable as Pressable, UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
 import { useState } from 'react';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text } from '@/components/app-text';
@@ -188,10 +188,7 @@ function QuestRewardBadge({ scale, reward }: { scale: number; reward: number }) 
   return (
     <View accessibilityLabel={t('보상 {reward}코인', { reward })}
       style={[styles.badge, { gap: 3 * scale, borderRadius: 14 * scale, minHeight: 25 * scale, paddingHorizontal: 8 * scale, marginTop: 6 * scale }]}>
-      <Svg width={17 * scale} height={17 * scale} viewBox="0 0 20 20" pointerEvents="none" accessible={false}>
-        <Circle cx={10} cy={10} r={9.5} fill={colors.text} />
-        <Path d="M10 3L15 10L10 17L5 10Z" fill={colors.badge} />
-      </Svg>
+      <SpaceIcon kind="coin" size={17 * scale} />
       <Text style={[styles.text, { fontSize: 15 * scale, lineHeight: 21 * scale }]}>{reward}</Text>
     </View>
   );

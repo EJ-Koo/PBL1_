@@ -3,6 +3,7 @@ import { CoinIcon } from '@/components/coin-icon';
 import { Text } from '@/components/app-text';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ShopFrame, ShopSectionRule } from '@/components/ui/shop-frame';
+import { AngularButton, SpaceDialogFrame } from '@/components/ui/space-dialog';
 import { DesignFonts } from '@/constants/ui-design';
 // [ADDED 2026-11-12] 행성 꾸미기 팝업: 산 특수 효과를 원하는 일기 행성에 적용·변경·해제한다. 상점 팝업과 같은 모양.
 //  - 상점에서 열기(방법 A): 효과를 고른 채로 열림 → 내 일기(행성) 목록에서 행성 고르기 → 미리보기 → 적용
@@ -13,13 +14,12 @@ import { DesignFonts } from '@/constants/ui-design';
 // [MODIFIED 2026-11-21] 두 카테고리: '표면'(Surface Style, 행성 표면 재질) · '효과'(Special Effect, 행성 주변).
 //  - 행성 하나에 표면 하나 + 효과 하나를 따로 고른다. 미리보기에는 둘 다 함께 보인다.
 //  - 구매·남은 개수·적용·해제 규칙은 두 카테고리가 같다(서버 표만 따로: planet_surfaces / planet_effects).
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, Modal, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg from 'react-native-svg';
 
 import { PlanetPreview } from '@/components/universe-scene';
 import { showMessage } from '@/lib/feedback';
-import { confirmChoice } from '@/lib/notice';
 import { PLANET_BASE_RADIUS, planetScaleForText } from '@/lib/planet-visual';
 import type { ShopItem } from '@/lib/shop-api';
 import { EFFECT_LABELS, SPECIAL_TYPES, effectOfItem, type SpecialType } from '@/lib/special-planet';
@@ -136,6 +136,7 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
   const [category, setCategory] = useState<Category>(surface ? 'surface' : 'effect');
   const fx = useKindState(EFFECT_KIND, entry, effect ?? null);
   const sf = useKindState(SURFACE_KIND, entry, surface ?? null);
+  const [purchaseItem, setPurchaseItem] = useState<ShopItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -144,13 +145,6 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
   const sheetWidth = Math.min(width - (compact ? 32 : 96), 1100);
   const sheetHeight = Math.min(height - 48, compact ? height * 0.88 : 740);
   const cardWidth = compact ? 132 : 156;
-
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [onClose]);
 
   const run = async (task: () => Promise<{ ok: true } | { ok: false; error: string }>, done: string) => {
     setBusy(true);
@@ -161,11 +155,10 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
     else showMessage('실패', result.error);
   };
 
-  const buy = (item: ShopItem) => {
-    if (busy) return;
-    confirmChoice('구매', `${item.icon} ${item.name}을(를) 🪙 ${item.price}에 살까요?\n1개로 행성 1개를 꾸밀 수 있어요.`, '구매', () =>
-      run(() => purchase(item.id), `${item.icon} ${item.name} 1개를 샀어요. 이제 이 행성에 적용할 수 있어요.`)
-    );
+  const confirmPurchase = () => {
+    if (!purchaseItem || busy) return;
+    setPurchaseItem(null);
+    void run(() => purchase(purchaseItem.id), `${purchaseItem.icon} ${purchaseItem.name} 1개를 샀어요. 이제 이 행성에 적용할 수 있어요.`);
   };
 
   const sorted = useMemo(() => [...entries].sort((a, b) => b.createdAt - a.createdAt), [entries]);
@@ -218,7 +211,7 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
       <ShopSectionRule />
     </View>
     {category === 'surface' ? <KindPanel
-      key="surface" state={sf} coins={coins} busy={busy} notice={notice} cardWidth={cardWidth} onBuy={buy}
+      key="surface" state={sf} coins={coins} busy={busy} notice={notice} cardWidth={cardWidth} onBuy={setPurchaseItem}
       onApply={type => {
         if (busy) return;
         const item = type ? sf.itemByType.get(type) : undefined;
@@ -226,7 +219,7 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
           type ? `${sf.icon(type)} ${sf.name(type)}을(를) 적용했어요.` : '표면을 해제했어요. 기본 표면으로 돌아갔어요.');
       }}
     /> : <KindPanel
-      key="effect" state={fx} coins={coins} busy={busy} notice={notice} cardWidth={cardWidth} onBuy={buy}
+      key="effect" state={fx} coins={coins} busy={busy} notice={notice} cardWidth={cardWidth} onBuy={setPurchaseItem}
       onApply={type => {
         if (busy) return;
         const item = type ? fx.itemByType.get(type) : undefined;
@@ -286,6 +279,24 @@ function DecoratorSheet({ onClose, diaryId, effect, surface }: Omit<Props, 'visi
           </ScrollArea>
         </View>}
       </View>
+      {purchaseItem && <Modal transparent visible onRequestClose={() => setPurchaseItem(null)}>
+        <View style={styles.backdrop}>
+          <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setPurchaseItem(null)} />
+          <View role="dialog" accessibilityViewIsModal accessibilityLabel="구매" style={styles.purchaseDialog}>
+            <SpaceDialogFrame />
+            <Text accessibilityRole="header" style={[styles.title, styles.titleCompact]}>구매</Text>
+            <Text style={styles.purchaseMessage}>{purchaseItem.icon} {purchaseItem.name}을(를) 살까요?</Text>
+            <View style={styles.coinBalance}>
+              <CoinIcon size={18} /><Text style={styles.coinText}>{purchaseItem.price}코인</Text>
+            </View>
+            <Text style={styles.subtitle}>1개로 행성 1개를 꾸밀 수 있어요.</Text>
+            <View style={styles.purchaseActions}>
+              <AngularButton label="취소" onPress={() => setPurchaseItem(null)} style={styles.body} />
+              <AngularButton label="구매" primary onPress={confirmPurchase} style={styles.body} />
+            </View>
+          </View>
+        </View>
+      </Modal>}
     </View>
   );
 }
@@ -527,6 +538,9 @@ function EffectChip({
 // Match SPACE SHOP: charcoal panels, cut corners, white actions and violet previews.
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center' },
+  purchaseDialog: { width: '90%', maxWidth: 420, padding: 28, gap: 10 },
+  purchaseMessage: { color: '#D9D9D9', fontSize: 15, lineHeight: 22 },
+  purchaseActions: { flexDirection: 'row', gap: 10, marginTop: 8 },
   sheet: { paddingTop: 28, paddingHorizontal: 40, paddingBottom: 32 },
   sheetCompact: { paddingTop: 24, paddingHorizontal: 16, paddingBottom: 24 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 16, marginBottom: 22, borderBottomWidth: 1, borderBottomColor: '#747478' },

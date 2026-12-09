@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { useId } from 'react';
 import Svg, { ClipPath, Defs } from 'react-native-svg';
 
+import { CoinIcon } from '@/components/coin-icon';
 import { DesignColors, DesignPaint } from '@/constants/ui-design';
 import type { getBottomNavLayout } from '@/lib/responsive-layout';
 
@@ -54,14 +55,14 @@ export function QuestFrame({ scale, width = 77 * scale, highlighted=false }: { s
 
 const hudIcons = {
   star: require('../../../assets/images/hud/star.png'),
-  coin: require('../../../assets/images/hud/coin.png'),
   check: require('../../../assets/images/hud/check.png'),
 };
 
-export function HudIcon({ kind, scale }: { kind: keyof typeof hudIcons; scale: number }) {
+export function HudIcon({ kind, scale }: { kind: 'coin' | keyof typeof hudIcons; scale: number }) {
+  if (kind === 'coin') return <CoinIcon size={24 * scale} />;
   return (
     <Image source={hudIcons[kind]} contentFit="contain" accessible={false} pointerEvents="none"
-      style={{ width: (kind === 'coin' ? 24 : 22) * scale, height: 24 * scale }} />
+      style={{ width: 22 * scale, height: 24 * scale }} />
   );
 }
 

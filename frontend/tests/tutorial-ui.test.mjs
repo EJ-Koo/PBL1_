@@ -215,6 +215,7 @@ test('HUD and bottom-nav highlights follow their original SVG geometry at every 
     if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable',UIThemeTouchableOpacity:'TouchableOpacity',UIThemePath:'Path',UIThemeRect:'Rect',UIThemeCircle:'Circle',UIThemeG:'G'};
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx,Fragment:'Fragment'};
     if(name==='react-native-svg')return {__esModule:true,default:'Svg',Path:'Path',Rect:'Rect',G:'G',Defs:'Defs',ClipPath:'ClipPath'};
+    if(name==='@/components/coin-icon')return {CoinIcon:'CoinIcon'};
     if(name==='expo-image')return {Image:'Image'};
     if(name.startsWith('../../../assets/images/hud/'))return name;
     if(name==='@/constants/ui-design')return {DesignColors:{black:'#000',gray:'#777'},DesignPaint:{ink:'#fff',quest:'#444',bottomBar:'#444'}};

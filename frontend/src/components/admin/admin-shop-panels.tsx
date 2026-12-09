@@ -1,4 +1,5 @@
 import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
+import { CoinIcon } from '@/components/coin-icon';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
 // [ADDED 2026-11-07] 관리자 화면: 상점 아이템 · 사용자 코인 · 설정값.
@@ -275,9 +276,16 @@ export function AdminItemsPanel({ token }: { token: string }) {
           <UIThemeView key={item.id} style={styles.row} testID={`admin-item-${item.id}`}>
             <Text style={styles.icon}>{item.icon}</Text>
             <UIThemeView style={styles.rowInfo}>
-              <Text style={styles.rowTitle}>
-                {item.name} · {item.id === STARTER_CURSOR_ID ? '기본 제공' : `🪙 ${item.price} ${item.is_active ? '' : '(판매 중지)'}`}
-              </Text>
+              <UIThemeView style={[styles.coinRow, { flexWrap: 'wrap' }]}>
+                <Text style={styles.rowTitle}>{item.name} ·</Text>
+                {item.id === STARTER_CURSOR_ID ? <Text style={styles.rowTitle}>기본 제공</Text> : (
+                  <UIThemeView style={styles.coinRow}>
+                    <CoinIcon size={15} />
+                    <Text style={styles.rowTitle} accessibilityLabel={`${item.price}코인`}>{item.price}</Text>
+                    {!item.is_active && <Text style={styles.rowTitle}>(판매 중지)</Text>}
+                  </UIThemeView>
+                )}
+              </UIThemeView>
               <Text style={styles.itemDescription}>{item.description || '등록된 설명이 없습니다.'}</Text>
               <Text style={styles.rowMeta}>
                 {item.id} · {item.kind === 'equip' ? `장착(${item.slot})` : item.slot ? `소모품(${item.slot})` : '소모품'} · {JSON.stringify(item.effect)}
@@ -338,7 +346,10 @@ function WalletRow({ token, wallet, onChanged }: { token: string; wallet: AdminW
           <Text style={styles.rowTitle}>{wallet.nickname ?? wallet.email ?? wallet.user_id}</Text>
           <Text style={styles.rowMeta}>{wallet.email}</Text>
         </UIThemeView>
-        <Text style={styles.coins}>🪙 {wallet.coins ?? '아직 없음'}</Text>
+        <UIThemeView style={styles.coinRow}>
+          <CoinIcon size={16} />
+          <Text style={styles.coins} accessibilityLabel={`보유 코인 ${wallet.coins ?? '아직 없음'}`}>{wallet.coins ?? '아직 없음'}</Text>
+        </UIThemeView>
       </UIThemePressable>
       {open && (
         <UIThemeView style={styles.editor}>
@@ -489,6 +500,7 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 10,
   },
+  coinRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   rowInline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   card: { backgroundColor: '#14142A', borderRadius: 10, borderWidth: 1, borderColor: '#2A2A45', padding: 12, gap: 6 },
   rowInfo: { flex: 1, gap: 3 },
