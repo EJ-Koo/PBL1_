@@ -31,8 +31,8 @@ function ChamferFrame({ cut = 10, fill = grayAlpha(0.14), stroke = whiteAlpha(0.
       style={StyleSheet.absoluteFill}
       pointerEvents="none"
       onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      {box.w > 0 && (
-        <Svg width={box.w} height={box.h}>
+      {box.w > 0 && box.h > 0 && (
+        <Svg width="100%" height="100%">
           <Path
             d={`M${cut + inset} ${inset}H${box.w - inset}V${box.h - cut - inset}L${box.w - cut - inset} ${box.h - inset}H${inset}V${cut + inset}Z`}
             fill={fill}

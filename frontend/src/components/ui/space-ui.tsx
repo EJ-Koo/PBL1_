@@ -31,8 +31,14 @@ export function SpaceButton({ label, onPress, disabled = false, primary = false,
       onLayout={shape==='cut'?event=>{const {width,height}=event.nativeEvent.layout;setFrame(old=>old.width===width&&old.height===height?old:{width,height});}:undefined}
       style={({ pressed }) => [styles.button, { minHeight: compact?30:Math.max(44, 44 * scale), paddingVertical: compact?2:8 * scale, paddingHorizontal: 14 * scale, borderRadius: 22 * scale,
         backgroundColor: primary ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.06)', opacity: disabled ? 0.4 : pressed ? 0.65 : 1 }, style, shape==='cut'&&{borderWidth:0,borderRadius:0,backgroundColor:'transparent'}]}>
-      {shape==='cut'&&<Svg width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} pointerEvents="none" style={StyleSheet.absoluteFill}><Path d={outline} fill={primary?'rgba(255,255,255,0.85)':'rgba(255,255,255,0.06)'} stroke="#ffffffa0" strokeWidth={1}/></Svg>}
-      <Text style={{ color: primary ? '#080b11' : DesignPaint.ink, fontFamily: DesignFonts.bold, fontSize: compact?11:14 * scale, lineHeight: compact?16:21 * scale, textAlign: 'center' }}>{label}</Text>
+      {shape === 'cut' && (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Svg width="100%" height="100%" viewBox={`0 0 ${w} ${h}`}>
+            <Path d={outline} fill={primary ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.06)'} stroke="#ffffffa0" strokeWidth={1} />
+          </Svg>
+        </View>
+      )}
+      <Text style={{ color: primary ? '#080b11' : DesignPaint.ink, fontFamily: DesignFonts.bold, fontSize: compact?11:14 * scale, lineHeight: compact?16:21 * scale, textAlign: 'center', ...(shape === 'cut' && { includeFontPadding: false }) }}>{label}</Text>
     </Pressable>
   );
 }
