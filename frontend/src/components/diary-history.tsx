@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/app-text';
 import { ScrollView } from '@/components/app-scroll-view';
 import { ClusterLabel, GalaxyBackdrop, StarTotal } from '@/components/archive-galaxy-hud';
-import { ArchiveGraphicsBoundary, GalaxyModels } from '@/components/archive-galaxy-scene';
+import { GalaxyModels } from '@/components/archive-galaxy-scene';
+import { GraphicsBoundary } from '@/components/graphics-boundary';
 import { ArchiveSeason } from '@/components/archive-season';
 import { ArchiveHeading } from '@/components/ui/archive-heading';
 import { MotionPreference } from '@/components/ui/motion';
@@ -107,6 +108,9 @@ function ArchiveExplorer({ groups, year, currentYear, period, onSelect, onYear, 
     {header(active ? `${year} / ${season.label}` : undefined, moving, moving ? flight : undefined)}
     <View ref={stage} style={styles.stage} onLayout={e => {
       const { width, height } = e.nativeEvent.layout;
+      // The stack can report a zero-size stage while a diary detail covers it.
+      // Keep the season mounted so returning restores the filtered list and camera.
+      if (width <= 0 || height <= 0) return;
       setSize(old => old.width === width && old.height === height ? old : { width, height });
     }}>
       {size.width > 0 && size.height > 0 && <>
@@ -115,9 +119,9 @@ function ArchiveExplorer({ groups, year, currentYear, period, onSelect, onYear, 
           {graphics && <Animated.View pointerEvents="none" aria-hidden style={[StyleSheet.absoluteFill, {
             opacity: flight.interpolate({ inputRange: [0, 0.12, ARCHIVE_HANDOFF_END, 1], outputRange: [1, 1, 0, 0] }),
           }]}>
-            <ArchiveGraphicsBoundary onUnavailable={onUnavailable}><GalaxyModels size={size} clusters={clusters}
+            <GraphicsBoundary onUnavailable={onUnavailable}><GalaxyModels size={size} clusters={clusters}
               hover={period ? active?.group.quarter ?? null : hover} active={active} travel={travel} paused={!visible}
-              reduced={reduced} onReady={onGalaxyReady} motion={motion} /></ArchiveGraphicsBoundary>
+              reduced={reduced} onReady={onGalaxyReady} motion={motion} /></GraphicsBoundary>
           </Animated.View>}
         </>}
         {active && <ArchiveSeason key={active.group.id} cluster={active} size={size}
@@ -193,7 +197,8 @@ export function DiaryHistory() {
   </View>;
   if (!isLoggedIn) return <Panel style={styles.screen} />;
   const missing = (period && !group) || (entryId && !selected);
-  return <Panel style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+  return <Panel style={[styles.screen, Platform.OS === 'web' && height > 0 && { maxHeight: height },
+    { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
     {dataLoading || loadError || group?.locked || missing || selected ? <>
       {header(group ? `${group.year} / ${ARCHIVE_QUARTERS[group.quarter - 1].label}` : undefined)}
       {dataLoading ? <ActivityIndicator style={styles.message} color="#fff" accessibilityLabel="기록 불러오는 중" /> :

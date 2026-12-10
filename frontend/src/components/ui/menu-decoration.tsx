@@ -32,9 +32,9 @@ export function MenuSearchIcon({ scale }: { scale: number }) {
   </Svg>;
 }
 
-export function MenuCalendarIcon({ scale }: { scale: number }) {
+export function MenuCalendarIcon({ scale, color = DesignPaint.menuText }: { scale: number; color?: string }) {
   return <Svg width={29 * scale} height={29 * scale} viewBox="0 0 24 24" pointerEvents="none" accessible={false}>
-    <G transform="translate(1 1)" fill="none" stroke={DesignPaint.menuText} strokeWidth={1.5}>
+    <G transform="translate(1 1)" fill="none" stroke={color} strokeWidth={1.5}>
       <Path d="M13 20H2.5A2 2 0 0 1 .5 18V5A2 2 0 0 1 2.5 3H16.5A2 2 0 0 1 18.5 5V10 M.5 8H18.5 M5 0V5 M13.5 0V5" />
       <Circle cx={15.5} cy={16} r={3.2} />
       <Path d="M18 18.5L20.5 21" />

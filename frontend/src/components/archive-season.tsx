@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
-import { ArchiveGraphicsBoundary, ArrivingPlanet } from '@/components/archive-galaxy-scene';
+import { ArrivingPlanet } from '@/components/archive-galaxy-scene';
 import { ArchiveEntryList } from '@/components/archive-entry-list';
 import { DiaryUniverse } from '@/components/diary-universe';
+import { GraphicsBoundary } from '@/components/graphics-boundary';
 import { Text } from '@/components/app-text';
 import { ConstellationPanel, UniverseModeTabs } from '@/components/ui/constellation-panel';
 import { ScrollView } from '@/components/app-scroll-view';
@@ -87,18 +88,19 @@ export function ArchiveSeason({ cluster, size, sceneKey, interactive, focused, f
   const compactScale = Math.min(1.12, Math.max(0.8, size.width / 393));
   const hudOpacity = flight.interpolate({ inputRange: [0, 0.73, 1], outputRange: [0, 0, 1], extrapolate: 'clamp' });
 
-  if (!graphics) return <View style={styles.listFallback}><ArchiveEntryList entries={entries} onOpen={openEntry} /></View>;
+  const entryList = <ArchiveEntryList group={cluster.group} accessToken={accessToken} onOpen={openEntry} />;
+  if (!graphics) return <View style={styles.listFallback}>{entryList}</View>;
   return <View style={StyleSheet.absoluteFill} pointerEvents={interactive ? 'box-none' : 'none'} aria-hidden={!interactive}>
     <Animated.View pointerEvents={interactive && mode !== 'list' ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, {
       opacity: flight.interpolate({ inputRange: [0, 0.08, ARCHIVE_HANDOFF_END, 1], outputRange: [0, 0, 1, 1] }),
     }]}>
-      <ArchiveGraphicsBoundary onUnavailable={onUnavailable}><DiaryUniverse entries={entries} sceneKey={sceneKey} selection={{ id: interactive ? selectedId : null, onChange: selectPlanet }}
+      <GraphicsBoundary onUnavailable={onUnavailable}><DiaryUniverse entries={entries} sceneKey={sceneKey} selection={{ id: interactive ? selectedId : null, onChange: selectPlanet }}
         paused={!focused || (interactive && mode === 'list')} onReady={onReady} wrapPlanet={wrapPlanet}
         constellation={interactive ? constellation : null} topicFilter={constellations && interactive ? status.topic : null}
-        frontViewRequest={front} popupInsets={{ top: 55, bottom: 64 }} /></ArchiveGraphicsBoundary>
+        frontViewRequest={front} popupInsets={{ top: 55, bottom: 64 }} /></GraphicsBoundary>
     </Animated.View>
     <Animated.View pointerEvents={interactive ? 'box-none' : 'none'} style={[StyleSheet.absoluteFill, { opacity: hudOpacity }]}>
-      {mode === 'list' && <View style={styles.list}><ArchiveEntryList entries={entries} onOpen={openEntry} /></View>}
+      {mode === 'list' && <View style={styles.list}>{entryList}</View>}
       {mode === 'universe' && entries.length === 0 && !selectedId && <View pointerEvents="none" style={styles.hint}>
         <Text style={styles.hintText}>이 계절에 작성한 일기가 없어요.</Text>
       </View>}

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text } from '@/components/app-text';
+import { GraphicsBoundary } from '@/components/graphics-boundary';
 import { PlanetDecorator } from '@/components/planet-decorator';
 import { PlanetDetailBackground, PlanetDetailFrame } from '@/components/ui/planet-detail-decoration';
 import { PlanetPreview } from '@/components/universe-scene';
@@ -55,13 +56,15 @@ export function PlanetDetailView({ entry, owned, editable, previewVisible, group
         </UIThemePressable>
 
         <UIThemeView style={styles.planetHeader}>
-          <UIThemeView style={styles.planet} pointerEvents="none" testID="planet-detail-preview">
-            <UIThemeView style={styles.planetCanvas}>
-              {previewVisible && !decorating && <PlanetPreview id={entry.id} visual={entry.planet} effect={entry.effect} surface={entry.surface}
-                radius={PLANET_BASE_RADIUS * planetScaleForText(entry.text)} quality="high" zoom={effect ? 1 : 1.4} />}
+          <GraphicsBoundary>
+            <UIThemeView style={styles.planet} pointerEvents="none" testID="planet-detail-preview">
+              <UIThemeView style={styles.planetCanvas}>
+                {previewVisible && !decorating && <PlanetPreview id={entry.id} visual={entry.planet} effect={entry.effect} surface={entry.surface}
+                  radius={PLANET_BASE_RADIUS * planetScaleForText(entry.text)} quality="high" zoom={effect ? 1 : 1.4} />}
+              </UIThemeView>
+              <UIThemeView style={StyleSheet.absoluteFill}><PlanetDetailFrame kind="planet" /></UIThemeView>
             </UIThemeView>
-            <UIThemeView style={StyleSheet.absoluteFill}><PlanetDetailFrame kind="planet" /></UIThemeView>
-          </UIThemeView>
+          </GraphicsBoundary>
           <Text style={styles.date}>{dateLabel}</Text>
           <UIThemeView style={styles.visibilityBadge}>
             <Text style={styles.visibilityText}>{t(VISIBILITY_LABELS[entry.visibility])}</Text>

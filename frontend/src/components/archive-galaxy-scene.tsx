@@ -1,4 +1,4 @@
-import { Component, memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Platform } from 'react-native';
 import { useFrame, useThree } from '@react-three/fiber/native';
 import { DataTexture, LinearFilter, RepeatWrapping, Vector2, Vector3, type Group, type Mesh, type ShaderMaterial } from 'three';
@@ -119,14 +119,6 @@ function Stardust({ clusters, size, compact, motion, travel }: {
       void main() { gl_FragColor = vec4(tint, alpha * (1.0 - smoothstep(0.12, 0.5, length(gl_PointCoord - 0.5)))); }
     `} />
   </points>)}</>;
-}
-
-// Keep the year picker and the readable archive available on devices without GL.
-export class ArchiveGraphicsBoundary extends Component<{ children: ReactNode; onUnavailable: () => void }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch() { this.props.onUnavailable(); }
-  render() { return this.state.failed ? null : this.props.children; }
 }
 
 const ClusterModels = memo(function ClusterModels({ cluster, size, highlighted, dim, selected, travel, reduced, motion }: {

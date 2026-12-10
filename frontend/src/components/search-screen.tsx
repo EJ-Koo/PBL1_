@@ -5,13 +5,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Keyboard, StyleSheet, type ViewToken } from 'react-native';
 import Svg from 'react-native-svg';
 import { SearchResultPlanet } from '@/components/ui/search-result-planet';
+import { GraphicsBoundary } from '@/components/graphics-boundary';
 import { recentSearchLabel, type RecentSearch, type SearchQuery } from '@/lib/search-history';
 import { SearchCalendar } from '@/components/search-calendar';
 import { DesignFonts } from '@/constants/ui-design';
+import { useSearchableEntries } from '@/hooks/use-searchable-entries';
 import { addRecentSearch, clearRecentSearches, formatDateKey, loadRecentSearches, makeSnippet,
   removeRecentSearch, searchEntries, toDateKey } from '@/lib/search';
 import { useDiary, type DiaryEntry } from '@/store/diary-context';
-import { apiListStars, type ApiStar } from '@/lib/api';
 import { searchMatchLabels } from '@/lib/diary-search';
 
 const PREVIEW_VIEWABILITY = { itemVisiblePercentThreshold: 10 };
@@ -26,31 +27,7 @@ function SearchSymbol({ calendar = false }: { calendar?: boolean }) {
 }
 export function SearchScreen({ onBack, onOpenEntry, initialCalendarOpen = false, embedded = false }: Props) {
   const { entries, accessToken } = useDiary();
-  const [metadata, setMetadata] = useState<{ scope: string; stars: Record<string, ApiStar> }>({ scope: '', stars: {} });
-  const entryVersion = JSON.stringify(entries.map(entry => [entry.id, entry.text]));
-  const metadataScope = `${accessToken ?? ''}:${entryVersion}`;
-  useEffect(() => {
-    if (!accessToken) return;
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let attempts = 0;
-    const load = async () => {
-      try {
-        const stars = await apiListStars(accessToken);
-        if (!alive) return;
-        setMetadata({ scope: metadataScope, stars: Object.fromEntries(stars.map(star => [star.diary_id, star])) });
-        // Background indexing is batched. Never trigger inference per keystroke.
-        if (stars.some(star => star.search_keywords_pending) && ++attempts < 6) timer = setTimeout(load, 10000);
-      } catch { /* Keep the already loaded body/emotion search usable offline. */ }
-    };
-    void load();
-    return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [accessToken, metadataScope]);
-  const searchableEntries = useMemo(() => entries.map(entry => {
-    const star = metadata.scope === metadataScope ? metadata.stars[entry.id] : undefined;
-    return star ? { ...entry, planet: star.planet ?? entry.planet, searchKeywords: star.search_keywords ?? entry.searchKeywords,
-      searchKeywordsPending: star.search_keywords_pending ?? entry.searchKeywordsPending } : entry;
-  }), [entries, metadata, metadataScope]);
+  const searchableEntries = useSearchableEntries(entries, accessToken);
   const [keyword, setKeyword] = useState('');
   const [dateKey, setDateKey] = useState<string | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(initialCalendarOpen);
@@ -166,7 +143,7 @@ export function SearchScreen({ onBack, onOpenEntry, initialCalendarOpen = false,
                 <Path d="M9 4H60 M340 78H390" stroke="#fff" strokeWidth="1" />
               </Svg>
             </View>
-            <SearchResultPlanet entry={item} active={visibleIds ? visibleIds.has(item.id) : index < 5} />
+            <GraphicsBoundary><SearchResultPlanet entry={item} active={visibleIds ? visibleIds.has(item.id) : index < 5} /></GraphicsBoundary>
             <View style={styles.resultBody}>
               <Text style={styles.resultDate}>{toDateKey(item.createdAt).replaceAll('-', '.')}</Text>
               <Text style={styles.resultTitle} numberOfLines={1}>{title}</Text>

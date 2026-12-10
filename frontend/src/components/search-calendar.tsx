@@ -4,7 +4,7 @@ import { Text } from '@/components/app-text';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
-import { toDateKey } from '@/lib/search';
+import { formatDateKey, toDateKey } from '@/lib/search';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -12,12 +12,16 @@ type Props = {
   markedDays: Set<string>; // 일기를 쓴 날 'YYYY-MM-DD'
   selected: string | null;
   onSelect: (dateKey: string) => void;
+  monthRange?: { start: number; endExclusive: number }; // Local month boundaries.
 };
 
-export function SearchCalendar({ markedDays, selected, onSelect }: Props) {
-  // 선택된 날짜가 있으면 그 달, 없으면 이번 달부터 보여준다.
+export function SearchCalendar({ markedDays, selected, onSelect, monthRange }: Props) {
   const [cursor, setCursor] = useState(() => {
-    const base = selected ? new Date(`${selected}T00:00:00`) : new Date();
+    if (selected) {
+      const [year, month] = selected.split('-').map(Number);
+      return { year, month: month - 1 };
+    }
+    const base = new Date(monthRange?.start ?? Date.now());
     return { year: base.getFullYear(), month: base.getMonth() };
   });
 
@@ -28,7 +32,10 @@ export function SearchCalendar({ markedDays, selected, onSelect }: Props) {
     });
   };
 
-  const firstWeekday = new Date(cursor.year, cursor.month, 1).getDay();
+  const monthStart = new Date(cursor.year, cursor.month, 1);
+  const firstWeekday = monthStart.getDay();
+  const firstMonth = !!monthRange && monthStart.getTime() <= monthRange.start;
+  const lastMonth = !!monthRange && new Date(cursor.year, cursor.month + 1, 1).getTime() >= monthRange.endExclusive;
   const daysInMonth = new Date(cursor.year, cursor.month + 1, 0).getDate();
   // 오늘 날짜는 달력을 연 시점에 한 번만 계산한다 (렌더링마다 Date.now()를 부르지 않도록).
   const [todayKey] = useState(() => toDateKey(Date.now()));
@@ -45,13 +52,15 @@ export function SearchCalendar({ markedDays, selected, onSelect }: Props) {
   return (
     <UIThemeView style={styles.container}>
       <UIThemeView style={styles.header}>
-        <UIThemePressable onPress={() => moveMonth(-1)} hitSlop={10} style={styles.arrow}>
+        <UIThemePressable accessibilityRole="button" accessibilityLabel="이전 달" disabled={firstMonth}
+          onPress={() => moveMonth(-1)} hitSlop={10} style={[styles.arrow, firstMonth && styles.disabled]}>
           <Text style={styles.arrowText}>‹</Text>
         </UIThemePressable>
         <Text style={styles.monthText}>
           {cursor.year}년 {cursor.month + 1}월
         </Text>
-        <UIThemePressable onPress={() => moveMonth(1)} hitSlop={10} style={styles.arrow}>
+        <UIThemePressable accessibilityRole="button" accessibilityLabel="다음 달" disabled={lastMonth}
+          onPress={() => moveMonth(1)} hitSlop={10} style={[styles.arrow, lastMonth && styles.disabled]}>
           <Text style={styles.arrowText}>›</Text>
         </UIThemePressable>
       </UIThemeView>
@@ -72,7 +81,8 @@ export function SearchCalendar({ markedDays, selected, onSelect }: Props) {
             const isSelected = key === selected;
             const hasDiary = markedDays.has(key);
             return (
-              <UIThemePressable key={di} style={styles.cell} onPress={() => onSelect(key)}>
+              <UIThemePressable key={di} accessibilityRole="button" accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`${formatDateKey(key)}${hasDiary ? ', 일기 있음' : ''}`} style={styles.cell} onPress={() => onSelect(key)}>
                 <UIThemeView style={[styles.dayCircle, isSelected && styles.daySelected]}>
                   <Text
                     style={[
@@ -111,6 +121,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   arrow: { paddingHorizontal: 10 },
+  disabled: { opacity: 0.3 },
   arrowText: { color: '#FFFFFF', fontSize: 22, fontWeight: '700' },
   monthText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   row: { flexDirection: 'row' },
