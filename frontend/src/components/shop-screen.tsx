@@ -321,7 +321,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
         {list.length === 0 && !section.defaultCard ? (
           <Text style={styles.empty}>{t(section.emptyText??'')}</Text>
         ) : (
-          <ScrollArea horizontal hideScrollbarWhenNotScrollable contentContainerStyle={styles.row} scrollStep={cardWidth + CARD_GAP}
+          <ScrollArea horizontal thinScrollbar hideScrollbarWhenNotScrollable contentContainerStyle={styles.row} scrollStep={cardWidth + CARD_GAP}
             label={t('{title} 상품 목록', { title: t(section.title) })}
             scrollbarLabel={t('{title} 가로 스크롤', { title: t(section.title) })} testID={`shop-row-${tab.id}-${index}`}>
             {section.defaultCard ? (
@@ -502,7 +502,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
           {loading && coins === null ? <ActivityIndicator color="#fff" style={styles.loading} /> : null}
 
           {compact && lookPreview}
-          <ScrollArea key={tab.id} hideScrollbarWhenNotScrollable style={[styles.body, compact && styles.bodyCompact]} contentContainerStyle={styles.bodyContent}
+          <ScrollArea key={tab.id} thinScrollbar hideScrollbarWhenNotScrollable style={[styles.body, compact && styles.bodyCompact]} contentContainerStyle={styles.bodyContent}
             label={t('상점 상품 목록')} scrollbarLabel={t('상점 세로 스크롤')} testID="shop-scroll">
             {indexed.filter(({ entry }) => !entry.section.preview).map(({ entry, index }) => renderSection(entry, index))}
             {lookSections.length > 0 ? (

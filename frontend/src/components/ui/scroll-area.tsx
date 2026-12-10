@@ -5,8 +5,8 @@ import { Platform, StyleSheet, type View, type StyleProp, type ViewStyle } from 
 import { ScrollView, type ScrollViewHandle } from '@/components/app-scroll-view';
 import { offsetFromThumb, scrollbarMetrics } from '@/lib/scrollbar';
 
-/** A native scroll view with an always-visible, draggable scrollbar on either axis. */
-export function ScrollArea({ children, horizontal = false, style, contentContainerStyle, label, scrollbarLabel, scrollStep = 64, hideScrollbarWhenNotScrollable = false, testID }: {
+/** A scroll view with a draggable scrollbar on either axis. */
+export function ScrollArea({ children, horizontal = false, style, contentContainerStyle, label, scrollbarLabel, scrollStep = 64, hideScrollbarWhenNotScrollable = false, thinScrollbar = false, testID }: {
   children: ReactNode;
   horizontal?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -15,6 +15,7 @@ export function ScrollArea({ children, horizontal = false, style, contentContain
   scrollbarLabel: string;
   scrollStep?: number;
   hideScrollbarWhenNotScrollable?: boolean;
+  thinScrollbar?: boolean;
   testID: string;
 }) {
   const scroll = useRef<ScrollViewHandle>(null);
@@ -102,8 +103,10 @@ export function ScrollArea({ children, horizontal = false, style, contentContain
       } }}
       testID={`${testID}-scrollbar`} style={horizontal ? styles.horizontalBar : styles.verticalBar}>
       <UIThemeView ref={track} pointerEvents="none" onLayout={event => setTrackLength(horizontal ? event.nativeEvent.layout.width : event.nativeEvent.layout.height)}
-        style={[styles.track, horizontal ? styles.horizontalTrack : styles.verticalTrack]}>
+        style={[styles.track, horizontal ? styles.horizontalTrack : styles.verticalTrack,
+          thinScrollbar && styles.thinTrack, thinScrollbar && (horizontal ? styles.thinHorizontalTrack : styles.thinVerticalTrack)]}>
         <UIThemeView testID={`${testID}-thumb`} style={[styles.thumb, !metrics.scrollable && styles.inactiveThumb,
+          thinScrollbar && styles.thinThumb,
           horizontal ? { left: metrics.thumbOffset, width: metrics.thumbSize, top: 0, bottom: 0 }
             : { top: metrics.thumbOffset, height: metrics.thumbSize, left: 0, right: 0 }]} />
       </UIThemeView>
@@ -121,6 +124,10 @@ const styles = StyleSheet.create({
   track: { borderRadius: 10, backgroundColor: '#5c5c5c', overflow: 'hidden' },
   horizontalTrack: { width: '100%', height: 8 },
   verticalTrack: { width: 8, flex: 1 },
+  thinTrack: { backgroundColor: 'rgba(255,255,255,0.13)' },
+  thinHorizontalTrack: { height: 2 },
+  thinVerticalTrack: { width: 2 },
   thumb: { position: 'absolute', borderRadius: 10, backgroundColor: '#d9d9d9' },
+  thinThumb: { backgroundColor: 'rgba(255,255,255,0.56)' },
   inactiveThumb: { opacity: 0.45 },
 });

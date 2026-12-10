@@ -13,6 +13,7 @@ import type { DiaryEntry } from '@/store/diary-context';
 
 const roundMs = 20_000;
 const GameUniverse = memo(UniverseCanvas);
+const NO_DESTROYED_PLANETS: readonly string[] = [];
 export function StarSmashGame({ token, entries, onClose, onLateReward }: {
   token: string; entries: DiaryEntry[]; onClose: () => void; onLateReward: () => void;
 }) {
@@ -112,9 +113,10 @@ export function StarSmashGame({ token, entries, onClose, onLateReward }: {
   }, [playing, startedAt]);
 
   const score = Math.max(round?.destroyed_ids.length ?? 0, (round?.hits ?? 0).toString(2).replaceAll('0', '').length);
-  const destroyed = useMemo(() => new Set([...(round?.destroyed_ids ?? []), ...pendingPlanets]), [round?.destroyed_ids, pendingPlanets]);
+  const confirmed = round?.destroyed_ids ?? NO_DESTROYED_PLANETS;
+  const destroyed = useMemo(() => new Set([...confirmed, ...pendingPlanets]), [confirmed, pendingPlanets]);
   const roundId = round?.round_id ?? null;
-  const smash = useMemo(() => ({ destroyed, shots, roundId }), [destroyed, shots, roundId]);
+  const smash = useMemo(() => ({ confirmed, destroyed, shots, roundId }), [confirmed, destroyed, shots, roundId]);
   const smashPlanet = useCallback((diaryId: string) => {
     if (!playing || startedAt === null || Date.now() - startedAt >= roundMs || !round ||
       destroyed.has(diaryId)) return;

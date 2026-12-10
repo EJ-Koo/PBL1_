@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { groupPreviewLayout } from '@/lib/group-preview-layout';
 import { createPlanetFracture, FRACTURE_DRIFT_DECAY, FRACTURE_SWAY, MAX_FRACTURE_CHUNKS, mergePlanetFragments } from '@/lib/planet-fracture';
 import { STAR_SMASH_LASER_TRAVEL_MS } from '@/lib/quest-api';
+import { settledSmashBatches } from '@/lib/smash-rendering';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber/native';
 import { AccessibilityInfo, AppState, Platform, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import {
@@ -94,6 +95,7 @@ import {
   type RuntimeRef,
 } from './constellation-visuals';
 import { EFFECT_DETAIL, EFFECT_TIERS, LIGHT_DIR_GLSL, SpecialEffect, type SharedUniforms } from './planet-effects';
+import { SettledSmashFragments, type SettledSmashPlanet } from './settled-smash-fragments';
 
 // pointsMaterial은 텍스처가 없으면 각 점을 네모로 그린다. 중심은 불투명, 가장자리는
 // 투명한 작은 원형 텍스처를 입혀서 동그란 별점으로 보이게 한다.
@@ -226,11 +228,9 @@ function Starfield({ count, sizeScale = 1 }: { count: number; sizeScale?: number
       pos[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
       pos[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
       pos[i * 3 + 2] = radius * Math.cos(phi);
-      // 세제곱 분포: 대부분 작고 어둡고, 드물게 크고 밝다
-      // Slightly enlarge the warm/yellow background glints without changing
-      // their positions, density or the colder distant stars.
-      siz[i] = (0.68 + 1.8 * d ** 3) * (f > 0.65 ? 1.18 : 1) * sizeScale;
-      bri[i] = 0.3 + 0.7 * e ** 2;
+      // Raise the faintest stars while keeping larger, brighter glints sparse.
+      siz[i] = (0.88 + 1.8 * d ** 3) * (f > 0.65 ? 1.18 : 1) * sizeScale;
+      bri[i] = 0.46 + 0.54 * e ** 2;
       tin[i] = f;
     }
     return { positions: pos, sizes: siz, brights: bri, tints: tin };
@@ -960,7 +960,7 @@ const DIM_OTHERS_LINEAR = 1 - Math.pow(CONSTELLATION_CONFIG.dimOthers, 2.2);
 /** 이동 중 카메라 쪽으로 떠오르는 높이: 행성마다 달라 경로가 교차해도 같은 높이에서 만나지 않는다 */
 const liftFor = (i: number) => 0.35 + (i % 5) * 0.3;
 
-type SmashScene = { destroyed: ReadonlySet<string>; shots: ReadonlySet<string>; roundId: string | null };
+type SmashScene = { confirmed: readonly string[]; destroyed: ReadonlySet<string>; shots: ReadonlySet<string>; roundId: string | null };
 
 const LASER_AXIS = new Vector3(0, 1, 0);
 const LASER_MUZZLE = new Vector3(0, -0.94, 0.65);
@@ -1314,6 +1314,27 @@ export function UniverseScene({
     return new Map(entries.map((e, i) => [e.id, capped[i]]));
   }, [entries]);
   const radiusOf = (id: string) => radiusById.get(id) ?? PLANET_BASE_RADIUS;
+  const { settledIds, settledBatches } = useMemo(() => {
+    const settledIds = new Set<string>();
+    const settledBatches = new Map<number, SettledSmashPlanet[]>();
+    if (androidSmash && smash) {
+      for (const [slot, ids] of settledSmashBatches(smash.confirmed, smash.shots, entryById)) {
+        const planets: SettledSmashPlanet[] = [];
+        for (const id of ids) {
+          const entry = entryById.get(id);
+          if (!entry) continue;
+          const radius = radiusById.get(id) ?? PLANET_BASE_RADIUS;
+          const { base, tone } = planetPalette(entry.planet);
+          // A data refresh can replace the entry object without changing the rendered geometry.
+          const geometryKey = JSON.stringify([id, ...entry.position, radius, base, tone]);
+          settledIds.add(id);
+          planets.push({ id, position: entry.position, radius, base, tone, geometryKey });
+        }
+        if (planets.length) settledBatches.set(slot, planets);
+      }
+    }
+    return { settledIds, settledBatches };
+  }, [androidSmash, smash, entryById, radiusById]);
   const origins = useMemo(() => new Map(entries.map((e) => [e.id, new Vector3(...e.position)])), [entries]);
   useEffect(() => {
     runtimeRef.current.origin = (id) => origins.get(id);
@@ -1691,7 +1712,9 @@ export function UniverseScene({
           {smash && entries.map(entry => smash.shots.has(entry.id)
             ? <PlanetLaser key={`laser:${entry.id}`} position={entry.position} radius={radiusOf(entry.id)} reducedMotion={reducedMotion} />
             : null)}
+          {smash && settledBatches.size > 0 && <SettledSmashFragments batches={settledBatches} roundId={smash.roundId} reducedMotion={reducedMotion} />}
           {entries.map((entry) => {
+            if (settledIds.has(entry.id)) return null;
             const planet = <Planet
               key={entry.id}
               id={entry.id}
