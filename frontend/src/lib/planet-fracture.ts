@@ -1,5 +1,11 @@
-import { BufferGeometry, Float32BufferAttribute, OctahedronGeometry, Vector3 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, OctahedronGeometry, Sphere, Vector3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seededRandoms } from './planet-visual';
+
+const MAX_SPLIT_FACES = 4;
+export const MAX_FRACTURE_CHUNKS = 8 + 2 * MAX_SPLIT_FACES;
+export const FRACTURE_DRIFT_DECAY = 0.135;
+export const FRACTURE_SWAY = [0.65, 0.59, 0.73] as const;
 
 /** Tessellate each chunk's curved shell and close it with angular fracture faces. */
 export function createPlanetFracture(id: string, divisions = 6) {
@@ -11,7 +17,7 @@ export function createPlanetFracture(id: string, divisions = 6) {
   const chunks = [];
   const splitFaces = new Set(faceSeeds.map((order, face) => ({ order, face }))
     .sort((a, b) => a.order - b.order)
-    .slice(0, 1 + Math.floor(countSeed * 4)).map(({ face }) => face));
+    .slice(0, 1 + Math.floor(countSeed * MAX_SPLIT_FACES)).map(({ face }) => face));
   const faces: [Vector3, Vector3, Vector3][] = [];
   const warp = (point: Vector3) => {
     // Use the same deformation on both sides of every seam.
@@ -106,4 +112,21 @@ export function createPlanetFracture(id: string, divisions = 6) {
     });
   }
   return chunks;
+}
+
+export function mergePlanetFragments(chunks: ReturnType<typeof createPlanetFracture>) {
+  const geometry = mergeGeometries(chunks.map(({ geometry }, index) => {
+    const indices = new Float32Array(geometry.getAttribute('position').count).fill(index);
+    geometry.setAttribute('aPiece', new Float32BufferAttribute(indices, 1));
+    return geometry;
+  }));
+  if (geometry) {
+    // Include the full range of GPU-transformed positions in frustum culling.
+    const sway = Math.hypot(...FRACTURE_SWAY);
+    const radius = Math.max(...chunks.map(({ pivot, spread, driftVelocity }) =>
+      1 + 2 * pivot.length() + spread + driftVelocity.length() / FRACTURE_DRIFT_DECAY + sway,
+    ));
+    geometry.boundingSphere = new Sphere(new Vector3(), radius);
+  }
+  return geometry;
 }

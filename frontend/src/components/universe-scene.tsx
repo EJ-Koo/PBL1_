@@ -11,7 +11,7 @@ import { installWebOrbit, touchPinchDistance, wheelZoomFactor } from '@/lib/univ
 //  - 화면 복귀: 상세·검색에 갔다 오면 보던 각도·거리 그대로(처음 맞춘 화면 위치는 화면별로 기억)
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { groupPreviewLayout } from '@/lib/group-preview-layout';
-import { createPlanetFracture } from '@/lib/planet-fracture';
+import { createPlanetFracture, FRACTURE_DRIFT_DECAY, FRACTURE_SWAY, MAX_FRACTURE_CHUNKS, mergePlanetFragments } from '@/lib/planet-fracture';
 import { STAR_SMASH_LASER_TRAVEL_MS } from '@/lib/quest-api';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber/native';
 import { AccessibilityInfo, AppState, Platform, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
@@ -23,7 +23,9 @@ import {
   CustomBlending,
   DataTexture,
   DoubleSide,
+  Euler,
   LinearFilter,
+  Matrix4,
   OneFactor,
   RGBAFormat,
   SrcAlphaFactor,
@@ -758,7 +760,7 @@ function Planet({
       {!fractured && (unread ? <NewStarHalo radius={radius} startedAt={0} persistent reducedMotion={reducedMotion} /> : newStar && <NewStarHalo radius={radius} startedAt={newStar.startedAt} reducedMotion={reducedMotion} />)}
       <group ref={spinRef}>
         {fractured ? (
-          <PlanetFragments id={`${id}:${fractureRound ?? ''}`} radius={radius} reducedMotion={reducedMotion} uniforms={bodyUniforms}
+          <PlanetFragments key={fractureRound ?? id} id={`${id}:${fractureRound ?? ''}`} radius={radius} reducedMotion={reducedMotion} uniforms={bodyUniforms}
             vertexShader={vertexShader} fragmentShader={fragmentShader} octaves={q.octaves}
             surfaceTier={surfaceTierNow} surfaceClock={surfaceClock} />
         ) : (
@@ -1026,7 +1028,11 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
   const shards = useRef<Group>(null);
   const elapsed = useRef(0);
   const impactDirection = useRef(new Vector3());
-  const chunks = useMemo(() => createPlanetFracture(id, Platform.OS === 'android' ? 4 : 6), [id]);
+  const [impactFinished, setImpactFinished] = useState(false);
+  const chunks = useMemo(() => createPlanetFracture(id, Platform.OS === 'android' ? 3 : 6), [id]);
+  const merged = useMemo(() => Platform.OS === 'android' ? mergePlanetFragments(chunks) : null, [chunks]);
+  const transforms = useMemo(() => merged ? Array.from({ length: MAX_FRACTURE_CHUNKS }, () => new Matrix4()) : null, [merged]);
+  const scratchRef = useRef({ position: new Vector3(), pivot: new Vector3(), rotation: new Euler() });
   const materialRef = useRef<ShaderMaterial | null>(null);
   const material = useMemo(() => new ShaderMaterial({
     uniforms: {
@@ -1035,10 +1041,15 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
       uAtmo: { value: 0 },
       uSurfaceTier: { value: 0 },
       uTime: { value: 0 },
+      ...(transforms && { uPieceTransforms: { value: transforms } }),
     },
     defines: { OCTAVES: octaves },
-    vertexShader: 'attribute float aCut;\nvarying float vCut;\n' +
-      vertexShader.replace('void main() {', 'void main() { vCut = aCut;'),
+    vertexShader: 'attribute float aCut;\nvarying float vCut;\n' + (transforms
+      ? `attribute float aPiece;\nuniform mat4 uPieceTransforms[${MAX_FRACTURE_CHUNKS}];\n` + vertexShader
+        .replaceAll('modelViewMatrix', '(modelViewMatrix * piecePose)')
+        .replaceAll('normalMatrix', '(normalMatrix * mat3(piecePose))')
+        .replace('void main() {', 'void main() { vCut = aCut; mat4 piecePose = uPieceTransforms[int(aPiece)];')
+      : vertexShader.replace('void main() {', 'void main() { vCut = aCut;')),
     fragmentShader: 'varying float vCut;\n' + fragmentShader.replace('void main() {', `
       void main() {
         if (vCut > 0.5) {
@@ -1049,7 +1060,7 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
           return;
         }
     `),
-  }), [uniforms, octaves, vertexShader, fragmentShader]);
+  }), [uniforms, octaves, vertexShader, fragmentShader, transforms]);
   useEffect(() => {
     materialRef.current = material;
     return () => {
@@ -1058,6 +1069,7 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
     };
   }, [material]);
   useEffect(() => () => chunks.forEach(({ geometry }) => geometry.dispose()), [chunks]);
+  useEffect(() => () => merged?.dispose(), [merged]);
 
   useFrame(({ camera }, delta) => {
     if (!shards.current || !materialRef.current) return;
@@ -1069,43 +1081,54 @@ function PlanetFragments({ id, radius, reducedMotion, uniforms, vertexShader, fr
     const time = elapsed.current;
     materialRef.current.uniforms.uSurfaceTier.value = surfaceTier.current;
     materialRef.current.uniforms.uTime.value = surfaceClock.current;
-    const driftTime = time / (1 + time * 0.135);
+    const driftTime = time / (1 + time * FRACTURE_DRIFT_DECAY);
     const driftBlend = 1 - Math.exp(-time * 0.95);
     // The initial impulse moves the debris away from the incoming shot.
     const recoil = reducedMotion ? 0 : 0.64 * (1 - Math.exp(-time * 35)) * Math.exp(-time * 4.5);
     shards.current.position.copy(impactDirection.current).multiplyScalar(-recoil);
-    shards.current.children.forEach((fragment, index) => {
+    const scratch = scratchRef.current;
+    const [swayX, swayY, swayZ] = FRACTURE_SWAY;
+    for (let index = 0; index < chunks.length; index++) {
       const { direction, pivot, spread, driftVelocity, driftPace, driftPhase, angularVelocity } = chunks[index];
+      const fragment = transforms ? null : shards.current.children[index];
+      const position = fragment?.position ?? scratch.position;
+      const rotation = fragment?.rotation ?? scratch.rotation;
       const facing = Math.max(0, direction.dot(impactDirection.current));
       const separation = spread * (1 - Math.exp(-time * (4 + 8 * facing)));
-      fragment.position.copy(pivot).addScaledVector(direction, separation);
+      position.copy(pivot).addScaledVector(direction, separation);
       if (!reducedMotion) {
         const phase = time * driftPace + driftPhase;
-        fragment.position.addScaledVector(driftVelocity, driftTime);
-        fragment.position.x += 0.65 * driftBlend * Math.sin(phase);
-        fragment.position.y += 0.59 * driftBlend * Math.sin(phase * 1.37 + 1.2);
-        fragment.position.z += 0.73 * driftBlend * Math.sin(phase * 0.73 + 2.4);
+        position.addScaledVector(driftVelocity, driftTime);
+        position.x += swayX * driftBlend * Math.sin(phase);
+        position.y += swayY * driftBlend * Math.sin(phase * 1.37 + 1.2);
+        position.z += swayZ * driftBlend * Math.sin(phase * 0.73 + 2.4);
         const tumble = separation * 1.8 + time;
-        fragment.rotation.set(tumble * angularVelocity.x, tumble * angularVelocity.y, tumble * angularVelocity.z);
+        rotation.set(tumble * angularVelocity.x, tumble * angularVelocity.y, tumble * angularVelocity.z);
       } else {
-        fragment.rotation.set(0, 0, 0);
+        rotation.set(0, 0, 0);
       }
-    });
+      if (transforms) {
+        // Rotate each piece around its own pivot while keeping its original texture coordinates.
+        const pose = transforms[index].makeRotationFromEuler(rotation);
+        pose.setPosition(position.sub(scratch.pivot.copy(pivot).applyMatrix4(pose)));
+      }
+    }
   });
 
   return <group scale={radius}>
     <group ref={shards}>
-      {chunks.map(({ geometry, pivot, meshOffset }) => (
+      {merged ? <mesh geometry={merged} material={material} dispose={null} /> : chunks.map(({ geometry, pivot, meshOffset }) => (
         <group key={geometry.uuid} position={[pivot.x, pivot.y, pivot.z]}>
           <mesh geometry={geometry} material={material} position={[meshOffset.x, meshOffset.y, meshOffset.z]} dispose={null} />
         </group>
       ))}
     </group>
-    {!reducedMotion && <PlanetImpactEjecta id={id} radius={radius} color={uniforms.uLight.value} />}
+    {!reducedMotion && !impactFinished && <PlanetImpactEjecta id={id} radius={radius} color={uniforms.uLight.value}
+      onFinished={() => setImpactFinished(true)} />}
   </group>;
 }
 
-function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number; color: Color }) {
+function PlanetImpactEjecta({ id, radius, color, onFinished }: { id: string; radius: number; color: Color; onFinished: () => void }) {
   const impact = useRef<Group>(null);
   const cloud = useRef<Points>(null);
   const material = useRef<PointsMaterial>(null);
@@ -1164,6 +1187,7 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
     cloud.current.scale.setScalar(0.18 + 1.65 * (1 - Math.exp(-time * 6)));
     material.current.opacity = 0.58 * Math.max(0, 1 - time / 0.85) ** 1.5;
     cloud.current.visible = time < 0.85;
+    if (!cloud.current.visible) onFinished();
   });
 
   return (
@@ -1252,6 +1276,7 @@ export function UniverseScene({
   const size = useThree((s) => s.size);
   const getSceneState = useThree((s) => s.get);
   const isSmash = !!smash;
+  const androidSmash = isSmash && Platform.OS === 'android';
   const previousShots = useRef(smash?.shots);
   const shakeTime = useRef(SMASH_SHAKE_DURATION);
   useEffect(() => {
@@ -1480,9 +1505,9 @@ export function UniverseScene({
 
   // 특수 효과 단계(LOD): 0.3초마다 카메라와 특수 행성 사이 거리를 재서, 가까운 순서로 maxNear개까지만 '가까이'(1).
   // 나머지는 '멀리'(0, 바탕 층만 멈춘 채). 선택한 행성(2)은 효과 쪽에서 바로 판단한다. 좌표는 바꾸지 않는다.
-  const specialEntries = useMemo(() => entries.filter((e) => effectToDraw(e.effect)), [entries]);
+  const specialEntries = useMemo(() => androidSmash ? [] : entries.filter((e) => effectToDraw(e.effect)), [androidSmash, entries]);
   // [2026-11-21] 표면 스타일 행성도 같은 방식으로 거리별 단계를 정한다(멀리 0 = 광택만)
-  const surfaceEntries = useMemo(() => entries.filter((e) => surfaceToDraw(e.surface)), [entries]);
+  const surfaceEntries = useMemo(() => androidSmash ? [] : entries.filter((e) => surfaceToDraw(e.surface)), [androidSmash, entries]);
   const ranking = useMemo(() => createDecorationRanking<DiaryEntry>(), []);
   const lodPoint = useMemo(() => new Vector3(), []);
   const dimmedEffects = useMemo(() => focusedIds ? new Set(specialEntries.filter(e => !focusedIds.has(e.id)).map(e => e.id)) : undefined, [specialEntries, focusedIds]);
@@ -1680,8 +1705,9 @@ export function UniverseScene({
               selected={entry.id === selectedId}
               unread={unreadIds?.includes(entry.id)&&(!focusedIds||focusedIds.has(entry.id))}
               newStar={entry.id === newStar?.id&&(!focusedIds||focusedIds.has(entry.id)) ? newStar : undefined}
-              special={effectToDraw(entry.effect)}
+              special={androidSmash ? null : effectToDraw(entry.effect)}
               surface={surfaceToDraw(entry.surface)}
+              surfaceTier={androidSmash ? 0 : undefined}
               runtime={runtimeRef}
               floating={floatStars && !reducedMotion && entry.id !== selectedEntryId}
               reducedMotion={reducedMotion}
