@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { StyleSheet } from 'react-native';
 import { PlanetDecorator } from '@/components/planet-decorator';
 import { StarDiaryPopup } from '@/components/ui/star-diary-popup';
-import { UniverseCanvas, type ConstellationRequest, type UniverseOverlay } from '@/components/universe-scene';
+import { UniverseCanvas, type ConstellationRequest, type PlanetWrapper, type UniverseOverlay } from '@/components/universe-scene';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { apiReadDiary, type ApiDiary } from '@/lib/api';
 import { authSession } from '@/lib/auth-session';
@@ -17,7 +17,7 @@ import { getStarPopupLayout, starPopupMinimumHeight, starPopupWidth, type StarPo
 import { useDiary, toEntry, type DiaryEntry } from '@/store/diary-context';
 
 /** fffju's anchored UI, test's exact-ID permission checks, and a shared camera per login. */
-export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, onNewStarFound, backgroundStarScale = 1, floatStars, orbitInput, renderOverlay, constellation, frontViewRequest, popupInsets, unreadIds, onDiaryRead, topicFilter, authorFilter, popupAnchorMode='planet' }: {
+export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, onNewStarFound, backgroundStarScale = 1, floatStars, orbitInput, renderOverlay, constellation, frontViewRequest, popupInsets, unreadIds, onDiaryRead, topicFilter, authorFilter, popupAnchorMode='planet', wrapPlanet, paused, onReady }: {
   unreadIds?: readonly string[]; onDiaryRead?: (id:string)=>Promise<void>;
   entries: DiaryEntry[]; sceneKey: string; groupId?: string;
   floatStars?: boolean;
@@ -33,6 +33,9 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
   popupAnchorMode?: 'planet' | 'center';
   /** Insets inside this canvas when it sits below a separate page header. */
   popupInsets?: { top: number; bottom: number };
+  wrapPlanet?: PlanetWrapper;
+  paused?: boolean;
+  onReady?: () => void;
 }) {
   const { isOwnEntry, isEditableToday, accessToken, profile } = useDiary();
   const fontScale = useFontScale();
@@ -92,6 +95,7 @@ export function DiaryUniverse({ entries, sceneKey, groupId, selection, newStar, 
   const commentsOpen=!!commentTarget&&groupId===commentTarget.group&&resolved?.id===commentTarget.id&&!!verified?.diary&&revision===commentTarget.revision;
   return <UIThemeView style={styles.fill} onLayout={event => setSize(event.nativeEvent.layout)}>
     <UniverseCanvas entries={entries} sceneKey={sceneKey} onStarPress={select} newStar={newStar} floatStars={floatStars}
+      wrapPlanet={wrapPlanet} paused={paused} onReady={onReady}
       orbitInput={orbitInput} renderOverlay={renderOverlay}
       selectedEntryId={entry?.id} onStarPositionChange={setAnchor} onBackgroundPress={close} backgroundStarScale={backgroundStarScale} unreadIds={unreadIds}
       constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />

@@ -30,3 +30,16 @@ export function groupArchive<T extends { id: string; createdAt: number }>(entrie
       return { ...group, unlockAt, locked, entries: locked ? [] : group.entries.sort((a, b) => b.createdAt - a.createdAt) };
     });
 }
+
+/** A quarter's entries already come from groupArchive in newest-first order. */
+export function archiveMonths<T extends { createdAt: number }>(entries: readonly T[], oldestFirst: boolean) {
+  const months = new Map<string, T[]>();
+  for (const entry of oldestFirst ? [...entries].reverse() : entries) {
+    const date = new Date(entry.createdAt);
+    const title = `${date.getFullYear()}년 ${date.getMonth() + 1}월`;
+    const rows = months.get(title);
+    if (rows) rows.push(entry);
+    else months.set(title, [entry]);
+  }
+  return Array.from(months, ([title, data]) => ({ title, data }));
+}

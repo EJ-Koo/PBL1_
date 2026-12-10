@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARCHIVE_QUARTERS, groupArchive } from '../src/lib/diary-archive.ts';
+import { ARCHIVE_QUARTERS, archiveMonths, groupArchive } from '../src/lib/diary-archive.ts';
 test('archive groups all quarter boundaries in local time, years newest first and quarters in seasonal order without mutation', () => {
   const dates = [[2025, 2, 31], [2025, 3, 1], [2025, 5, 30], [2025, 6, 1], [2025, 8, 30], [2025, 9, 1], [2025, 11, 31], [2026, 0, 1]];
   const entries = Object.freeze(dates.map(([y, m, d], i) => Object.freeze({ id: String(i), createdAt: new Date(y, m, d, 23, 59).getTime() })));
@@ -57,4 +57,16 @@ test('July 15 2024 opens Spring, Summer and Autumn, with Winter locked until Oct
   assert.equal(groupArchive([], groups[3].unlockAt, 2024)[3].locked, false);
   assert.ok(groupArchive([], now, 2023).every(g => !g.locked), 'empty past seasons remain open');
   assert.ok(groupArchive([], now, 2025).every(g => g.locked), 'future years remain locked');
+});
+
+test('the month list reverses both month and diary order without reordering the season scene', () => {
+  const entries = [[0, 1], [0, 31], [2, 1], [2, 31], [3, 1]].map(([month, day], i) => ({
+    id: String(i), createdAt: new Date(2025, month, day, 12).getTime(),
+  }));
+  const [spring] = groupArchive(entries, new Date(2025, 5, 1).getTime(), 2025);
+  Object.freeze(spring.entries);
+  const ids = sections => sections.map(({ title, data }) => [title, data.map(e => e.id)]);
+  assert.deepEqual(ids(archiveMonths(spring.entries, true)), [['2025년 1월', ['0', '1']], ['2025년 3월', ['2', '3']]]);
+  assert.deepEqual(ids(archiveMonths(spring.entries, false)), [['2025년 3월', ['3', '2']], ['2025년 1월', ['1', '0']]]);
+  assert.deepEqual(archiveMonths([], true), []);
 });

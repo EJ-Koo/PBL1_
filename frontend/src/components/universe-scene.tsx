@@ -1190,6 +1190,16 @@ function PlanetImpactEjecta({ id, radius, color }: { id: string; radius: number;
 }
 
 export type UniverseOverlay = (zoomScale: number) => ReactNode;
+export type PlanetWrapper = (planet: ReactNode, entry: DiaryEntry, radius: number) => ReactNode;
+
+/** Called after the scene is mounted in the GL renderer, including empty seasons. */
+export function SceneReady({ onReady }: { onReady: () => void }) {
+  useEffect(() => {
+    const frame = requestAnimationFrame(onReady);
+    return () => cancelAnimationFrame(frame);
+  }, [onReady]);
+  return null;
+}
 
 export function UniverseScene({
   entries,
@@ -1202,11 +1212,13 @@ export function UniverseScene({
   backgroundStarScale = 1,
   smash,
   onZoomScaleChange,
+  wrapPlanet,
   selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds, topicFilter, authorFilter,
 }: {
   entries: DiaryEntry[];
   smash?: SmashScene;
   onZoomScaleChange?: (scale: number) => void;
+  wrapPlanet?: PlanetWrapper;
   onStarPress: (id: string) => void;
   /** 화면 위치를 기억할 이름 (홈 'home', 그룹 우주는 그룹 id) */
   sceneKey?: string;
@@ -1650,8 +1662,8 @@ export function UniverseScene({
           {smash && entries.map(entry => smash.shots.has(entry.id)
             ? <PlanetLaser key={`laser:${entry.id}`} position={entry.position} radius={radiusOf(entry.id)} reducedMotion={reducedMotion} />
             : null)}
-          {entries.map((entry) => (
-            <Planet
+          {entries.map((entry) => {
+            const planet = <Planet
               key={entry.id}
               id={entry.id}
               position={entry.position}
@@ -1684,8 +1696,9 @@ export function UniverseScene({
                 if (pressTimer.current) clearTimeout(pressTimer.current);
                 pressTimer.current = setTimeout(() => setPressId(null), 700);
               }}
-            />
-          ))}
+            />;
+            return wrapPlanet ? wrapPlanet(planet, entry, radiusOf(entry.id)) : planet;
+          })}
         </group>
       </group>
     </>
@@ -1704,11 +1717,15 @@ export function UniverseCanvas({
   backgroundStarScale = 1,
   smash,
   renderOverlay,
+  wrapPlanet, paused, onReady,
   selectedEntryId, onStarPositionChange, onBackgroundPress, newStar, unreadIds, topicFilter, authorFilter,
 }: {
   entries: DiaryEntry[];
   smash?: SmashScene;
   renderOverlay?: UniverseOverlay;
+  wrapPlanet?: PlanetWrapper;
+  paused?: boolean;
+  onReady?: () => void;
   onStarPress: (id: string) => void;
   sceneKey?: string;
   /** [2026-11-12] 별자리 보기(홈 우주에서만 사용). 없으면 예전과 같다. */
@@ -1767,11 +1784,13 @@ export function UniverseCanvas({
   return (
     <View ref={container} style={{ flex: 1 }} {...nativePinchHandlers} {...({ dataSet: { universeZoom: 'true', universeScene: sceneKey ?? 'home' } } as object)}>
       {/* 시야각 50도(기본 75도): 화면 가장자리 행성이 타원처럼 늘어나는 왜곡과 가까운 행성만 크게 보이는 차이를 줄인다 */}
-      <Canvas style={{ flex: 1 }} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>
+      <Canvas style={{ flex: 1 }} frameloop={paused ? 'never' : 'always'} camera={{ fov: CAMERA_FOV, position: [0, 0, 5] }}>
         <UniverseScene key={sceneKey} entries={entries} onStarPress={onStarPress} sceneKey={sceneKey} backgroundStarScale={backgroundStarScale} floatStars={floatStars} orbitInput={orbitInput} smash={smash}
           onZoomScaleChange={renderOverlay ? setZoomScale : undefined}
+          wrapPlanet={wrapPlanet}
           selectedEntryId={selectedEntryId} onStarPositionChange={onStarPositionChange} onBackgroundPress={onBackgroundPress} newStar={newStar} unreadIds={unreadIds}
           constellation={constellation} frontViewRequest={frontViewRequest} topicFilter={topicFilter} authorFilter={authorFilter} />
+        {onReady && <SceneReady onReady={onReady} />}
       </Canvas>
       {renderOverlay?.(zoomScale)}
     </View>
@@ -1782,6 +1801,15 @@ export function UniverseCanvas({
 // [ADDED 2026-11-12] 행성 하나 + 특수 효과를 작은 화면에 그린다. 우주 화면과 같은 Planet·SpecialEffect 코드를 쓴다.
 // 우주 화면의 공통 값(선택 중 어둡게 등)에 영향을 받지 않도록 자기 값을 따로 쓴다.
 const PREVIEW_UNIFORMS: SharedUniforms = { uFocus: { value: 0 }, uDepthFade: { value: new Vector2(100, 200) } };
+
+/** The diary's own surface, ring and equipped effects at the archive's distant LOD. */
+export function DistantDiaryPlanet({ entry, position, radius, dim, highlighted }: {
+  entry: DiaryEntry; position: [number, number, number]; radius: number; dim: number; highlighted: boolean;
+}) {
+  return <Planet id={entry.id} position={position} radius={radius} visual={entry.planet} brightness={entry.brightness}
+    quality="low" special={effectToDraw(entry.effect)} surface={surfaceToDraw(entry.surface)}
+    effectTier={0} surfaceTier={1} shared={PREVIEW_UNIFORMS} dim={dim} selected={highlighted} />;
+}
 
 function PreviewSpin({ children }: { children: ReactNode }) {
   const ref = useRef<Group>(null);

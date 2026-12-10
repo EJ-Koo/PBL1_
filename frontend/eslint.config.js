@@ -8,13 +8,13 @@ module.exports = defineConfig([
     ignores: ["dist/*"],
   },
   {
-    files: ['src/components/universe-scene.tsx'],
+    files: ['src/components/universe-scene.tsx', 'src/components/archive-galaxy-scene.tsx', 'src/components/archive-planet-light.tsx'],
     rules: {
       // These props belong to the Three.js renderer, rather than DOM elements.
       'react/no-unknown-property': ['warn', {
-        ignore: ['position', 'args', 'uniforms', 'vertexShader', 'fragmentShader',
+        ignore: ['position', 'rotation', 'args', 'uniforms', 'vertexShader', 'fragmentShader',
           'transparent', 'depthWrite', 'toneMapped', 'emissive',
-          'emissiveIntensity', 'roughness', 'intensity', 'attach', 'opacity', 'raycast'],
+          'emissiveIntensity', 'roughness', 'intensity', 'attach', 'opacity', 'raycast', 'renderOrder', 'frustumCulled', 'instanceCount'],
       }],
     },
   },

@@ -63,37 +63,28 @@ export function ConstellationModeToggle({
   universeLabel?: string;
   highlightConstellation?: boolean;
 }) {
-  const items = [
-    { on: false, label: universeLabel },
-    { on: true, label: '별자리 보기' },
-  ];
-  return (
-    <View style={[styles.toggle, { height: 32 * scale, borderRadius: 16 * scale }, highlightConstellation&&{borderColor:'#f6d879'}]} accessibilityRole="tablist">
-      {items.map((item) => {
-        const selected = item.on === active;
-        return (
-          <TouchableOpacity
-            key={item.label}
-            accessibilityRole="tab"
-            accessibilityState={{ selected }}
-            accessibilityLabel={item.label}
-            testID={item.on ? 'constellation-toggle-on' : 'constellation-toggle-off'}
-            onPress={() => onChange(item.on)}
-            style={[styles.toggleItem, { paddingHorizontal: 14 * scale, borderRadius: 14 * scale }, selected && styles.toggleItemOn]}>
-            <Text
-              style={[
-                styles.toggleText,
-                { fontSize: 13 * scale, lineHeight: 18 * scale },
-                selected && { fontFamily: DesignFonts.bold, color: DesignPaint.menuText },
-                item.on&&highlightConstellation&&{color:'#f6d879'},
-              ]}>
-              {item.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
+  return <UniverseModeTabs scale={scale} items={[
+    { id: 'universe', label: universeLabel, testID: 'constellation-toggle-off' },
+    { id: 'constellation', label: '별자리 보기', testID: 'constellation-toggle-on' },
+  ]} active={active ? 'constellation' : 'universe'} highlight={highlightConstellation ? 'constellation' : undefined}
+    onChange={id => onChange(id === 'constellation')} />;
+}
+
+export function UniverseModeTabs<T extends string>({ scale, items, active, highlight, onChange }: {
+  scale: number; items: readonly { id: T; label: string; testID?: string }[]; active: T; highlight?: T; onChange: (id: T) => void;
+}) {
+  return <View style={[styles.toggle, { height: 32 * scale, borderRadius: 16 * scale }, !!highlight && { borderColor: '#f6d879' }]} accessibilityRole="tablist">
+    {items.map(item => {
+      const selected = item.id === active;
+      return <TouchableOpacity key={item.id} accessibilityRole="tab" accessibilityState={{ selected }}
+        accessibilityLabel={item.label} testID={item.testID} onPress={() => onChange(item.id)}
+        style={[styles.toggleItem, { paddingHorizontal: 14 * scale, borderRadius: 14 * scale }, selected && styles.toggleItemOn]}>
+        <Text style={[styles.toggleText, { fontSize: 13 * scale, lineHeight: 18 * scale },
+          selected && { fontFamily: DesignFonts.bold, color: DesignPaint.menuText },
+          item.id === highlight && { color: '#f6d879' }]}>{item.label}</Text>
+      </TouchableOpacity>;
+    })}
+  </View>;
 }
 
 /** 별자리 모양 미리보기(정규화 좌표를 작은 그림으로). 잠긴 단계는 흐린 실루엣. */

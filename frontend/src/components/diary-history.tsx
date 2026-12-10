@@ -1,45 +1,161 @@
-import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
-import { ScrollView } from '@/components/app-scroll-view';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, AppState, Image, StyleSheet, useWindowDimensions } from 'react-native';
-import { DiaryUniverse } from '@/components/diary-universe';
-import { authSession } from '@/lib/auth-session';
-import { ArchiveCardArt, ArchiveLockIcon } from '@/components/ui/archive-card-art';
-import { ArchiveHeading } from '@/components/ui/archive-heading';
-import { Text } from '@/components/app-text';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, AppState, BackHandler, Easing, Image, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFontScale } from '@/hooks/use-font-scale';
+
+import { Text } from '@/components/app-text';
+import { ScrollView } from '@/components/app-scroll-view';
+import { ClusterLabel, GalaxyBackdrop, StarTotal } from '@/components/archive-galaxy-hud';
+import { ArchiveGraphicsBoundary, GalaxyModels } from '@/components/archive-galaxy-scene';
+import { ArchiveSeason } from '@/components/archive-season';
+import { ArchiveHeading } from '@/components/ui/archive-heading';
+import { MotionPreference } from '@/components/ui/motion';
+import { UIThemePressable as Button, UIThemeView as Panel } from '@/components/ui-themed';
 import { DesignFonts } from '@/constants/ui-design';
+import { ARCHIVE_FLIGHT_MS, ARCHIVE_HANDOFF_END, layoutCluster, type ArchiveGroup, type ArchiveSize } from '@/lib/archive-galaxy';
 import { ARCHIVE_QUARTERS, groupArchive } from '@/lib/diary-archive';
+import { authSession } from '@/lib/auth-session';
 import { goBackSafe } from '@/lib/navigation';
-import { getResponsiveLayout } from '@/lib/responsive-layout';
 import { useDiary } from '@/store/diary-context';
 
 const dateLabel = (time: number) => new Date(time).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+
+function Arrow({ next, disabled, onPress, unit }: { next?: boolean; disabled: boolean; onPress: () => void; unit: string }) {
+  return <Button accessibilityRole="button" accessibilityLabel={`${next ? '다음' : '이전'} ${unit}`} disabled={disabled}
+    accessibilityState={{ disabled }} onPress={onPress} style={[styles.arrow, disabled && { opacity: 0.28 }]}>
+    <Text style={styles.arrowText}>{next ? '▶' : '◀'}</Text>
+  </Button>;
+}
+
+// The URL is the destination. Retain the outgoing season until the reverse flight
+// finishes, and wait for the destination renderer before fading the current scene.
+function useArchiveFlight(period: string | undefined, reduced: boolean) {
+  const inside = !!period;
+  const [retained, setRetained] = useState(period);
+  if (period && period !== retained) setRetained(period);
+  const [settled, setSettled] = useState<boolean | null>(inside);
+  const [flight] = useState(() => new Animated.Value(inside ? 1 : 0));
+  const travel = useRef(inside ? 1 : 0);
+  const [galaxyReady, setGalaxyReady] = useState(false);
+  const [readyPeriod, setReadyPeriod] = useState<string>();
+  const onGalaxyReady = useCallback(() => setGalaxyReady(true), []);
+  const onSeasonReady = useCallback(() => setReadyPeriod(period ?? retained), [period, retained]);
+  const ready = inside ? readyPeriod === period : galaxyReady;
+  useLayoutEffect(() => {
+    const id = flight.addListener(({ value }) => { travel.current = value; });
+    return () => flight.removeListener(id);
+  }, [flight]);
+  useLayoutEffect(() => {
+    const target = inside ? 1 : 0;
+    const finish = () => {
+      travel.current = target;
+      setSettled(inside);
+      if (inside) setGalaxyReady(false);
+      else { setRetained(undefined); setReadyPeriod(undefined); }
+    };
+    if (travel.current === target || reduced) { flight.setValue(target); finish(); return; }
+    setSettled(null);
+    if (!ready) return;
+    // A JS-driven value synchronizes native HUD transforms and the Three camera
+    // without putting frame-by-frame progress in React state.
+    const animation = Animated.timing(flight, { toValue: target, duration: ARCHIVE_FLIGHT_MS * Math.abs(target - travel.current),
+      easing: Easing.inOut(Easing.cubic), useNativeDriver: false });
+    animation.start(({ finished }) => { if (finished) finish(); });
+    return () => animation.stop();
+  }, [inside, ready, flight, reduced]);
+  return { flight, travel, retained: period ?? retained, moving: settled !== inside,
+    showGalaxy: !inside || settled !== true, onSeasonReady, onGalaxyReady };
+}
+
+function ArchiveExplorer({ groups, year, currentYear, period, onSelect, onYear, header }: {
+  groups: ArchiveGroup[]; year: number; currentYear: number; period?: string;
+  onSelect: (group: ArchiveGroup) => void; onYear: (year: number) => void;
+  header: (seasonTitle?: string, busy?: boolean, flight?: Animated.Value) => React.ReactNode;
+}) {
+  const reduced = useContext(MotionPreference);
+  const focused = useIsFocused();
+  const [size, setSize] = useState<ArchiveSize>({ width: 0, height: 0 });
+  const [hover, setHover] = useState<number | null>(null);
+  const [isAppActive, setAppActive] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => setAppActive(state === 'active'));
+    return () => sub.remove();
+  }, []);
+  const visible = focused && isAppActive;
+  const [graphics, setGraphics] = useState(true);
+  const onUnavailable = useCallback(() => setGraphics(false), []);
+  const { flight, travel, retained, moving, showGalaxy, onSeasonReady, onGalaxyReady } = useArchiveFlight(period, reduced || !graphics);
+  const clusters = useMemo(() => groups.map(group => layoutCluster(group, size)), [groups, size]);
+  const active = clusters.find(c => c.group.id === retained);
+  const quarter = active?.group.quarter ?? 1;
+  const season = ARCHIVE_QUARTERS[quarter - 1];
+  const previous = groups[quarter - 2], next = groups[quarter];
+  const total = groups.reduce((sum, g) => sum + g.entries.length, 0);
+  const interactive = !moving && !period;
+  const choose = (group?: ArchiveGroup) => {
+    if (group && !group.locked && !moving) { setHover(null); onSelect(group); }
+  };
+  const annualOpacity = flight.interpolate({ inputRange: [0, 0.23, 1], outputRange: [1, 0, 0] });
+  useEffect(() => {
+    // An empty year has no GL planets; the image and dust are sufficient.
+    if (showGalaxy && !total) onGalaxyReady();
+  }, [showGalaxy, total, onGalaxyReady]);
+
+  return <>
+    {header(active ? `${year} / ${season.label}` : undefined, moving, moving ? flight : undefined)}
+    <View style={styles.stage} onLayout={e => {
+      const { width, height } = e.nativeEvent.layout;
+      setSize(old => old.width === width && old.height === height ? old : { width, height });
+    }}>
+      {size.width > 0 && size.height > 0 && <>
+        {showGalaxy && <>
+          <GalaxyBackdrop size={size} clusters={clusters} active={active} flight={flight} hover={hover} reduced={reduced} moving={visible} simplePlanets={!graphics} />
+          {total > 0 && graphics && <Animated.View pointerEvents="none" aria-hidden style={[StyleSheet.absoluteFill, {
+            opacity: flight.interpolate({ inputRange: [0, 0.12, ARCHIVE_HANDOFF_END, 1], outputRange: [1, 1, 0, 0] }),
+          }]}>
+            <ArchiveGraphicsBoundary onUnavailable={onUnavailable}><GalaxyModels size={size} clusters={clusters}
+              hover={period ? active?.group.quarter ?? null : hover} active={active} travel={travel} paused={!visible}
+              reduced={reduced} onReady={onGalaxyReady} /></ArchiveGraphicsBoundary>
+          </Animated.View>}
+        </>}
+        {active && <ArchiveSeason key={active.group.id} cluster={active} size={size}
+          sceneKey={`archive-${authSession.getRevision()}-${active.group.id}:season`}
+          interactive={!!period && !moving} focused={visible} flight={flight} travel={travel} onReady={onSeasonReady} graphics={graphics} onUnavailable={onUnavailable} />}
+        {showGalaxy && <Animated.View pointerEvents={interactive ? 'box-none' : 'none'} aria-hidden={!interactive}
+          importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'} style={[StyleSheet.absoluteFill, { opacity: annualOpacity }]}>
+          {clusters.map(cluster => <ClusterLabel key={cluster.group.id} cluster={cluster} size={size} hover={hover} onHover={setHover}
+            onSelect={choose} reduced={reduced} />)}
+          <View pointerEvents="box-none" style={styles.pickerRow}>
+            <Arrow unit="연도" disabled={moving || year <= 100} onPress={() => onYear(year - 1)} />
+            <Text accessibilityLiveRegion="polite" style={styles.year}>{year}</Text>
+            <Arrow next unit="연도" disabled={moving || year >= currentYear} onPress={() => onYear(year + 1)} />
+          </View>
+          <StarTotal count={total} narrow={size.width < 700} />
+        </Animated.View>}
+        {active && <Animated.View pointerEvents={period && !moving ? 'box-none' : 'none'} aria-hidden={!period || moving}
+          style={[styles.pickerRow, { opacity: flight.interpolate({ inputRange: [0, 0.74, 1], outputRange: [0, 0, 1] }) }]}>
+          <Arrow unit="계절" disabled={!previous || previous.locked || moving} onPress={() => choose(previous)} />
+          <View accessible accessibilityLabel={`${season.range}, 기록 ${active.group.entries.length}개`} style={styles.periodInfo}>
+            <Text style={styles.range}>{season.range}</Text><Text style={styles.entries}>{active.group.entries.length} ENTRIES</Text>
+          </View>
+          <Arrow next unit="계절" disabled={!next || next.locked || moving} onPress={() => choose(next)} />
+        </Animated.View>}
+      </>}
+    </View>
+  </>;
+}
 
 export function DiaryHistory() {
   const { entries, dataLoading, loadError, retryLoad, isLoggedIn } = useDiary();
   const { period, entry: entryId, year } = useLocalSearchParams<{ period?: string; entry?: string; year?: string }>();
   const insets = useSafeAreaInsets();
-  const [cardsHeight, setCardsHeight] = useState(480);
-  const appFontScale = useFontScale();
-  const { width, height, fontScale } = useWindowDimensions();
-  const availableWidth = Math.max(0, width - insets.left - insets.right);
-  const { scale: headerScale } = getResponsiveLayout(width, height, insets);
-  const wide = availableWidth >= 800;
-  const compact = !wide && cardsHeight < 390;
-  const contentWidth = Math.min(availableWidth, wide ? 1360 : 520) - (wide ? 80 : 40);
-  const cardWidth = wide ? (contentWidth - 16) / 2 : contentWidth;
-  const cardScale = wide ? Math.min(1.2, cardWidth / 400) : 1;
-  const minCardHeight = 76 * Math.max(1, appFontScale * fontScale);
-  const wideCardHeight = Math.max(100 * Math.max(1, appFontScale * fontScale), cardWidth / 4.3);
+  const { width, height } = useWindowDimensions();
+  const available = width - insets.left - insets.right;
+  const padding = available >= 700 ? Math.min(80, available * 0.047) : 16;
   const [now, setNow] = useState(() => Date.now());
   useFocusEffect(useCallback(() => { setNow(Date.now()); }, []));
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') setNow(Date.now());
-    });
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') setNow(Date.now()); });
     return () => subscription.remove();
   }, []);
   useEffect(() => {
@@ -52,120 +168,64 @@ export function DiaryHistory() {
   const requestedYear = Number(period?.split('-Q')[0] ?? year);
   const selectedYear = Number.isInteger(requestedYear) && requestedYear >= 100 && requestedYear <= 9999 ? requestedYear : currentYear;
   const groups = useMemo(() => groupArchive(entries, now, selectedYear), [entries, now, selectedYear]);
-  const changeYear = (direction: number) => router.setParams({ year: String(selectedYear + direction), period: undefined, entry: undefined });
   const group = groups.find(item => item.id === period);
   const selected = group?.entries.find(item => item.id === entryId);
-  const back = () => {
-    if (router.canGoBack()) router.back();
-    else if (entryId) router.replace({ pathname: '/archive', params: { period, year: String(selectedYear) } });
-    else if (period) router.replace({ pathname: '/archive', params: { year: String(selectedYear) } });
+  const back = useCallback(() => {
+    if (entryId) router.setParams({ year: String(selectedYear), entry: undefined });
+    else if (period) router.setParams({ year: String(selectedYear), period: undefined, entry: undefined });
     else goBackSafe();
-  };
-  const renderCard = (item: typeof groups[number]) => <UIThemePressable key={item.id} accessibilityRole="button"
-    accessibilityLabel={`${item.year}년 ${item.quarter}분기, ${item.locked ? '잠김' : `기록 ${item.entries.length}개`}`}
-    accessibilityHint={item.locked ? `${dateLabel(item.unlockAt)}부터 열려요.` : '해당 기간의 우주 보기'}
-    disabled={item.locked} accessibilityState={{ disabled: item.locked }}
-    onPress={() => router.push({ pathname: '/archive', params: { period: item.id, year: String(selectedYear) } })}
-    style={({ pressed }) => [styles.card, wide ? { height: wideCardHeight } : { flex: 1, minHeight: minCardHeight, maxHeight: Math.max(145, minCardHeight) }, { opacity: pressed ? 0.75 : 1 }]}>
-    <ArchiveCardArt year={item.year} index={item.quarter - 1} locked={item.locked} />
-    <UIThemeView style={[styles.cardCopy, item.locked && styles.lockedCopy]}>
-      <Text style={[styles.year, { fontSize: (compact ? 10 : 12) * cardScale }]}>{item.year}</Text>
-      <Text numberOfLines={1} style={[styles.period, { fontSize: (compact ? 17 : 21) * cardScale }]}>{ARCHIVE_QUARTERS[item.quarter - 1].label}</Text>
-      <Text style={[styles.range, { fontSize: (compact ? 8 : 9) * cardScale, marginTop: (compact ? 4 : 9) * cardScale }]}>{ARCHIVE_QUARTERS[item.quarter - 1].range}</Text>
-    </UIThemeView>
-    <UIThemeView style={[styles.countBadge, item.locked && styles.lockedCopy]}>
-      <Text numberOfLines={1} style={[styles.count, { fontSize: (compact ? 7 : 9) * cardScale }]}>
-        {item.locked ? `${String((item.quarter - 1) * 3 + 1).padStart(2, '0')}.01 OPEN` : `${item.entries.length} ENTRIES`}
-      </Text>
-    </UIThemeView>
-    {item.locked && <UIThemeView pointerEvents="none" style={styles.lock}><ArchiveLockIcon size={34 * cardScale} /></UIThemeView>}
-  </UIThemePressable>;
-  if (!isLoggedIn) return <UIThemeView style={styles.screen} />;
-  return <UIThemeView style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
-    <UIThemeView style={[styles.shell, wide && { maxWidth: 1360, paddingHorizontal: 40, paddingTop: 8 * headerScale }]}>
-      <UIThemeView style={[styles.topbar, wide && { minHeight: 44 * headerScale }]}>
-        <UIThemePressable accessibilityRole="button" accessibilityLabel="이전 화면으로" onPress={back} style={styles.button}><Text style={[styles.text, wide && { fontSize: 16 * headerScale }]}>‹ 뒤로</Text></UIThemePressable>
-        <Text style={[styles.telemetry, wide && { fontSize: 10 * headerScale }]}>STAR2DAY / PERSONAL LOG</Text>
-      </UIThemeView>
-      <ArchiveHeading width={contentWidth} wide={wide} scale={headerScale} />
-      {!period && <UIThemeView style={[styles.yearPicker, wide && { marginTop: 8 * headerScale, gap: 12 * headerScale }]}>
-        <UIThemePressable accessibilityRole="button" accessibilityLabel="이전 연도" disabled={selectedYear <= 100} accessibilityState={{ disabled: selectedYear <= 100 }} onPress={() => changeYear(-1)} style={[styles.yearArrow, selectedYear <= 100 && styles.disabled]}><Text style={[styles.arrowText, wide && { fontSize: 18 * headerScale }]}>◀</Text></UIThemePressable>
-        <Text accessibilityLiveRegion="polite" accessibilityLabel={`${selectedYear}년`} style={[styles.selectedYear, wide && { fontSize: 20 * headerScale }]}>{selectedYear}</Text>
-        <UIThemePressable accessibilityRole="button" accessibilityLabel="다음 연도" disabled={selectedYear >= currentYear} accessibilityState={{ disabled: selectedYear >= currentYear }} onPress={() => changeYear(1)} style={[styles.yearArrow, selectedYear >= currentYear && styles.disabled]}><Text style={[styles.arrowText, wide && { fontSize: 18 * headerScale }]}>▶</Text></UIThemePressable>
-      </UIThemeView>}
-      {(!wide || period) && <Text style={styles.subtitle}>{group ? `${group.year} · ${ARCHIVE_QUARTERS[group.quarter - 1].label} / ${group.entries.length}개의 기록` : '지난 기록들을 3개월 단위로 모아볼 수 있어요.'}</Text>}
-      {dataLoading ? <ActivityIndicator color="#fff" accessibilityLabel="기록 불러오는 중" /> : loadError ? <UIThemeView style={styles.message}>
-        <Text style={styles.text}>{loadError}</Text><UIThemePressable accessibilityRole="button" onPress={retryLoad} style={styles.button}><Text style={styles.text}>다시 시도</Text></UIThemePressable>
-      </UIThemeView> : group?.locked ? <Text style={styles.message}>🔒 {dateLabel(group.unlockAt)}부터 열려요.</Text> : (period && !group) || (entryId && !selected) ? <Text style={styles.message}>기록을 찾을 수 없어요. 뒤로 가서 다시 선택해주세요.</Text> : selected ? (
-        <ScrollView key={selected.id} contentContainerStyle={styles.content}>
+  }, [entryId, period, selectedYear]);
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android' || (!period && !entryId)) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
+    return () => sub.remove();
+  }, [back, period, entryId]));
+  const header = (seasonTitle?: string, busy = false, flight?: Animated.Value) => <View style={{ paddingHorizontal: padding, paddingTop: height < 480 ? 0 : 4 }}>
+    <Panel style={styles.topbar}>
+      <Button accessibilityRole="button" accessibilityLabel={period && !entryId ? '연간 은하로 돌아가기' : '이전 화면으로'} onPress={back} disabled={busy} style={styles.back}>
+        <Text style={styles.backText}>{period && !entryId ? '← GALAXY ARCHIVE' : '‹ 뒤로'}</Text>
+      </Button>
+      <Text style={styles.telemetry}>STAR2DAY / PERSONAL LOG</Text>
+    </Panel>
+    <ArchiveHeading width={available - padding * 2} scale={height < 480 ? 0.76 : 1} season={seasonTitle} flight={flight} />
+  </View>;
+  if (!isLoggedIn) return <Panel style={styles.screen} />;
+  const missing = (period && !group) || (entryId && !selected);
+  return <Panel style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
+    {dataLoading || loadError || group?.locked || missing || selected ? <>
+      {header(group ? `${group.year} / ${ARCHIVE_QUARTERS[group.quarter - 1].label}` : undefined)}
+      {dataLoading ? <ActivityIndicator style={styles.message} color="#fff" accessibilityLabel="기록 불러오는 중" /> :
+        loadError ? <Panel style={styles.message}><Text style={styles.text}>{loadError}</Text><Button accessibilityRole="button" onPress={retryLoad} style={styles.back}><Text style={styles.text}>다시 시도</Text></Button></Panel> :
+        group?.locked ? <Text style={styles.message}>{dateLabel(group.unlockAt)}부터 열려요.</Text> :
+        missing ? <Text style={styles.message}>기록을 찾을 수 없어요. 뒤로 가서 다시 선택해 주세요.</Text> :
+        selected && <ScrollView contentContainerStyle={styles.entry}>
           <Text style={styles.date}>{dateLabel(selected.createdAt)}</Text><Text selectable style={styles.body}>{selected.text}</Text>
-          {selected.photos.map((photo, index) => <Image key={photo.id} source={{ uri: photo.uri }} accessibilityLabel={`일기 사진 ${index + 1}`} resizeMode="contain" style={styles.photo} />)}
-        </ScrollView>
-      ) : group ? (
-        <UIThemeView key={group.id} style={styles.universe}>
-          <DiaryUniverse
-            entries={group.entries}
-            sceneKey={`${authSession.getRevision()}:archive-${group.id}`}
-            popupInsets={{ top: 16, bottom: 56 }}
-          />
-          <UIThemeView pointerEvents="none" style={styles.universeHint}>
-            <Text style={styles.hintText}>{group.entries.length ? '드래그해서 둘러보고, 행성을 눌러 기록을 확인하세요.' : '이 기간에 저장된 기록이 없어요.'}</Text>
-          </UIThemeView>
-        </UIThemeView>
-      ) : (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={wide ? styles.wideCards : [styles.cards, { minHeight: 4 * minCardHeight + 38 }]}
-          onLayout={e => setCardsHeight(e.nativeEvent.layout.height)}>
-          {wide ? <UIThemeView style={styles.cardGrid}>
-            <UIThemeView style={styles.cardColumn}>{groups.slice(0, 2).map(renderCard)}</UIThemeView>
-            <UIThemeView style={styles.cardColumn}>{groups.slice(2, 4).map(renderCard)}</UIThemeView>
-          </UIThemeView> : groups.map(renderCard)}
-        </ScrollView>
-      )}
-      {!wide && <UIThemeView style={styles.footer}><Text style={styles.stripes}>▰▰</Text><Text style={styles.footerLabel}>기록 아카이브</Text><Text style={styles.stripes}>▰▰</Text></UIThemeView>}
-    </UIThemeView>
-  </UIThemeView>;
+          {selected.photos.map((photo, i) => <Image key={photo.id} source={{ uri: photo.uri }} accessibilityLabel={`일기 사진 ${i + 1}`} resizeMode="contain" style={styles.photo} />)}
+        </ScrollView>}
+    </> : <ArchiveExplorer key={`${authSession.getRevision()}:${selectedYear}`} groups={groups} year={selectedYear} currentYear={currentYear} period={period} header={header}
+      onSelect={item => router.setParams({ period: item.id, year: String(item.year), entry: undefined })}
+      onYear={next => router.setParams({ year: String(next), period: undefined, entry: undefined })} />}
+  </Panel>;
 }
+
 const styles = StyleSheet.create({
-  yearPicker: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24, marginTop: 6 },
-  yearArrow: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  arrowText: { color: '#ddd', fontSize: 25 },
-  selectedYear: { color: '#eee', fontFamily: DesignFonts.regular, fontSize: 25, minWidth: 76, textAlign: 'center' },
-  disabled: { opacity: 0.25 },
   screen: { flex: 1, backgroundColor: '#000' },
-  shell: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center', paddingHorizontal: 20 },
-  text: { color: '#eee', fontFamily: DesignFonts.regular, fontSize: 16 },
-  topbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#55565e', paddingVertical: 2, gap: 12 },
-  button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
-  telemetry: { color: '#999ba5', fontSize: 9, letterSpacing: 1, flexShrink: 1 },
-  heading: { borderWidth: 1, borderColor: '#92949d', padding: 10, marginTop: 12 },
-  headingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  title: { color: '#f1f1f3', fontFamily: DesignFonts.bold, fontSize: 21, letterSpacing: -0.8, flexShrink: 1 },
-  stripes: { color: '#d3d4da', fontSize: 20 },
-  eyebrow: { color: '#9b9ca8', fontSize: 9, marginTop: 8 },
-  subtitle: { color: '#b5b5bf', fontSize: 12, lineHeight: 20, marginVertical: 8 },
-  universe: { flex: 1, minHeight: 0, position: 'relative' },
-  universeHint: { position: 'absolute', bottom: 12, left: 12, right: 12, alignItems: 'center' },
-  hintText: { color: '#b5b5bf', fontSize: 12, lineHeight: 20, textAlign: 'center', backgroundColor: '#050507cc', padding: 8 },
-  content: { paddingBottom: 24 },
-  cards: { flexGrow: 1, gap: 10, paddingBottom: 8 },
-  wideCards: { flexGrow: 1, justifyContent: 'center', paddingTop: 24, paddingBottom: 80 },
-  cardGrid: { flexDirection: 'row', gap: 16 },
-  cardColumn: { flex: 1, minWidth: 0, gap: 16 },
-  card: { minHeight: 0, overflow: 'hidden' },
-  cardCopy: { position: 'absolute', top: '14%', left: '7%', width: '61%' },
-  lockedCopy: { opacity: 0.3 },
-  lock: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
-  countBadge: { position: 'absolute', right: '8%', bottom: '8%', width: '23%', alignItems: 'center' },
-  year: { color: '#d7d8df', fontSize: 12, marginBottom: 3 },
-  period: { color: '#fff', fontSize: 21, fontFamily: DesignFonts.bold, letterSpacing: 1 },
-  cardFoot: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  range: { color: '#b2b4c3', fontSize: 9, letterSpacing: 1, marginTop: 9 },
-  count: { color: '#e1e1e9', fontSize: 9, letterSpacing: 1 },
-  entry: { borderWidth: 1, borderColor: '#555762', backgroundColor: '#101118', padding: 20, marginBottom: 14 },
-  date: { color: '#eee', fontSize: 16, fontWeight: '700', marginBottom: 18 },
-  body: { color: '#dddde6', fontFamily: DesignFonts.regular, fontSize: 16, lineHeight: 28 },
+  stage: { position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: '#000' },
+  topbar: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#a4a6ab', marginBottom: 9, gap: 10 },
+  back: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 3 },
+  backText: { fontSize: 13, color: '#eee', fontFamily: DesignFonts.bold },
+  telemetry: { fontSize: 9, letterSpacing: 1.2, color: '#d1d3d8', flexShrink: 1 },
+  pickerRow: { position: 'absolute', top: 0, alignSelf: 'center', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7 },
+  arrow: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
+  arrowText: { fontSize: 15, color: '#f1f2f5' },
+  year: { fontSize: 23, fontFamily: DesignFonts.bold, color: '#f1f2f5', letterSpacing: 2 },
+  periodInfo: { alignItems: 'center', gap: 3 },
+  range: { color: '#ebedf0', fontSize: 13, letterSpacing: 1.2 },
+  entries: { color: '#aeb5c0', fontSize: 9, letterSpacing: 1.5 },
+  text: { color: '#eee', fontSize: 15 },
+  message: { color: '#ccc', padding: 28, textAlign: 'center', alignItems: 'center' },
+  entry: { width: '100%', maxWidth: 800, alignSelf: 'center', padding: 24 },
+  date: { color: '#eee', fontSize: 17, fontFamily: DesignFonts.bold, marginBottom: 18 },
+  body: { color: '#dddde6', fontSize: 16, lineHeight: 28 },
   photo: { width: '100%', height: 260, marginTop: 18 },
-  message: { color: '#ccc', paddingVertical: 32, lineHeight: 28, textAlign: 'center' },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderColor: '#777', paddingVertical: 8, gap: 12 },
-  footerLabel: { color: '#eee', backgroundColor: '#55565d', borderWidth: 1, borderColor: '#aaa', paddingHorizontal: 28, paddingVertical: 8, fontSize: 11 },
 });
