@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Platform } from 'react-native';
 import { Asset } from 'expo-asset';
 import { useFrame } from '@react-three/fiber/native';
-import { LinearFilter, TextureLoader, Vector2, Vector4, type Group, type ShaderMaterial, type Texture } from 'three';
+import { DataTexture, LinearFilter, TextureLoader, Vector2, Vector4, type Group, type ShaderMaterial, type Texture } from 'three';
 import { MAP_ZOOM } from '@/components/archive-planet-light';
 import type { ArchiveMotion } from '@/hooks/use-archive-motion';
 import { DISK, ORBIT_RATE, PARALLAX, galaxyOrbits, galaxyPhotoSize, motionGain, type ArchiveSize, type GalaxyCluster } from '@/lib/archive-galaxy';
@@ -15,13 +15,32 @@ function usePhotograph() {
   const [photo, setPhoto] = useState<Texture | null>(null);
   useEffect(() => {
     let mounted = true;
-    const source = Platform.OS === 'web' ? Asset.fromModule(GALAXY_IMAGE).uri : GALAXY_IMAGE;
-    const texture = new TextureLoader().load(source, result => {
-      result.minFilter = LinearFilter;
-      result.generateMipmaps = false;
-      if (mounted) setPhoto(result);
-    }, undefined, () => {});
-    return () => { mounted = false; texture.dispose(); };
+    let texture: Texture | undefined;
+    const asset = Asset.fromModule(GALAXY_IMAGE);
+
+    if (Platform.OS === 'web') {
+      texture = new TextureLoader().load(asset.uri, result => {
+        result.minFilter = LinearFilter;
+        result.generateMipmaps = false;
+        if (mounted) setPhoto(result);
+      }, undefined, () => {});
+    } else {
+      void asset.downloadAsync().then(({ localUri, width, height }) => {
+        if (!mounted || !localUri?.startsWith('file://') || !width || !height) return;
+
+        // Expo GL decodes the local image when Three uploads the data texture.
+        const result: Texture = new DataTexture();
+        result.image = { data: { localUri }, width, height };
+        result.minFilter = LinearFilter;
+        result.magFilter = LinearFilter;
+        result.flipY = true;
+        result.needsUpdate = true;
+        texture = result;
+        setPhoto(result);
+      }).catch(() => {});
+    }
+
+    return () => { mounted = false; texture?.dispose(); };
   }, []);
   return photo;
 }
