@@ -5,9 +5,9 @@ import { otpClock, secondsLeft, validOtp, type OtpState } from '@/lib/signup-otp
 
 type Props = {
   state: OtpState; onCode(value: string): void; onEmail(value: string): void;
-  onVerify(): void; onResend(): void; onResume(): void; onChangeEmail(): void; onLogin(): void;
+  onVerify(): void; onResend(): void; onResume(): void;
 };
-export function SignupOtpForm({ state, onCode, onEmail, onVerify, onResend, onResume, onChangeEmail, onLogin }: Props) {
+export function SignupOtpForm({ state, onCode, onEmail, onVerify, onResend, onResume }: Props) {
   const busy = state.busy !== null || state.restoring;
   const expiry = secondsLeft(state.expiresAt, state.now);
   const wait = secondsLeft(state.resendAt, state.now);
@@ -22,7 +22,7 @@ export function SignupOtpForm({ state, onCode, onEmail, onVerify, onResend, onRe
       <Pressable accessibilityRole="button" disabled={busy} onPress={onResume} style={[styles.button, busy && styles.disabled]}><Text style={styles.buttonText}>인증 계속하기</Text></Pressable>
     </> : <>
       <Text selectable style={styles.body}>{state.email}</Text>
-      <Text style={styles.body}>메일의 인증번호 6자리를 입력해주세요. 아직 링크가 담긴 메일이라면 기존처럼 링크로 인증한 뒤 로그인할 수도 있어요.</Text>
+      <Text style={styles.body}>메일의 인증번호 6자리를 입력해주세요.</Text>
       <TextInput testID="signup-otp" accessibilityLabel="이메일 인증번호 6자리" value={state.code} onChangeText={onCode}
         placeholder="000000" placeholderTextColor="#9095a4" style={styles.codeInput} editable={!busy} maxLength={6}
         inputMode="numeric" keyboardType="number-pad" autoComplete={Platform.OS === 'android' ? 'email-otp' : 'one-time-code'}
@@ -42,8 +42,6 @@ export function SignupOtpForm({ state, onCode, onEmail, onVerify, onResend, onRe
     </>}
     {!!state.error && <Text accessibilityRole="alert" style={[styles.body, styles.error]}>{state.error}</Text>}
     {!!state.notice && <Text accessibilityLiveRegion="polite" style={styles.body}>{state.notice}</Text>}
-    <Pressable accessibilityRole="button" disabled={busy} onPress={onChangeEmail} style={styles.secondary}><Text style={styles.link}>이메일 수정 · 회원가입으로 돌아가기</Text></Pressable>
-    <Pressable accessibilityRole="link" disabled={busy} onPress={onLogin} style={styles.secondary}><Text style={styles.link}>링크로 인증했거나 이미 가입했다면 로그인</Text></Pressable>
   </View>;
 }
 const styles = StyleSheet.create({
@@ -54,5 +52,4 @@ const styles = StyleSheet.create({
   buttonText: { color: '#151822', fontSize: 17, fontWeight: '700' },
   secondary: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   disabled: { opacity: 0.5 }, error: { color: '#ffb5bc' },
-  link: { color: '#c6c9d5', fontSize: 13, lineHeight: 22, textDecorationLine: 'underline', textAlign: 'center' },
 });

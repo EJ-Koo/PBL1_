@@ -94,12 +94,12 @@ function signupFixture(signupResult={ok:true,emailConfirmationRequired:true}) {
   });
   return {slots,notices,sent,routes,render(){cursor=0;const nodes=[];function walk(n){if(!n||typeof n!=='object')return;if(Array.isArray(n)){n.forEach(walk);return;}nodes.push(n);walk(n.props?.children);}walk(Signup());return nodes;}};
 }
-test('normal signup click immediately opens OTP form, clears passwords and retains Google login',async()=>{
+test('normal signup click immediately opens OTP form, clears passwords and omits Google button',async()=>{
   const f=signupFixture();let nodes=f.render();
   for(const [id,value] of [['signup-email','test@example.com'],['signup-password','example-pass'],['signup-confirm','example-pass']])nodes.find(n=>n.props?.testID===id).props.onChangeText(value);
   nodes=f.render();await nodes.find(n=>n.props?.accessibilityLabel==='회원가입').props.onPress();nodes=f.render();
   assert.deepEqual(f.sent,['test@example.com']);assert.equal(nodes.find(n=>n.type==='SignupOtpForm').props.state.phase,'code');
-  assert.ok(nodes.some(n=>n.type==='GoogleAuthButton'));assert.ok(!f.slots.includes('example-pass'));assert.deepEqual(f.routes,[]);
+  assert.ok(!nodes.some(n=>n.type==='GoogleAuthButton'));assert.ok(!f.slots.includes('example-pass'));assert.deepEqual(f.routes,[]);
 });
 test('signup with immediate session keeps existing automatic-login path',async()=>{
   const f=signupFixture({ok:true,emailConfirmationRequired:false});let nodes=f.render();

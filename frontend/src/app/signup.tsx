@@ -9,7 +9,6 @@ import { useSignupOtp } from '@/hooks/use-signup-otp';
 import { Image, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { GoogleAuthButton } from '@/components/google-auth-button';
 import { AuthIcon } from '@/components/ui/auth-decoration';
 import { LoginFocusReset } from '@/components/ui/login-focus-reset';
 import { SpaceDialogFrame } from '@/components/ui/space-dialog';
@@ -31,6 +30,12 @@ export default function SignupScreen() {
   const lock = useRef(false);
   const passwordRef = useRef<TextInput>(null);
   const confirmRef = useRef<TextInput>(null);
+  const backToSignup = () => {
+    if (otp.busy) return;
+    void controller.changeEmail();
+    setEmail(otp.email);
+    router.setParams({ verify: undefined });
+  };
   const handleSignup = async () => {
     if (lock.current) return;
     if (!email.trim() || !password || !confirmPassword) {
@@ -66,6 +71,10 @@ export default function SignupScreen() {
               <Path d="M90 22H112L136 2H366L379 14 M126 76L139 87H365L389 64H410" fill="none" stroke="#c4c8d3" strokeWidth={1.2} />
               <Path d="M8 44L23 29H33L18 44Z M27 44L42 29H52L37 44Z M46 44L61 29H71L56 44Z M65 44L80 29H90L75 44Z M414 44L429 29H439L424 44Z M433 44L448 29H458L443 44Z M452 44L467 29H477L462 44Z M471 44L486 29H496L481 44Z" fill="#e0e2e9" />
             </Svg>
+            {otpMode && <UIThemePressable accessibilityRole="button" accessibilityLabel="가입 이메일 수정으로 돌아가기" disabled={!!otp.busy || otp.restoring}
+              onPress={backToSignup} style={{ position: 'absolute', left: 0, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#f4f4f8', fontSize: 32 }}>‹</Text>
+            </UIThemePressable>}
             <Text accessibilityRole="header" style={{ color: '#f4f4f8', fontSize: 34, lineHeight: 44, fontWeight: '700' }}>{otpMode ? '이메일 인증' : '회원가입'}</Text>
           </UIThemeView>
           <Text style={{ color: '#d1d3de', fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 8, marginBottom: 28 }}>기록할수록 커지는 나만의 우주</Text>
@@ -75,8 +84,6 @@ export default function SignupScreen() {
               state={otp} onCode={controller.setCode} onEmail={controller.setEmail}
               onResume={controller.resume} onResend={() => void controller.resend()}
               onVerify={() => { void controller.verify().then(ok => { if (ok) router.replace('/'); }); }}
-              onChangeEmail={() => { void controller.changeEmail(); setEmail(otp.email); router.setParams({ verify: undefined }); }}
-              onLogin={() => router.replace('/login')}
             /> : <>
             <UIThemeView style={styles.field}><AuthIcon kind="email" />
               <TextInput testID="signup-email" accessibilityLabel="가입 이메일" placeholder="이메일" placeholderTextColor="#9095a4" style={styles.input}
@@ -103,7 +110,6 @@ export default function SignupScreen() {
               <Text style={{ color: '#c6c9d5', fontSize: 13, textAlign: 'center', textDecorationLine: 'underline' }}>이미 가입 신청했나요? 이메일 인증 계속하기</Text>
             </UIThemePressable>
             </>}
-            <GoogleAuthButton variant="rounded" />
             <LegalLinks />
             <UIThemeView style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, flexWrap: 'wrap', marginTop: 10 }}>
               <Text style={{ color: '#b7bdcb', fontSize: 12 }}>이미 계정이 있으신가요?</Text><UIThemePressable accessibilityRole="link" accessibilityLabel="로그인으로 이동" hitSlop={8} onPress={() => router.replace('/login')}><Text style={{ color: '#f2f3f8', fontSize: 12, textDecorationLine: 'underline' }}>로그인</Text></UIThemePressable>
