@@ -87,7 +87,8 @@ const photoFragment = diskMath + `
     // Two short, staggered advections always sample the original photo. Each
     // resets at zero weight, so differential rotation never winds up the image.
     const float cycle = 14.0;
-    float phase = fract(uDiskFrame.x / cycle), phaseB = fract(phase + 0.5);
+    float flowTime = uDiskFrame.x * ${DISK.flowSpeed};
+    float phase = fract(flowTime / cycle), phaseB = fract(phase + 0.5);
     float weight = 0.5 - 0.5*cos(tau*phase);
     float omega = orbitSpeed(r) * 0.34;
     float a = -omega * (phase-0.5)*cycle, b = -omega * (phaseB-0.5)*cycle;
@@ -99,8 +100,8 @@ const photoFragment = diskMath + `
     float band = length(gas) * 4.0, inner = floor(band) * 0.25;
     float blend = smoothstep(0.0, 1.0, fract(band));
     vec2 spiral = turn(gas, -1.2*log(1.0+2.8*length(gas)));
-    vec2 g0 = turn(spiral, -orbitSpeed(inner)*uDiskFrame.x);
-    vec2 g1 = turn(spiral, -orbitSpeed(inner+0.25)*uDiskFrame.x);
+    vec2 g0 = turn(spiral, -orbitSpeed(inner)*flowTime);
+    vec2 g1 = turn(spiral, -orbitSpeed(inner+0.25)*flowTime);
     float n = mix(texture2D(uNoise,g0*0.47+0.31).r, texture2D(uNoise,g1*0.47+0.31).r, blend);
     #ifndef COMPACT_DISK
       n = 0.71*n + 0.29*mix(texture2D(uNoise,g0*1.43).b,texture2D(uNoise,g1*1.43).b,blend);

@@ -83,7 +83,7 @@ export function planetSwim(out: Point, swim: Swim, seconds: number, gain: number
 }
 
 export const PARALLAX = { sky: 2, photo: 5, dust: 8, planets: 12 } as const;
-export const DISK = { tilt: 22 * Math.PI / 180, flattening: 0.21, coreV: 0.49, pulsePeriod: 10 };
+export const DISK = { tilt: 22 * Math.PI / 180, flattening: 0.21, coreV: 0.49, pulsePeriod: 10, flowSpeed: 1.2 };
 export const ORBIT_RATE = { outer: 0.006, shear: 0.013, core: 0.2, slope: 1.2 };
 export function galaxyPhotoSize({ width, height }: ArchiveSize) {
   const narrow = width < 700;
@@ -98,7 +98,7 @@ export function galaxyOrbits(count: number) {
     const k = i * 8, radius = 0.025 + 1.04 * rand[k] ** 0.78;
     const arm = (i % 2) * Math.PI + 4.4 * Math.log1p(2.8 * radius);
     const phase = i % 3 === 0 ? arm + (rand[k + 1] - 0.5) * 0.95 : rand[k + 1] * 2 * Math.PI;
-    return { radius, phase, rate: orbitSpeed(radius) * (0.83 + 0.34 * rand[k + 2]),
+    return { radius, phase, rate: orbitSpeed(radius) * DISK.flowSpeed * (0.83 + 0.34 * rand[k + 2]),
       height: (rand[k + 3] - 0.5) * 0.013, diameter: 0.5 + rand[k + 4] ** 1.5,
       tint: rand[k + 5], seed: rand[k + 6], brightness: rand[k + 7] };
   });

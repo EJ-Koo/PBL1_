@@ -7,7 +7,7 @@ import { GalaxyDisk } from '@/components/archive-galaxy-disk';
 import { ArchivePlanetLight, MAP_ZOOM } from '@/components/archive-planet-light';
 import { SceneReady } from '@/components/universe-scene';
 import type { ArchiveMotion } from '@/hooks/use-archive-motion';
-import { ARCHIVE_HANDOFF_END, PARALLAX, archivePan, layoutArchiveDust, motionGain, planetSwim, smoothStep, type ArchiveSize, type GalaxyCluster, type GalaxyPlanet } from '@/lib/archive-galaxy';
+import { ARCHIVE_HANDOFF_END, DISK, PARALLAX, archivePan, layoutArchiveDust, motionGain, planetSwim, smoothStep, type ArchiveSize, type GalaxyCluster, type GalaxyPlanet } from '@/lib/archive-galaxy';
 import { seededRandoms } from '@/lib/planet-visual';
 
 const camera = { position: [0, 0, 8] as [number, number, number], zoom: MAP_ZOOM };
@@ -55,7 +55,7 @@ function Nebula({ cluster, size, noise, reduced, travel, dim, motion, compact }:
     const f = motion.frame.current, shift = PARALLAX.dust * motionGain(travel.current);
     node.current.position.set((cx - size.width / 2 + f.x * shift) / MAP_ZOOM, (size.height / 2 - cy - f.y * shift) / MAP_ZOOM, -2);
     const u = material.current.uniforms;
-    u.uTime.value = f.seconds;
+    u.uTime.value = f.seconds * DISK.flowSpeed;
     const target = (dim ? 0.72 : 1) * (1 - smoothStep(0.035, 0.32, travel.current));
     u.uOpacity.value += (target - u.uOpacity.value) * (reduced ? 1 : 1 - Math.exp(-dt * 12));
   });
@@ -102,9 +102,11 @@ function Stardust({ clusters, size, compact, motion, travel }: {
       varying float alpha; varying vec3 tint;
       void main() {
         vec3 p = position;
-        float t = uTime * (0.04 + aWeight * 0.07) + aWeight * 61.0;
+        bool sky = p.z < -1.50;
+        float driftTime = uTime * (sky ? 1.0 : ${DISK.flowSpeed});
+        float t = driftTime * (0.04 + aWeight * 0.07) + aWeight * 61.0;
         p.xy += vec2(sin(t), cos(t)) * (0.010 + 0.023 * aWeight);
-        p.xy += uPointer * (p.z < -1.50 ? ${PARALLAX.sky.toFixed(1)} : ${PARALLAX.dust.toFixed(1)});
+        p.xy += uPointer * (sky ? ${PARALLAX.sky.toFixed(1)} : ${PARALLAX.dust.toFixed(1)});
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = max(1.0, (0.5 + aWeight) * uDpr);
         float phase = aWeight*93.1 + position.x*1.7;
