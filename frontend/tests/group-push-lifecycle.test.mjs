@@ -12,7 +12,7 @@ function compile(path,require,globals={}) {
   vm.runInNewContext(code,{exports,require,Uint8Array,AbortController,setTimeout,clearTimeout,...globals});
   return exports;
 }
-function fixture(native=false){
+function fixture(native=false, tokenError=null){
   const state={ready:true,session:{user_id:'A',access_token:'access-A'}};
   const calls=[],identities=[],events=new Map(),registrations=[];
   let saved={id:'device',secret:'test-device-secret',user_id:'A',platform:native?'expo':'web',subscription:{endpoint:'old'}};
@@ -32,7 +32,10 @@ function fixture(native=false){
     AndroidImportance:{DEFAULT:3},setNotificationChannelAsync:async()=>{},
     requestPermissionsAsync:async()=>{prompts++;return {granted:permissions==='granted'};},
     getPermissionsAsync:async()=>({granted:permissions==='granted'}),
-    getExpoPushTokenAsync:async()=>({data:'ExpoPushToken[test-only]'}),
+    getExpoPushTokenAsync:async()=>{
+      if(tokenError)throw tokenError;
+      return {data:'ExpoPushToken[test-only]'};
+    },
     setNotificationHandler:value=>{handler=value;},
     addNotificationResponseReceivedListener:callback=>{events.set('response',callback);return {remove:()=>events.delete('response')};},
     getLastNotificationResponseAsync:async()=>null,
@@ -50,7 +53,7 @@ function fixture(native=false){
   const window={isSecureContext:true,PushManager(){},Notification:{},addEventListener:(name,fn)=>events.set(name,fn),removeEventListener:name=>events.delete(name)};
   const indexedDB={open(){const request={result:{createObjectStore(){},close(){},transaction(){const tx={objectStore:()=>({put:user=>{identities.push(user);queueMicrotask(()=>tx.oncomplete?.());}})};return tx;}}};queueMicrotask(()=>request.onsuccess?.());return request;}};
   const notification={get permission(){return permissions;},requestPermission:async()=>{prompts++;return permissions;}};
-  const api=compile(native?'../src/lib/group-push.ts':'../src/lib/group-push.web.ts',require,{window,navigator:{serviceWorker:{register:async(...args)=>{registrations.push(args);return registration;},ready:Promise.resolve(registration),getRegistration:async()=>registration}},Notification:notification,indexedDB});
+  const api=compile(native?'../src/lib/group-push.ts':'../src/lib/group-push.web.ts',require,{Error,window,navigator:{serviceWorker:{register:async(...args)=>{registrations.push(args);return registration;},ready:Promise.resolve(registration),getRegistration:async()=>registration}},Notification:notification,indexedDB});
   return {api,state,calls,identities,events,preferences,registrations,setWorker:worker=>{registration.installing=worker;},get saved(){return saved;},get prompts(){return prompts;},get subscribes(){return subscribes;},get unsubscribes(){return unsubscribes;},setFail:v=>{fail=v;},setRevokeFail:v=>{revokeFail=v;},setPermission:v=>{permissions=v;},setKeys:v=>{keyMatches=v;},notificationHandler:()=>handler};
 }
 test('web reload waits for auth restoration and silently restores an existing opt-in',async()=>{
@@ -108,6 +111,15 @@ test('native restore keeps tokens current without permission prompts, and logout
   assert.equal((await f.notificationHandler().handleNotification({request:{content:{data:{user_id:'A'}}}})).shouldShowBanner,true);
   f.state.session={user_id:'B'};
   assert.equal((await f.notificationHandler().handleNotification({request:{content:{data:{user_id:'A'}}}})).shouldShowBanner,false);
+});
+test('Android with missing Firebase config explains the required APK without saving an opt-in',async()=>{
+  const error=new Error('Unable to get Firebase Messaging instance. Default FirebaseApp is not initialized');
+  const f=fixture(true,error);
+  await f.api.disableGroupPush('token','A');
+  await assert.rejects(f.api.enableGroupPush('token','A'),/알림 설정이 포함된 새 APK/);
+  assert.equal(f.preferences.get('A'),false);
+  assert.equal(f.saved,null);
+  assert.ok(!f.calls.some(call=>call.method==='PUT'));
 });
 test('guard unmount/reload/logout cleanup never disables a push subscription',()=>{
   const state={ready:true,session:{user_id:'A',access_token:'token'}};const effects=[],calls=[];

@@ -5,6 +5,20 @@ import {Platform} from 'react-native';
 import {socialRequest} from './group-social-api';
 import {authSession} from './auth-session';
 import {forgetPush,pushIdentity,savedPush,savePush,serialPush,revokePushRegistration,groupPushOptIn,saveGroupPushOptIn} from './push-device';
+
+async function getGroupPushToken(projectId: string) {
+  try {
+    const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
+    return data;
+  } catch (error) {
+    if (Platform.OS === 'android' && error instanceof Error &&
+      /Firebase Messaging instance|Default FirebaseApp is not initialized/i.test(error.message)) {
+      throw new Error('이 앱 버전에는 Android 알림 설정이 빠져 있어요. 알림 설정이 포함된 새 APK가 필요해요.', { cause: error });
+    }
+    throw error;
+  }
+}
+
 export async function syncPushUser(_user:string|null){}
 export function enableGroupPush(token:string,user:string){return serialPush(async()=>{
   if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('groups',{name:'그룹 소식',importance:Notifications.AndroidImportance.DEFAULT});
@@ -12,7 +26,7 @@ export function enableGroupPush(token:string,user:string){return serialPush(asyn
   if(!permission.granted)throw new Error('기기 설정에서 알림 권한을 허용해주세요.');
   const projectId=Constants.expoConfig?.extra?.eas?.projectId??Constants.easConfig?.projectId;
   if(!projectId)throw new Error('모바일 푸시 설정이 아직 준비되지 않았어요.');
-  const {data}=await Notifications.getExpoPushTokenAsync({projectId});
+  const data=await getGroupPushToken(projectId);
   const value={...await pushIdentity(),platform:'expo' as const,subscription:{token:data},user_id:user};
   await socialRequest(token,'/me/group-push/device','PUT',{...value,enabled:true});await savePush(value);await saveGroupPushOptIn(user,true);
 });}
@@ -30,7 +44,7 @@ export function restoreGroupPush(token:string,user:string){return serialPush(asy
   const permission=await Notifications.getPermissionsAsync();if(!permission.granted)return;
   const projectId=Constants.expoConfig?.extra?.eas?.projectId??Constants.easConfig?.projectId;
   if(!projectId)return;
-  const {data}=await Notifications.getExpoPushTokenAsync({projectId});
+  const data=await getGroupPushToken(projectId);
   const value={...await pushIdentity(),platform:'expo' as const,subscription:{token:data},user_id:user};
   await socialRequest(token,'/me/group-push/device','PUT',{...value,enabled:true});await savePush(value);
 });}
