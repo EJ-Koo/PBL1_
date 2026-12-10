@@ -8,6 +8,7 @@ import { Text } from '@/components/app-text';
 import { ConstellationPanel, UniverseModeTabs } from '@/components/ui/constellation-panel';
 import { ScrollView } from '@/components/app-scroll-view';
 import type { ConstellationRequest, PlanetWrapper } from '@/components/universe-scene';
+import type { ArchiveMotion } from '@/hooks/use-archive-motion';
 import { ARCHIVE_HANDOFF_END, type ArchiveSize, type GalaxyCluster } from '@/lib/archive-galaxy';
 import { apiListPersonalConstellations, type ApiPersonalConstellation } from '@/lib/api';
 import { allTopicStatus, personalStatus, selectMembers, selectPersonalMembers, TOPIC_CONCEPTS } from '@/lib/constellation';
@@ -20,9 +21,10 @@ const modes = [
 type Mode = typeof modes[number]['id'];
 const openEntry = (id: string) => router.push({ pathname: '/planet/[id]', params: { id } });
 
-export function ArchiveSeason({ cluster, size, sceneKey, interactive, focused, flight, travel, onReady, graphics, onUnavailable }: {
+export function ArchiveSeason({ cluster, size, sceneKey, interactive, focused, flight, travel, onReady, graphics, onUnavailable, motion }: {
   cluster: GalaxyCluster; size: ArchiveSize; sceneKey: string; interactive: boolean; focused: boolean;
   flight: Animated.Value; travel: RefObject<number>; onReady: () => void; graphics: boolean; onUnavailable: () => void;
+  motion: ArchiveMotion;
 }) {
   const entries = cluster.group.entries;
   const [mode, setMode] = useState<Mode>('universe');
@@ -75,8 +77,8 @@ export function ArchiveSeason({ cluster, size, sceneKey, interactive, focused, f
   const starts = useMemo(() => new Map(cluster.planets.map(p => [p.entry.id, p])), [cluster]);
   const wrapPlanet = useCallback<PlanetWrapper>((planet, entry, radius) => {
     const start = starts.get(entry.id);
-    return start ? <ArrivingPlanet key={entry.id} radius={radius} start={start} cluster={cluster} travel={travel}>{planet}</ArrivingPlanet> : planet;
-  }, [starts, cluster, travel]);
+    return start ? <ArrivingPlanet key={entry.id} radius={radius} start={start} cluster={cluster} travel={travel} motion={motion}>{planet}</ArrivingPlanet> : planet;
+  }, [starts, cluster, travel, motion]);
   const selectPlanet = useCallback((id: string | null) => {
     if (id && size.height < 360) { openEntry(id); return; }
     setSelectedId(id);

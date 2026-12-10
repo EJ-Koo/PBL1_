@@ -1,7 +1,9 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
-import { Color, ShaderMaterial, type Group, type Mesh, type Vector3 } from 'three';
+import { useFrame } from '@react-three/fiber/native';
+import { Color, ShaderMaterial, Vector2, type Group, type Mesh, type Vector3 } from 'three';
 import { DistantDiaryPlanet } from '@/components/universe-scene';
-import { ARCHIVE_BLOOM_SCALE, type GalaxyCluster, type GalaxyPlanet } from '@/lib/archive-galaxy';
+import type { ArchiveMotion } from '@/hooks/use-archive-motion';
+import { ARCHIVE_BLOOM_SCALE, planetSwim, type GalaxyCluster, type GalaxyPlanet } from '@/lib/archive-galaxy';
 
 export const MAP_ZOOM = 48; // logical pixels per world unit in the annual orthographic camera
 const modelZ = (depth: number) => (depth - 0.5) * 1.6;
@@ -21,10 +23,15 @@ const GRADE = `
   }
 `;
 
-const GradedPlanet = memo(function GradedPlanet({ planet, cluster, light }: {
-  planet: GalaxyPlanet; cluster: GalaxyCluster; light: Vector3;
+const GradedPlanet = memo(function GradedPlanet({ planet, cluster, light, clock, swim }: {
+  planet: GalaxyPlanet; cluster: GalaxyCluster; light: Vector3; clock: ArchiveMotion['frame']; swim: Vector2;
 }) {
   const node = useRef<Group>(null);
+  const drift = useMemo(() => new Vector2(), []);
+  useFrame(() => {
+    planetSwim(drift, planet.swim, swim.x, swim.y);
+    node.current?.position.set(drift.x / MAP_ZOOM, -drift.y / MAP_ZOOM, 0);
+  });
   useLayoutEffect(() => {
     // These materials belong exclusively to this mounted map model. A shader
     // variant covers its moons and rings too, without rebuilding any textures.
@@ -55,12 +62,14 @@ const GradedPlanet = memo(function GradedPlanet({ planet, cluster, light }: {
   }, [planet, light]);
   return <group ref={node}><DistantDiaryPlanet entry={planet.entry} radius={planet.radius / MAP_ZOOM}
     position={[(planet.x - cluster.cx) / MAP_ZOOM, (cluster.cy - planet.y) / MAP_ZOOM, modelZ(planet.depth)]}
-    dim={0} highlighted={false} /></group>;
+    dim={0} highlighted={false} spinClock={clock} /></group>;
 });
 
 const QUAD = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]);
 const GLOW_VERTEX = `
   attribute vec3 aCenter, aBody, aTint;
+  attribute vec4 aSwim;
+  uniform vec2 uSwim;
   varying vec2 vOffset;
   varying vec3 vTint;
   varying float vDepth, vStellar;
@@ -70,6 +79,10 @@ const GLOW_VERTEX = `
     vDepth = aBody.y;
     vStellar = aBody.z;
     vec3 p = aCenter + vec3(position.xy * aBody.x, 0.0);
+    float t = aSwim.z + aSwim.w*uSwim.x;
+    vec2 ellipse = vec2(cos(t),0.55*sin(t)) * aSwim.x*uSwim.y / ${MAP_ZOOM.toFixed(1)};
+    float c = cos(aSwim.y), s = sin(aSwim.y);
+    p.xy += vec2(c*ellipse.x-s*ellipse.y, -s*ellipse.x-c*ellipse.y);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   }
 `;
@@ -92,20 +105,23 @@ const GLOW_FRAGMENT = GRADE + `
 
 // One instanced draw for all halos and star-sized diary bodies in a quarter.
 // Quads keep the bloom width independent of a device's maximum GL point size.
-export const ArchivePlanetLight = memo(function ArchivePlanetLight({ cluster, light }: { cluster: GalaxyCluster; light: Vector3 }) {
-  const { centers, bodies, tints, models } = useMemo(() => {
-    const centers: number[] = [], bodies: number[] = [], tints: number[] = [], models: GalaxyPlanet[] = [];
+export const ArchivePlanetLight = memo(function ArchivePlanetLight({ cluster, light, clock, swim }: {
+  cluster: GalaxyCluster; light: Vector3; clock: ArchiveMotion['frame']; swim: Vector2;
+}) {
+  const { centers, bodies, tints, swims, models } = useMemo(() => {
+    const centers: number[] = [], bodies: number[] = [], tints: number[] = [], swims: number[] = [], models: GalaxyPlanet[] = [];
     const color = new Color();
     for (const p of cluster.planets) {
       centers.push((p.x - cluster.cx) / MAP_ZOOM, (cluster.cy - p.y) / MAP_ZOOM, modelZ(p.depth) - 0.008);
       bodies.push(p.radius * ARCHIVE_BLOOM_SCALE / MAP_ZOOM, p.depth, Number(p.stellar));
       color.set(p.entry.planet.base_color).convertLinearToSRGB();
       tints.push(color.r, color.g, color.b);
+      swims.push(p.swim.radius, p.swim.angle, p.swim.phase, p.swim.rate);
       if (!p.stellar) models.push(p);
     }
-    return { centers: new Float32Array(centers), bodies: new Float32Array(bodies), tints: new Float32Array(tints), models };
+    return { centers: new Float32Array(centers), bodies: new Float32Array(bodies), tints: new Float32Array(tints), swims: new Float32Array(swims), models };
   }, [cluster]);
-  const uniforms = useMemo(() => ({ uArchiveLight: { value: light } }), [light]);
+  const uniforms = useMemo(() => ({ uArchiveLight: { value: light }, uSwim: { value: swim } }), [light, swim]);
   if (!cluster.planets.length) return null;
   return <>
     <mesh frustumCulled={false} renderOrder={-1}>
@@ -114,9 +130,10 @@ export const ArchivePlanetLight = memo(function ArchivePlanetLight({ cluster, li
         <instancedBufferAttribute attach="attributes-aCenter" args={[centers, 3]} />
         <instancedBufferAttribute attach="attributes-aBody" args={[bodies, 3]} />
         <instancedBufferAttribute attach="attributes-aTint" args={[tints, 3]} />
+        <instancedBufferAttribute attach="attributes-aSwim" args={[swims, 4]} />
       </instancedBufferGeometry>
       <shaderMaterial uniforms={uniforms} vertexShader={GLOW_VERTEX} fragmentShader={GLOW_FRAGMENT} transparent depthWrite={false} />
     </mesh>
-    {models.map(planet => <GradedPlanet key={planet.entry.id} planet={planet} cluster={cluster} light={light} />)}
+    {models.map(planet => <GradedPlanet key={planet.entry.id} planet={planet} cluster={cluster} light={light} clock={clock} swim={swim} />)}
   </>;
 });

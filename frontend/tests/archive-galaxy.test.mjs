@@ -12,7 +12,8 @@ registerHooks({ resolve(name, context, next) {
   }
   return next(name, context);
 } });
-const { layoutArchiveDust, layoutCluster, layoutClusterMist } = await import('../src/lib/archive-galaxy.ts');
+const { ARCHIVE_HANDOFF_END, DISK, galaxyOrbits, galaxyPhotoSize, layoutArchiveDust, layoutCluster,
+  layoutClusterMist, motionGain, orbitPoint, orbitSpeed, planetSwim } = await import('../src/lib/archive-galaxy.ts');
 
 const desktop = { width: 1400, height: 756 };
 const mobile = { width: 390, height: 728 };
@@ -64,4 +65,51 @@ test('nebulae and foreground dust also exist in an empty quarter and never add d
   assert.deepEqual(dust, layoutArchiveDust([empty], desktop));
   assert.ok(layoutClusterMist(empty).every(w => w.rx > w.ry && w.opacity > 0 && w.opacity < 0.3));
   assert.equal(empty.group.entries.length, 0);
+});
+
+test('orbital grains circulate on the same inclined disk on desktop and phone, even after hours', () => {
+  const [grain] = galaxyOrbits(1);
+  assert.ok(orbitSpeed(0.12) > orbitSpeed(0.85));
+  for (const size of [desktop, mobile]) {
+    const photo = galaxyPhotoSize(size);
+    const p = { ...grain, radius: 0.6, height: 0, phase: 0 };
+    const center = orbitPoint({ ...p, radius: 0 }, 0, photo, size);
+    const point = seconds => orbitPoint(p, seconds, photo, size);
+    const angle = DISK.tilt + photo.rotation, period = 2 * Math.PI / p.rate;
+    const major = p.radius * photo.width / 2;
+    for (const seconds of [0, 4, period / 4, 86400]) {
+      const { x, y } = point(seconds);
+      const dx = x - center.x, dy = center.y - y;
+      const u = (dx * Math.cos(angle) + dy * Math.sin(angle)) / major;
+      const v = (-dx * Math.sin(angle) + dy * Math.cos(angle)) / (major * DISK.flattening);
+      assert.ok(Math.abs(u - Math.cos(seconds * p.rate)) < 1e-9);
+      assert.ok(Math.abs(v - Math.sin(seconds * p.rate)) < 1e-9);
+    }
+    assert.ok(Math.hypot(point(4).x - point(0).x, point(4).y - point(0).y) > 1);
+  }
+});
+
+test('compact particle buffers are a stable subset and remain separate from diary counts', () => {
+  const full = galaxyOrbits(1650), compact = galaxyOrbits(580);
+  assert.deepEqual(compact, full.slice(0, compact.length));
+  assert.ok(full.every(p => p.rate > 0 && p.diameter >= 0.5 && p.diameter <= 1.5));
+  const cluster = layoutCluster(group(0), mobile);
+  assert.ok(layoutArchiveDust([cluster], mobile, true).length < layoutArchiveDust([cluster], mobile, false).length);
+  assert.equal(cluster.planets.length, 0);
+});
+
+test('diaries have bounded independent swim and hand off at the exact original position', () => {
+  const { planets } = layoutCluster(group(24), desktop);
+  const out = { x: 0, y: 0 };
+  assert.ok(planets.some(p => p.swim.rate > 0) && planets.some(p => p.swim.rate < 0));
+  assert.equal(new Set(planets.map(p => p.swim.phase)).size, planets.length);
+  for (const { swim } of planets) {
+    assert.ok(swim.radius >= 2 && swim.radius <= 5);
+    for (const t of [0, 4, 31, 3600]) {
+      planetSwim(out, swim, t, motionGain(0));
+      assert.ok(Math.hypot(out.x, out.y) >= 0.55 * swim.radius - 1e-9 && Math.hypot(out.x, out.y) <= swim.radius + 1e-9);
+      planetSwim(out, swim, t, motionGain(ARCHIVE_HANDOFF_END));
+      assert.equal(Math.hypot(out.x, out.y), 0);
+    }
+  }
 });

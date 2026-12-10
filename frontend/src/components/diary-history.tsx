@@ -12,6 +12,7 @@ import { ArchiveHeading } from '@/components/ui/archive-heading';
 import { MotionPreference } from '@/components/ui/motion';
 import { UIThemePressable as Button, UIThemeView as Panel } from '@/components/ui-themed';
 import { DesignFonts } from '@/constants/ui-design';
+import { useArchiveMotion } from '@/hooks/use-archive-motion';
 import { ARCHIVE_FLIGHT_MS, ARCHIVE_HANDOFF_END, layoutCluster, type ArchiveGroup, type ArchiveSize } from '@/lib/archive-galaxy';
 import { ARCHIVE_QUARTERS, groupArchive } from '@/lib/diary-archive';
 import { authSession } from '@/lib/auth-session';
@@ -76,7 +77,7 @@ function ArchiveExplorer({ groups, year, currentYear, period, onSelect, onYear, 
   const focused = useIsFocused();
   const [size, setSize] = useState<ArchiveSize>({ width: 0, height: 0 });
   const [hover, setHover] = useState<number | null>(null);
-  const [isAppActive, setAppActive] = useState(AppState.currentState !== 'background');
+  const [isAppActive, setAppActive] = useState(AppState.currentState == null || AppState.currentState === 'active');
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => setAppActive(state === 'active'));
     return () => sub.remove();
@@ -92,39 +93,40 @@ function ArchiveExplorer({ groups, year, currentYear, period, onSelect, onYear, 
   const previous = groups[quarter - 2], next = groups[quarter];
   const total = groups.reduce((sum, g) => sum + g.entries.length, 0);
   const interactive = !moving && !period;
+  const stage = useRef<View>(null);
+  const motion = useArchiveMotion(stage, visible && showGalaxy, interactive, reduced, travel);
   const choose = (group?: ArchiveGroup) => {
     if (group && !group.locked && !moving) { setHover(null); onSelect(group); }
   };
   const annualOpacity = flight.interpolate({ inputRange: [0, 0.23, 1], outputRange: [1, 0, 0] });
   useEffect(() => {
-    // An empty year has no GL planets; the image and dust are sufficient.
-    if (showGalaxy && !total) onGalaxyReady();
-  }, [showGalaxy, total, onGalaxyReady]);
+    if (showGalaxy && !graphics) onGalaxyReady();
+  }, [showGalaxy, graphics, onGalaxyReady]);
 
   return <>
     {header(active ? `${year} / ${season.label}` : undefined, moving, moving ? flight : undefined)}
-    <View style={styles.stage} onLayout={e => {
+    <View ref={stage} style={styles.stage} onLayout={e => {
       const { width, height } = e.nativeEvent.layout;
       setSize(old => old.width === width && old.height === height ? old : { width, height });
     }}>
       {size.width > 0 && size.height > 0 && <>
         {showGalaxy && <>
-          <GalaxyBackdrop size={size} clusters={clusters} active={active} flight={flight} hover={hover} reduced={reduced} moving={visible} simplePlanets={!graphics} />
-          {total > 0 && graphics && <Animated.View pointerEvents="none" aria-hidden style={[StyleSheet.absoluteFill, {
+          <GalaxyBackdrop size={size} clusters={clusters} active={active} flight={flight} hover={hover} reduced={reduced} moving={visible} simplePlanets={!graphics} motion={motion} />
+          {graphics && <Animated.View pointerEvents="none" aria-hidden style={[StyleSheet.absoluteFill, {
             opacity: flight.interpolate({ inputRange: [0, 0.12, ARCHIVE_HANDOFF_END, 1], outputRange: [1, 1, 0, 0] }),
           }]}>
             <ArchiveGraphicsBoundary onUnavailable={onUnavailable}><GalaxyModels size={size} clusters={clusters}
               hover={period ? active?.group.quarter ?? null : hover} active={active} travel={travel} paused={!visible}
-              reduced={reduced} onReady={onGalaxyReady} /></ArchiveGraphicsBoundary>
+              reduced={reduced} onReady={onGalaxyReady} motion={motion} /></ArchiveGraphicsBoundary>
           </Animated.View>}
         </>}
         {active && <ArchiveSeason key={active.group.id} cluster={active} size={size}
           sceneKey={`archive-${authSession.getRevision()}-${active.group.id}:season`}
-          interactive={!!period && !moving} focused={visible} flight={flight} travel={travel} onReady={onSeasonReady} graphics={graphics} onUnavailable={onUnavailable} />}
+          interactive={!!period && !moving} focused={visible} flight={flight} travel={travel} onReady={onSeasonReady} graphics={graphics} onUnavailable={onUnavailable} motion={motion} />}
         {showGalaxy && <Animated.View pointerEvents={interactive ? 'box-none' : 'none'} aria-hidden={!interactive}
           importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'} style={[StyleSheet.absoluteFill, { opacity: annualOpacity }]}>
           {clusters.map(cluster => <ClusterLabel key={cluster.group.id} cluster={cluster} size={size} hover={hover} onHover={setHover}
-            onSelect={choose} reduced={reduced} />)}
+            onSelect={choose} reduced={reduced} motion={motion} />)}
           <View pointerEvents="box-none" style={styles.pickerRow}>
             <Arrow unit="연도" disabled={moving || year <= 100} onPress={() => onYear(year - 1)} />
             <Text accessibilityLiveRegion="polite" style={styles.year}>{year}</Text>
@@ -183,7 +185,7 @@ export function DiaryHistory() {
   const header = (seasonTitle?: string, busy = false, flight?: Animated.Value) => <View style={{ paddingHorizontal: padding, paddingTop: height < 480 ? 0 : 4 }}>
     <Panel style={styles.topbar}>
       <Button accessibilityRole="button" accessibilityLabel={period && !entryId ? '연간 은하로 돌아가기' : '이전 화면으로'} onPress={back} disabled={busy} style={styles.back}>
-        <Text style={styles.backText}>{period && !entryId ? '← GALAXY ARCHIVE' : '‹ 뒤로'}</Text>
+        <Text style={[styles.backText, available >= 700 && styles.backTextWide]}>{period && !entryId ? '← GALAXY ARCHIVE' : '‹ 뒤로'}</Text>
       </Button>
       <Text style={styles.telemetry}>STAR2DAY / PERSONAL LOG</Text>
     </Panel>
@@ -211,10 +213,11 @@ export function DiaryHistory() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000' },
   stage: { position: 'relative', flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: '#000' },
-  topbar: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#a4a6ab', marginBottom: 9, gap: 10 },
-  back: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 3 },
-  backText: { fontSize: 13, color: '#eee', fontFamily: DesignFonts.bold },
-  telemetry: { fontSize: 9, letterSpacing: 1.2, color: '#d1d3d8', flexShrink: 1 },
+  topbar: { minHeight: 44, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#a4a6ab', marginBottom: 9, columnGap: 10 },
+  back: { minHeight: 44, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: 3 },
+  backText: { fontSize: 20, color: '#fff', fontFamily: DesignFonts.bold },
+  backTextWide: { fontSize: 22 },
+  telemetry: { fontSize: 9, letterSpacing: 1.2, color: '#d1d3d8', flexShrink: 1, marginLeft: 'auto', textAlign: 'right' },
   pickerRow: { position: 'absolute', top: 0, alignSelf: 'center', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7 },
   arrow: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   arrowText: { fontSize: 15, color: '#f1f2f5' },

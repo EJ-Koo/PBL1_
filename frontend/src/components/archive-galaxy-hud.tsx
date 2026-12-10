@@ -1,15 +1,18 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Circle, Defs, Ellipse, G, Image as SvgImage, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, Image as SvgImage, Line, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Color, SRGBColorSpace } from 'three';
 import { Text } from '@/components/app-text';
+import { GALAXY_IMAGE } from '@/components/archive-galaxy-disk';
 import { UIThemePressable as Button } from '@/components/ui-themed';
 import { DesignFonts } from '@/constants/ui-design';
+import type { ArchiveMotion } from '@/hooks/use-archive-motion';
 import { ARCHIVE_QUARTERS } from '@/lib/diary-archive';
-import { ARCHIVE_BLOOM_SCALE, layoutArchiveDust, layoutClusterMist, type ArchiveGroup, type ArchiveSize, type GalaxyCluster } from '@/lib/archive-galaxy';
+import { ARCHIVE_BLOOM_SCALE, DISK, PARALLAX, galaxyOrbits, galaxyPhotoSize, layoutArchiveDust, layoutClusterMist, orbitPoint, planetSwim, type ArchiveGroup, type ArchiveSize, type GalaxyCluster } from '@/lib/archive-galaxy';
 
-const background = require('../../assets/images/archive/annual-galaxy.jpg');
 const native = Platform.OS !== 'web';
+const GuideLine = Animated.createAnimatedComponent(Line);
+const GuideDot = Animated.createAnimatedComponent(Circle);
 
 function useFade(value: number, reduced: boolean) {
   const [fade] = useState(() => new Animated.Value(value));
@@ -45,8 +48,10 @@ const ambient = new Color('#78899e');
 const hex = (c: Color) => '#' + c.getHexString();
 
 // The no-GL renderer uses the same real bodies, depths and bloom footprint.
-const FallbackBodies = memo(function FallbackBodies({ cluster, clear, size }: { cluster: GalaxyCluster; clear: boolean; size: ArchiveSize }) {
-  return <Svg width={size.width} height={size.height}>{cluster.planets.map((p, i) => {
+function FallbackBodies({ cluster, clear, size, seconds, strength }: {
+  cluster: GalaxyCluster; clear: boolean; size: ArchiveSize; seconds: number; strength: number;
+}) {
+  const bodies = useMemo(() => cluster.planets.map((p, i) => {
     const id = `map-${cluster.group.id}-${i}-${Number(clear)}`;
     const haze = clear ? 0.18 : 1;
     const color = new Color(p.entry.planet.base_color);
@@ -69,42 +74,100 @@ const FallbackBodies = memo(function FallbackBodies({ cluster, clear, size }: { 
       {!p.stellar && (p.entry.planet.ring.visible || p.entry.effect === 'celestial_ring') && <Ellipse cx={p.x} cy={p.y}
         rx={p.radius * 1.7} ry={p.radius * 0.32} fill="none" stroke={p.entry.planet.ring.color ?? base} strokeOpacity={clear ? 0.76 : 0.51} />}
     </G>;
+  }), [cluster, clear]);
+  return <Svg width={size.width} height={size.height}>{bodies.map((body, i) => {
+    const p = cluster.planets[i], drift = planetSwim({ x: 0, y: 0 }, p.swim, seconds, strength);
+    return <G key={p.entry.id} transform={`translate(${drift.x} ${drift.y})`}>{body}</G>;
   })}</Svg>;
-});
+}
 
-function FallbackCluster({ cluster, size, hover, reduced }: { cluster: GalaxyCluster; size: ArchiveSize; hover: number | null; reduced: boolean }) {
+function FallbackCluster({ cluster, size, hover, reduced, seconds, strength }: {
+  cluster: GalaxyCluster; size: ArchiveSize; hover: number | null; reduced: boolean; seconds: number; strength: number;
+}) {
   const focus = useFade(hover === cluster.group.quarter ? 1 : 0, reduced);
   const dim = useFade(hover !== null && hover !== cluster.group.quarter ? 0.71 : 1, reduced);
   return <Animated.View style={[StyleSheet.absoluteFill, { opacity: dim }]}>
-    <FallbackBodies cluster={cluster} clear={false} size={size} />
-    <Animated.View style={[StyleSheet.absoluteFill, { opacity: focus }]}><FallbackBodies cluster={cluster} clear size={size} /></Animated.View>
+    <FallbackBodies cluster={cluster} clear={false} size={size} seconds={seconds} strength={strength} />
+    <Animated.View style={[StyleSheet.absoluteFill, { opacity: focus }]}><FallbackBodies cluster={cluster} clear size={size} seconds={seconds} strength={strength} /></Animated.View>
   </Animated.View>;
 }
 
-export function GalaxyBackdrop({ size, clusters, active, hover, flight, reduced, moving, simplePlanets }: {
-  size: ArchiveSize; clusters: GalaxyCluster[]; active?: GalaxyCluster; hover: number | null;
-  flight: Animated.Value; reduced: boolean; moving: boolean; simplePlanets: boolean;
-}) {
-  const { width, height } = size;
-  const [drift] = useState(() => new Animated.Value(0));
+type BackdropProps = {
+  size: ArchiveSize; clusters: GalaxyCluster[]; hover: number | null; reduced: boolean; moving: boolean; motion: ArchiveMotion;
+};
+
+// In the absence of GL, batch orbital grains into three SVG strokes and refresh
+// only this decorative layer at 12 Hz. The HUD and archive stay independent.
+function FallbackSky({ size, clusters, hover, reduced, moving, motion }: BackdropProps) {
+  const [pose, setPose] = useState({ seconds: 0, x: 0, y: 0, strength: 0 });
   useEffect(() => {
     if (reduced || !moving) return;
-    const leg = (toValue: number) => Animated.timing(drift, { toValue, duration: 44000, easing: Easing.inOut(Easing.sin), useNativeDriver: native, isInteraction: false });
-    const loop = Animated.loop(Animated.sequence([leg(1), leg(0)]));
-    loop.start();
-    return () => loop.stop();
-  }, [drift, reduced, moving]);
-  const dim = useFade(hover === null ? 1 : 0.76, reduced);
-  const drawDust = simplePlanets || !clusters.some(c => c.planets.length);
+    let last: number | undefined, painted = 0, id: number;
+    const tick = (now: number) => {
+      if (last !== undefined) motion.step((now - last) / 1000);
+      last = now;
+      if (now - painted >= 1000 / 12) {
+        const { seconds, x, y, strength } = motion.frame.current;
+        setPose({ seconds, x, y, strength });
+        painted = now;
+      }
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [motion, moving, reduced]);
+  const { seconds } = pose;
+  const photo = useMemo(() => galaxyPhotoSize(size), [size]);
+  const grains = useMemo(() => galaxyOrbits(size.width < 700 ? 85 : 200), [size.width]);
+  const orbits = ['', '', ''];
+  for (const p of grains) {
+    const { x, y } = orbitPoint(p, seconds, photo, size);
+    orbits[p.tint < 0.22 ? 0 : p.tint > 0.82 ? 2 : 1] += `M${x.toFixed(1)} ${y.toFixed(1)}h0.1`;
+  }
   const dust = useMemo(() => {
-    const layers = [['', '', ''], ['', '', '']];
-    if (drawDust) for (const { x, y, z, weight } of layoutArchiveDust(clusters, size)) {
-      layers[z > 0.64 ? 1 : 0][Math.floor(weight * 3)] += `M${x.toFixed(1)} ${y.toFixed(1)}h0.1`;
+    const layers = [['', '', ''], ['', '', ''], ['', '', '']];
+    for (const { x, y, z, weight } of layoutArchiveDust(clusters, size)) {
+      layers[z < -1.50 ? 0 : z > 0.64 ? 2 : 1][Math.floor(weight * 3)] += `M${x.toFixed(1)} ${y.toFixed(1)}h0.1`;
     }
     return layers;
-  }, [clusters, size, drawDust]);
+  }, [clusters, size]);
+  const svgSize = { width: size.width, height: size.height };
+  const px = reduced ? 0 : pose.x, py = reduced ? 0 : pose.y;
+  const shift = (depth: number) => `translate(${px * depth} ${py * depth})`;
+  const core = (DISK.coreV - 0.5) * photo.height;
+  const cx = size.width / 2 - Math.sin(photo.rotation) * core + px * PARALLAX.photo;
+  const cy = size.height / 2 - Math.cos(photo.rotation) * core + py * PARALLAX.photo;
+  return <>
+    <Svg {...svgSize} style={StyleSheet.absoluteFill}>
+      <Defs><RadialGradient id="core-light" cx="50%" cy="50%" rx="50%" ry="50%">
+        <Stop offset="0" stopColor="#fff3df" /><Stop offset="1" stopColor="#fff3df" stopOpacity={0} />
+      </RadialGradient></Defs>
+      <Ellipse cx={cx} cy={cy} rx={photo.width * 0.09} ry={photo.width * 0.025}
+        transform={`rotate(${-(DISK.tilt + photo.rotation) * 180 / Math.PI} ${cx} ${cy})`} fill="url(#core-light)"
+        opacity={0.04 + 0.035 * Math.sin(2 * Math.PI * seconds / DISK.pulsePeriod)} />
+      <G transform={shift(PARALLAX.sky)}><DustPaths paths={dust[0]} /></G>
+      <G transform={shift(PARALLAX.dust)}><ClusterMist clusters={clusters} /><DustPaths paths={dust[1]} />
+        {orbits.map((d, i) => <Path key={i} d={d} stroke={['#c7ddff', '#e9eff8', '#fff0d8'][i]} strokeWidth={1.1}
+          strokeLinecap="round" strokeOpacity={0.44 + 0.09 * Math.sin(seconds * (0.6 + i * 0.17) + i * 2)} />)}</G>
+    </Svg>
+    <Animated.View style={[StyleSheet.absoluteFill, { transform: motion.offset.getTranslateTransform() }]}>
+      {clusters.map(c => <FallbackCluster key={c.group.id} cluster={c} size={size} hover={hover} reduced={reduced} seconds={seconds} strength={reduced ? 0 : pose.strength} />)}
+    </Animated.View>
+    <Svg {...svgSize} style={StyleSheet.absoluteFill}><G transform={shift(PARALLAX.dust)}><DustPaths paths={dust[2]} /></G></Svg>
+  </>;
+}
+
+export function GalaxyBackdrop({ size, clusters, active, hover, flight, reduced, moving, simplePlanets, motion }: BackdropProps & {
+  active?: GalaxyCluster; flight: Animated.Value; simplePlanets: boolean;
+}) {
+  const { width, height } = size;
+  const dim = useFade(hover === null ? 1 : 0.76, reduced);
+  const shift = useMemo(() => [
+    { translateX: Animated.multiply(motion.offset.x, PARALLAX.photo / PARALLAX.planets) },
+    { translateY: Animated.multiply(motion.offset.y, PARALLAX.photo / PARALLAX.planets) },
+  ], [motion.offset]);
   const pan = (v: number) => flight.interpolate({ inputRange: [0, 0.15, 0.8, 1], outputRange: [0, 0, v, v], extrapolate: 'clamp' });
-  const imgW = Math.max(width * 1.13, height * (width < 700 ? 1.14 : 1.64)), imgH = imgW * 9 / 16;
+  const { width: imgW, height: imgH, rotation } = galaxyPhotoSize(size);
   const x = (width - imgW) / 2, y = (height - imgH) / 2;
   return <Animated.View pointerEvents="none" aria-hidden style={[StyleSheet.absoluteFill, {
     opacity: flight.interpolate({ inputRange: [0, 0.27, 0.94, 1], outputRange: [1, 1, 0, 0] }),
@@ -112,11 +175,7 @@ export function GalaxyBackdrop({ size, clusters, active, hover, flight, reduced,
       { translateY: pan((height / 2 - (active?.cy ?? height / 2)) * 1.65) },
       { scale: flight.interpolate({ inputRange: [0, 1], outputRange: [1, 2.25] }) }],
   }]}>
-    <Animated.View style={[StyleSheet.absoluteFill, { opacity: dim, transform: [
-      { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [0, 4] }) },
-      { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [0, -3] }) },
-      { scale: drift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.017] }) },
-    ] }]}>
+    <Animated.View style={[StyleSheet.absoluteFill, { opacity: dim, transform: shift }]}>
       <Svg width={width} height={height}>
         <Defs>
           <RadialGradient id="galaxy-edge" cx="50%" cy="50%" rx="50%" ry="50%">
@@ -126,24 +185,18 @@ export function GalaxyBackdrop({ size, clusters, active, hover, flight, reduced,
             <Rect x={x} y={y} width={imgW} height={imgH} fill="url(#galaxy-edge)" />
           </Mask>
         </Defs>
-        <G rotation={width < 700 ? -19 : 0} originX={width / 2} originY={height / 2}>
-          <SvgImage href={background} x={x} y={y} width={imgW} height={imgH} mask="url(#galaxy-mask)" preserveAspectRatio="xMidYMid slice" />
+        <G rotation={-rotation * 180 / Math.PI} originX={width / 2} originY={height / 2}>
+          <SvgImage href={GALAXY_IMAGE} x={x} y={y} width={imgW} height={imgH} mask="url(#galaxy-mask)" preserveAspectRatio="xMidYMid slice" />
         </G>
       </Svg>
-      {drawDust && <Animated.View style={[StyleSheet.absoluteFill, { opacity: flight.interpolate({
-        inputRange: [0, 0.08, 0.52, 1], outputRange: [1, 1, 0, 0],
-      }) }]}>
-        <Svg width={width} height={height}><ClusterMist clusters={clusters} /><DustPaths paths={dust[0]} /></Svg>
-      </Animated.View>}
     </Animated.View>
-    {simplePlanets && clusters.map(c => <FallbackCluster key={c.group.id} cluster={c} size={size} hover={hover} reduced={reduced} />)}
-    {drawDust && <Svg width={width} height={height} style={StyleSheet.absoluteFill}><DustPaths paths={dust[1]} /></Svg>}
+    {simplePlanets && <FallbackSky size={size} clusters={clusters} hover={hover} reduced={reduced} moving={moving} motion={motion} />}
   </Animated.View>;
 }
 
-type HudProps = { size: ArchiveSize; hover: number | null; onHover: (quarter: number | null) => void; onSelect: (group: ArchiveGroup) => void; reduced: boolean };
+type HudProps = { size: ArchiveSize; hover: number | null; onHover: (quarter: number | null) => void; onSelect: (group: ArchiveGroup) => void; reduced: boolean; motion: ArchiveMotion };
 
-export function ClusterLabel({ cluster, size: { width, height }, hover, onHover, onSelect, reduced }: HudProps & { cluster: GalaxyCluster }) {
+export function ClusterLabel({ cluster, size: { width, height }, hover, onHover, onSelect, reduced, motion }: HudProps & { cluster: GalaxyCluster }) {
   const { group, left, top, cx, cy, rx, ry } = cluster;
   const { label, range } = ARCHIVE_QUARTERS[group.quarter - 1];
   const narrow = width < 700;
@@ -156,7 +209,9 @@ export function ClusterLabel({ cluster, size: { width, height }, hover, onHover,
   const edgeX = narrow ? x + labelW * (left ? 0.45 : 0.55) : left ? x + labelW : x;
   const edgeY = narrow ? (top ? y + labelH : y) : y + labelH * 0.45;
   const markerX = cx + (left ? -1 : 1) * rx * 0.32, markerY = cy + (top ? -1 : 1) * ry * 0.24;
-  const elbow = narrow ? `${edgeX} ${edgeY + (top ? 1 : -1) * Math.min(14, height * 0.023)}` : `${edgeX + (markerX - edgeX) * 0.35} ${edgeY}`;
+  const elbowX = narrow ? edgeX : edgeX + (markerX - edgeX) * 0.35;
+  const elbowY = narrow ? edgeY + (top ? 1 : -1) * Math.min(14, height * 0.023) : edgeY;
+  const tip = useMemo(() => ({ x: Animated.add(motion.offset.x, markerX), y: Animated.add(motion.offset.y, markerY) }), [motion.offset, markerX, markerY]);
   const active = hover === group.quarter;
   const brightness = useFade(active ? 1 : group.locked ? 0.38 : !group.entries.length ? 0.61 : hover !== null ? 0.62 : 0.93, reduced);
   const bracket = useFade(active ? 1 : 0, reduced);
@@ -167,15 +222,19 @@ export function ClusterLabel({ cluster, size: { width, height }, hover, onHover,
   };
   const hitW = Math.max(48, cluster.arm.major * 2.16), hitH = Math.max(44, cluster.arm.minor * 2.18);
   const guide = (strong: boolean) => <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false}>
-    <Path d={`M${edgeX} ${edgeY} L${elbow} L${markerX} ${markerY}`} fill="none" stroke="#f0f2f5" strokeWidth={strong ? 1.5 : 0.9} />
-    <Circle cx={markerX} cy={markerY} r={narrow ? 3.4 : 4.3} fill="#0b0c10" stroke="#f2f4f8" strokeWidth={strong ? 1.8 : 1.1} />
-    <Circle cx={markerX} cy={markerY} r={strong ? 1.65 : 1.15} fill="#fff" />
+    <Path d={`M${edgeX} ${edgeY} L${elbowX} ${elbowY}`} fill="none" stroke="#f0f2f5" strokeWidth={strong ? 1.5 : 0.9} />
+    <GuideLine x1={elbowX} y1={elbowY} x2={tip.x} y2={tip.y} stroke="#f0f2f5" strokeWidth={strong ? 1.5 : 0.9} />
+    <GuideDot cx={tip.x} cy={tip.y} r={narrow ? 3.4 : 4.3} fill="#0b0c10" stroke="#f2f4f8" strokeWidth={strong ? 1.8 : 1.1} />
+    <GuideDot cx={tip.x} cy={tip.y} r={strong ? 1.65 : 1.15} fill="#fff" />
   </Svg>;
   return <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { opacity: brightness }]}>
     {guide(false)}
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: bracket }]}>{guide(true)}</Animated.View>
-    <Button {...buttonProps} accessible={false} tabIndex={-1} aria-hidden style={{ position: 'absolute', left: cx - hitW / 2,
-      top: cy - hitH / 2, width: hitW, height: hitH, borderRadius: '50%', transform: [{ rotate: `${-cluster.arm.angle}rad` }] }} />
+    <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: cx - hitW / 2,
+      top: cy - hitH / 2, width: hitW, height: hitH, transform: motion.offset.getTranslateTransform() }}>
+      <Button {...buttonProps} accessible={false} tabIndex={-1} aria-hidden style={[StyleSheet.absoluteFill, {
+        borderRadius: '50%', transform: [{ rotate: `${-cluster.arm.angle}rad` }] }]} />
+    </Animated.View>
     <Button {...buttonProps} accessibilityRole="button" accessibilityState={{ disabled: group.locked }}
       accessibilityLabel={`${group.year} ${label}, ${range}, 기록 ${group.entries.length}개${group.locked ? ', 잠김' : ''}`}
       accessibilityHint={group.locked ? `${range.slice(0, 5)}부터 열려요.` : '계절의 우주 열기'}

@@ -530,6 +530,7 @@ function Planet({
   dim = 0,
   runtime,
   floating = false,
+  spinClock,
   fractured = false,
   fractureRound,
   reducedMotion = true,
@@ -570,6 +571,7 @@ function Planet({
   /** [2026-11-12] 별자리 보기의 화면 위치. 여기에 이 행성 위치가 있으면 그 자리에 그리고, 없으면 원래 좌표(position). */
   runtime?: RuntimeRef;
   floating?: boolean;
+  spinClock?: RefObject<{ seconds: number }>;
   fractured?: boolean;
   fractureRound?: string | null;
   reducedMotion?: boolean;
@@ -697,7 +699,9 @@ function Planet({
   const surfaceTierNow = useRef(0);
   const surfaceClock = useRef(0);
   useFrame((_, delta) => {
-    if (spinRef.current && !fractured) spinRef.current.rotation.y += delta * spinSpeed;
+    if (spinRef.current && !fractured) {
+      spinRef.current.rotation.y = spinClock ? spinClock.current.seconds * spinSpeed : spinRef.current.rotation.y + delta * spinSpeed;
+    }
     if (surface && bodyMat.current?.uniforms.uSurfaceTier) {
       // 선택 2 > 별자리 밖(어둡게 함) 0 > 거리별 단계
       const target = surfaceTier ?? (selected ? 2 : dim > 0 ? 0 : (SURFACE_TIERS.get(id) ?? 0));
@@ -1803,12 +1807,13 @@ export function UniverseCanvas({
 const PREVIEW_UNIFORMS: SharedUniforms = { uFocus: { value: 0 }, uDepthFade: { value: new Vector2(100, 200) } };
 
 /** The diary's own surface, ring and equipped effects at the archive's distant LOD. */
-export function DistantDiaryPlanet({ entry, position, radius, dim, highlighted }: {
+export function DistantDiaryPlanet({ entry, position, radius, dim, highlighted, spinClock }: {
   entry: DiaryEntry; position: [number, number, number]; radius: number; dim: number; highlighted: boolean;
+  spinClock: RefObject<{ seconds: number }>;
 }) {
   return <Planet id={entry.id} position={position} radius={radius} visual={entry.planet} brightness={entry.brightness}
     quality="low" special={effectToDraw(entry.effect)} surface={surfaceToDraw(entry.surface)}
-    effectTier={0} surfaceTier={1} shared={PREVIEW_UNIFORMS} dim={dim} selected={highlighted} />;
+    effectTier={0} surfaceTier={1} shared={PREVIEW_UNIFORMS} dim={dim} selected={highlighted} spinClock={spinClock} />;
 }
 
 function PreviewSpin({ children }: { children: ReactNode }) {

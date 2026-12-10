@@ -4,7 +4,9 @@ import { planetScaleForText, seededRandoms } from './planet-visual';
 
 export type ArchiveGroup = ReturnType<typeof groupArchive<DiaryEntry>>[number];
 export type ArchiveSize = { width: number; height: number };
-export type GalaxyPlanet = { entry: DiaryEntry; x: number; y: number; depth: number; radius: number; stellar: boolean };
+export type Point = { x: number; y: number };
+type Swim = { radius: number; angle: number; phase: number; rate: number };
+export type GalaxyPlanet = { entry: DiaryEntry; x: number; y: number; depth: number; radius: number; stellar: boolean; swim: Swim };
 export type GalaxyCluster = ReturnType<typeof layoutCluster>;
 type SpiralArm = { major: number; minor: number; angle: number; bend: number };
 
@@ -45,7 +47,7 @@ export function layoutCluster(group: ArchiveGroup, { width, height }: ArchiveSiz
   arm.minor *= fit;
   const coreRadius = Math.min(narrow ? 12 : 21, spacing * 0.97);
   const planets: GalaxyPlanet[] = group.entries.map((entry, i) => {
-    const [a, b, z] = seededRandoms(entry.id, 3);
+    const [a, b, z, amplitude, heading, phaseSeed, speed] = seededRandoms(entry.id, 7);
     const depth = i === 0 ? 0.90 + 0.1 * z : z;
     const size = 0.7 + 0.32 * planetScaleForText(entry.text);
     const apparentRadius = i === 0 ? coreRadius * size * 1.12 :
@@ -59,7 +61,9 @@ export function layoutCluster(group: ArchiveGroup, { width, height }: ArchiveSiz
     const coreClearance = (coreRadius * 1.2 + radius) / Math.max(1, Math.hypot(direction.x, direction.y));
     const distance = i === 0 ? 0 : Math.min(1, Math.max(coreClearance, rank ** 0.78));
     const offset = armOffset(arm, distance * Math.cos(angle), distance * Math.sin(angle));
-    return { entry, x: cx + offset.x, y: cy + offset.y, depth, radius, stellar };
+    const swim = { radius: 2 + 3 * amplitude, angle: heading * Math.PI * 2, phase: phaseSeed * Math.PI * 2,
+      rate: (a < 0.5 ? -1 : 1) * Math.PI * 2 / (12 + speed * 17) };
+    return { entry, x: cx + offset.x, y: cy + offset.y, depth, radius, stellar, swim };
   });
   return { group, cx, cy, rx, ry, arm, left, top, planets };
 }
@@ -68,9 +72,50 @@ export const ARCHIVE_FLIGHT_MS = 1300;
 export const ARCHIVE_HANDOFF_END = 0.32;
 export const ARCHIVE_BLOOM_SCALE = 2.65;
 export const archivePan = (travel: number) => smoothStep(0.12, 0.67, travel);
+export const motionGain = (travel: number) => 1 - smoothStep(0.015, ARCHIVE_HANDOFF_END, travel);
 
-// Empty years and the SVG fallback use overlapping, feathered wisps along the
-// same arm as the GL noise field, without allocating a graphics context.
+export function planetSwim(out: Point, swim: Swim, seconds: number, gain: number) {
+  const t = seconds * swim.rate + swim.phase, r = swim.radius * gain;
+  const u = r * Math.cos(t), v = 0.55 * r * Math.sin(t);
+  out.x = Math.cos(swim.angle) * u - Math.sin(swim.angle) * v;
+  out.y = Math.sin(swim.angle) * u + Math.cos(swim.angle) * v;
+  return out;
+}
+
+export const PARALLAX = { sky: 2, photo: 5, dust: 8, planets: 12 } as const;
+export const DISK = { tilt: 22 * Math.PI / 180, flattening: 0.21, coreV: 0.49, pulsePeriod: 10 };
+export const ORBIT_RATE = { outer: 0.006, shear: 0.013, core: 0.2, slope: 1.2 };
+export function galaxyPhotoSize({ width, height }: ArchiveSize) {
+  const narrow = width < 700;
+  const w = Math.max(width * 1.13, height * (narrow ? 1.14 : 1.64));
+  return { width: w, height: w * 9 / 16, rotation: narrow ? 19 * Math.PI / 180 : 0 };
+}
+
+export const orbitSpeed = (radius: number) => ORBIT_RATE.outer + ORBIT_RATE.shear / (ORBIT_RATE.core + ORBIT_RATE.slope * radius);
+export function galaxyOrbits(count: number) {
+  const rand = seededRandoms('annual-galactic-disk', count * 8);
+  return Array.from({ length: count }, (_, i) => {
+    const k = i * 8, radius = 0.025 + 1.04 * rand[k] ** 0.78;
+    const arm = (i % 2) * Math.PI + 4.4 * Math.log1p(2.8 * radius);
+    const phase = i % 3 === 0 ? arm + (rand[k + 1] - 0.5) * 0.95 : rand[k + 1] * 2 * Math.PI;
+    return { radius, phase, rate: orbitSpeed(radius) * (0.83 + 0.34 * rand[k + 2]),
+      height: (rand[k + 3] - 0.5) * 0.013, diameter: 0.5 + rand[k + 4] ** 1.5,
+      tint: rand[k + 5], seed: rand[k + 6], brightness: rand[k + 7] };
+  });
+}
+
+// Project a circular galactic-plane orbit into the fixed inclination of the photograph.
+// Screen coordinates point down; texture coordinates in the shader point up.
+export function orbitPoint(p: ReturnType<typeof galaxyOrbits>[number], seconds: number, photo: ReturnType<typeof galaxyPhotoSize>, size: ArchiveSize) {
+  const angle = p.phase + seconds * p.rate;
+  const major = p.radius * Math.cos(angle) * photo.width * 0.5;
+  const minor = (p.radius * Math.sin(angle) * DISK.flattening + p.height) * photo.width * 0.5;
+  const tilt = DISK.tilt + photo.rotation, core = (DISK.coreV - 0.5) * photo.height;
+  return { x: size.width / 2 - Math.sin(photo.rotation) * core + major * Math.cos(tilt) - minor * Math.sin(tilt),
+    y: size.height / 2 - Math.cos(photo.rotation) * core - major * Math.sin(tilt) - minor * Math.cos(tilt) };
+}
+
+// The SVG fallback uses overlapping, feathered wisps along the same arm as the GL noise field.
 export function layoutClusterMist({ group, arm, cx, cy }: GalaxyCluster) {
   const seed = seededRandoms(group.id + '-mist', 44);
   return Array.from({ length: 11 }, (_, i) => {
@@ -83,14 +128,14 @@ export function layoutClusterMist({ group, arm, cx, cy }: GalaxyCluster) {
   });
 }
 
-export function layoutArchiveDust(clusters: GalaxyCluster[], size: ArchiveSize) {
+export function layoutArchiveDust(clusters: GalaxyCluster[], size: ArchiveSize, compact = size.width < 700) {
   const particles = [];
-  const sky = seededRandoms('annual-archive-dust', 690);
+  const sky = seededRandoms('annual-archive-dust', (compact ? 70 : 180) * 3);
   for (let i = 0; i < sky.length; i += 3) {
     particles.push({ x: sky[i] * size.width, y: sky[i + 1] * size.height, z: -1.6, weight: sky[i + 2] * 0.8 });
   }
   for (const { group, cx, cy, arm } of clusters) {
-    const r = seededRandoms(group.id + '-dust', 4 * 144);
+    const r = seededRandoms(group.id + '-dust', 4 * (compact ? 54 : 120));
     for (let i = 0; i < r.length; i += 4) {
       const angle = r[i] * Math.PI * 2, distance = r[i + 1] ** 0.84;
       const offset = armOffset(arm, 1.40 * Math.cos(angle) * distance, 1.18 * Math.sin(angle) * distance);
