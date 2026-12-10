@@ -3,7 +3,9 @@ import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
 import { useRef, useState } from 'react';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { SignupOtpForm } from '@/components/signup-otp-form';
+import { useSignupOtp } from '@/hooks/use-signup-otp';
 import { Image, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -16,6 +18,9 @@ import { useDiary } from '@/store/diary-context';
 
 export default function SignupScreen() {
   const { signup } = useDiary();
+  const { verify } = useLocalSearchParams<{ verify?: string }>();
+  const { state: otp, controller } = useSignupOtp();
+  const otpMode = verify === '1' || otp.phase === 'code';
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -42,8 +47,8 @@ export default function SignupScreen() {
       const result = await signup(email.trim(), password);
       if (!result.ok) { showNotice('회원가입 실패', result.error); return; }
       if (result.emailConfirmationRequired) {
-        showNotice('회원가입 완료', '입력하신 이메일로 인증 메일을 보냈어요. 확인 후 로그인해주세요.');
-        router.replace('/login');
+        setPassword(''); setConfirmPassword('');
+        await controller.sent(email.trim());
       } else router.replace('/');
     } catch { showNotice('회원가입 실패', '잠시 후 다시 시도해주세요.'); }
     finally { lock.current = false; setIsSubmitting(false); }
@@ -61,11 +66,18 @@ export default function SignupScreen() {
               <Path d="M90 22H112L136 2H366L379 14 M126 76L139 87H365L389 64H410" fill="none" stroke="#c4c8d3" strokeWidth={1.2} />
               <Path d="M8 44L23 29H33L18 44Z M27 44L42 29H52L37 44Z M46 44L61 29H71L56 44Z M65 44L80 29H90L75 44Z M414 44L429 29H439L424 44Z M433 44L448 29H458L443 44Z M452 44L467 29H477L462 44Z M471 44L486 29H496L481 44Z" fill="#e0e2e9" />
             </Svg>
-            <Text accessibilityRole="header" style={{ color: '#f4f4f8', fontSize: 34, lineHeight: 44, fontWeight: '700' }}>회원가입</Text>
+            <Text accessibilityRole="header" style={{ color: '#f4f4f8', fontSize: 34, lineHeight: 44, fontWeight: '700' }}>{otpMode ? '이메일 인증' : '회원가입'}</Text>
           </UIThemeView>
           <Text style={{ color: '#d1d3de', fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 8, marginBottom: 28 }}>기록할수록 커지는 나만의 우주</Text>
           <UIThemeView style={{ width: '100%', paddingHorizontal: 28, paddingVertical: 36, gap: 16 }}>
-            <SpaceDialogFrame footer />
+            <SpaceDialogFrame footer ornament={!otpMode} />
+            {otp.restoring ? <Text style={{ color: '#d1d3de' }}>인증 정보 확인 중…</Text> : otpMode ? <SignupOtpForm
+              state={otp} onCode={controller.setCode} onEmail={controller.setEmail}
+              onResume={controller.resume} onResend={() => void controller.resend()}
+              onVerify={() => { void controller.verify().then(ok => { if (ok) router.replace('/'); }); }}
+              onChangeEmail={() => { void controller.changeEmail(); setEmail(otp.email); router.setParams({ verify: undefined }); }}
+              onLogin={() => router.replace('/login')}
+            /> : <>
             <UIThemeView style={styles.field}><AuthIcon kind="email" />
               <TextInput testID="signup-email" accessibilityLabel="가입 이메일" placeholder="이메일" placeholderTextColor="#9095a4" style={styles.input}
                 autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" keyboardType="email-address"
@@ -87,6 +99,10 @@ export default function SignupScreen() {
               onPress={handleSignup} style={({ pressed }) => [styles.submit, { opacity: pressed || isSubmitting ? 0.6 : 1 }]}>
               <Text style={{ color: '#151822', fontSize: 17, fontWeight: '700' }}>{isSubmitting ? '가입 중…' : '회원가입'}</Text>
             </UIThemePressable>
+            <UIThemePressable accessibilityRole="button" disabled={isSubmitting} onPress={() => { controller.setEmail(email); router.setParams({ verify: '1' }); }} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={{ color: '#c6c9d5', fontSize: 13, textAlign: 'center', textDecorationLine: 'underline' }}>이미 가입 신청했나요? 이메일 인증 계속하기</Text>
+            </UIThemePressable>
+            </>}
             <GoogleAuthButton variant="rounded" />
             <LegalLinks />
             <UIThemeView style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, flexWrap: 'wrap', marginTop: 10 }}>

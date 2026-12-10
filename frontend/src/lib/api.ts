@@ -62,21 +62,42 @@ export async function apiLogin(email: string, password: string) {
 }
 
 export async function apiSignup(email: string, password: string) {
-  const res = await apiFetch(`${API_BASE_URL}/auth/signup`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.detail ?? '회원가입에 실패했습니다.');
-  }
+  const data = await signupOtpRequest('signup', { email, password });
   return data as {
     user_id: string;
     access_token: string | null;
     refresh_token: string | null;
     email_confirmation_required: boolean;
   };
+}
+
+async function signupOtpRequest(path: string, payload: { email: string; token?: string; password?: string }) {
+  let res: Response;
+  try {
+    res = await apiFetch(`${API_BASE_URL}/auth/${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    });
+  } catch { throw new Error('인증 서버에 연결하지 못했어요. 네트워크를 확인하고 다시 시도해주세요.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const fallback = res.status === 429 ? '발송 또는 인증 요청이 많아요. 잠시 후 다시 시도해주세요.'
+      : res.status === 422 ? (path === 'signup' ? '이메일과 비밀번호를 확인해주세요.' : '이메일과 인증번호 6자리를 확인해주세요.') : '인증 요청을 완료하지 못했어요. 잠시 후 다시 시도해주세요.';
+    // Render only our backend's Korean user messages, never arbitrary upstream details.
+    const message = typeof data.detail === 'string' && /[가-힣]/.test(data.detail) ? data.detail : fallback;
+    throw Object.assign(new Error(message), { status: res.status, retryAfter: res.status === 429 ? 60 : undefined });
+  }
+  return data;
+}
+
+export async function apiVerifySignup(email: string, token: string) {
+  if (!/^[0-9]{6}$/.test(token)) throw new Error('인증번호 6자리를 입력해주세요.');
+  const data = await signupOtpRequest('verify-signup', { email, token });
+  if (!data.access_token || !data.refresh_token || !data.user_id) throw new Error('인증 응답을 확인하지 못했어요. 다시 로그인해주세요.');
+  return data as { access_token: string; refresh_token: string; user_id: string };
+}
+
+export async function apiResendSignup(email: string) {
+  return signupOtpRequest('resend-signup', { email });
 }
 
 // 구글에서 받은 ID 토큰을 백엔드에 넘겨 Supabase 세션으로 교환한다. 가입/로그인 공용.

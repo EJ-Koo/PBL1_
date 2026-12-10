@@ -6,6 +6,21 @@ class SignUpRequest(BaseModel):
     password: str
 
 
+class VerifySignupRequest(BaseModel):
+    email: EmailStr
+    token: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$", repr=False)
+
+
+class ResendSignupRequest(BaseModel):
+    email: EmailStr
+
+
+class ResendSignupResponse(BaseModel):
+    message: str = "가입 신청이 가능한 주소라면 인증 메일이 발송돼요. 이미 인증한 계정은 로그인해주세요."
+    expires_in: int = 600
+    resend_after: int = 60
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str

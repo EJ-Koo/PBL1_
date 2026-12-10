@@ -84,6 +84,9 @@ export default function LoginScreen() {
             </UIThemePressable>
             <GoogleAuthButton variant="space" />
           </UIThemeView>
+          <UIThemePressable accessibilityRole="link" disabled={isLoggingIn} onPress={() => router.push({ pathname: '/signup', params: { verify: '1' } })} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text style={styles.signupLink}>이메일 인증 계속하기</Text>
+          </UIThemePressable>
           <LegalLinks />
           <UIThemeView style={styles.signupRow}>
             <Text style={styles.signupPrompt}>계정이 없으신가요?</Text>
