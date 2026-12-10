@@ -3,7 +3,7 @@ import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, Image as SvgImage, Line, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Color, SRGBColorSpace } from 'three';
 import { Text } from '@/components/app-text';
-import { GALAXY_IMAGE } from '@/components/archive-galaxy-disk';
+import { GALAXY_IMAGE } from '@/components/archive-galaxy-platform';
 import { UIThemePressable as Button } from '@/components/ui-themed';
 import { DesignFonts } from '@/constants/ui-design';
 import type { ArchiveMotion } from '@/hooks/use-archive-motion';
@@ -179,7 +179,7 @@ export function GalaxyBackdrop({ size, clusters, active, hover, flight, reduced,
       <Svg width={width} height={height}>
         <Defs>
           <RadialGradient id="galaxy-edge" cx="50%" cy="50%" rx="50%" ry="50%">
-            <Stop offset="0.68" stopColor="white" /><Stop offset="1" stopColor="black" />
+            <Stop offset={DISK.featherStart} stopColor="white" /><Stop offset="1" stopColor="black" />
           </RadialGradient>
           <Mask id="galaxy-mask" maskUnits="userSpaceOnUse" x={x} y={y} width={imgW} height={imgH}>
             <Rect x={x} y={y} width={imgW} height={imgH} fill="url(#galaxy-edge)" />

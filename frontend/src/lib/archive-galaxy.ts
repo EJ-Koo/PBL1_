@@ -83,7 +83,7 @@ export function planetSwim(out: Point, swim: Swim, seconds: number, gain: number
 }
 
 export const PARALLAX = { sky: 2, photo: 5, dust: 8, planets: 12 } as const;
-export const DISK = { tilt: 22 * Math.PI / 180, flattening: 0.21, coreV: 0.49, pulsePeriod: 10, flowSpeed: 1.2 };
+export const DISK = { tilt: 22 * Math.PI / 180, flattening: 0.21, coreV: 0.49, featherStart: 0.68, pulsePeriod: 10, flowSpeed: 1.2 };
 export const ORBIT_RATE = { outer: 0.006, shear: 0.013, core: 0.2, slope: 1.2 };
 export function galaxyPhotoSize({ width, height }: ArchiveSize) {
   const narrow = width < 700;

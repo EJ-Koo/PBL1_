@@ -3,11 +3,10 @@ import { Platform } from 'react-native';
 import { Asset } from 'expo-asset';
 import { useFrame } from '@react-three/fiber/native';
 import { DataTexture, LinearFilter, TextureLoader, Vector2, Vector4, type Group, type ShaderMaterial, type Texture } from 'three';
+import { GALAXY_IMAGE } from '@/components/archive-galaxy-platform';
 import { MAP_ZOOM } from '@/components/archive-planet-light';
 import type { ArchiveMotion } from '@/hooks/use-archive-motion';
 import { DISK, ORBIT_RATE, PARALLAX, galaxyOrbits, galaxyPhotoSize, motionGain, type ArchiveSize, type GalaxyCluster } from '@/lib/archive-galaxy';
-
-export const GALAXY_IMAGE = require('../../assets/images/archive/annual-galaxy.jpg');
 
 // The SVG photograph remains underneath while the texture decodes, during the
 // camera handoff, and if a device cannot upload the texture.
@@ -67,50 +66,59 @@ const diskMath = `
   }
 `;
 
-const photoVertex = `
-  uniform vec4 uDiskFrame;
+// Only the diffuse gas field is interpolated across this grid. The photograph
+// and the small stars in it are sampled at the drawing buffer's resolution.
+const photoVertex = diskMath + `
+  uniform sampler2D uNoise;
   varying vec2 vUv;
+  varying float vGas;
   void main() {
     vUv = uv;
+    vec2 gas = diskXY(uv - uDiskFrame.yz * ${PARALLAX.dust / PARALLAX.photo - 1} / uImageSize);
+    float radius = length(gas);
+    float band = radius * 4.0, inner = floor(band) * 0.25;
+    float blend = smoothstep(0.0, 1.0, fract(band));
+    float flowTime = uDiskFrame.x * ${DISK.flowSpeed};
+    vec2 spiral = turn(gas, -1.2*log(1.0+2.8*radius));
+    vec2 g0 = turn(spiral, -orbitSpeed(inner)*flowTime);
+    vec2 g1 = turn(spiral, -orbitSpeed(inner+0.25)*flowTime);
+    vGas = mix(texture2D(uNoise,g0*0.47+0.31).r, texture2D(uNoise,g1*0.47+0.31).r, blend);
+    #ifndef COMPACT_DISK
+      vGas = 0.71*vGas + 0.29*mix(texture2D(uNoise,g0*1.43).b,texture2D(uNoise,g1*1.43).b,blend);
+    #endif
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position + vec3(uDiskFrame.yz,0.0), 1.0);
   }
 `;
 const photoFragment = diskMath + `
-  uniform sampler2D uNoise;
   varying vec2 vUv;
+  varying float vGas;
   const float tau = 6.2831853;
   void main() {
     vec2 disk = diskXY(vUv);
     float r = length(disk);
-    float envelope = (1.0-smoothstep(0.66,1.12,r)) * (1.0-smoothstep(0.65,0.95,length(2.0*vUv-1.0)));
+    float edge = length(2.0*vUv-1.0);
+    float envelope = (1.0-smoothstep(0.66,1.12,r)) * (1.0-smoothstep(0.65,0.95,edge));
     if (envelope < 0.001) discard;
-    // Two short, staggered advections always sample the original photo. Each
-    // resets at zero weight, so differential rotation never winds up the image.
+    // Blend the two bounded flow displacements, then sample the original once.
+    // Averaging two images here would split each star during the crossover.
     const float cycle = 14.0;
     float flowTime = uDiskFrame.x * ${DISK.flowSpeed};
     float phase = fract(flowTime / cycle), phaseB = fract(phase + 0.5);
     float weight = 0.5 - 0.5*cos(tau*phase);
     float omega = orbitSpeed(r) * 0.34;
     float a = -omega * (phase-0.5)*cycle, b = -omega * (phaseB-0.5)*cycle;
-    vec3 rgb = mix(texture2D(uPhoto,diskUV(turn(disk,b))).rgb, texture2D(uPhoto,diskUV(turn(disk,a))).rgb, weight);
-
-    vec2 gas = diskXY(vUv - uDiskFrame.yz * ${PARALLAX.dust / PARALLAX.photo - 1} / uImageSize);
-    // Crossfade neighbouring, rigidly orbiting noise fields. Gas can circulate
-    // indefinitely without the accumulating radial shear of a warped UV map.
-    float band = length(gas) * 4.0, inner = floor(band) * 0.25;
-    float blend = smoothstep(0.0, 1.0, fract(band));
-    vec2 spiral = turn(gas, -1.2*log(1.0+2.8*length(gas)));
-    vec2 g0 = turn(spiral, -orbitSpeed(inner)*flowTime);
-    vec2 g1 = turn(spiral, -orbitSpeed(inner+0.25)*flowTime);
-    float n = mix(texture2D(uNoise,g0*0.47+0.31).r, texture2D(uNoise,g1*0.47+0.31).r, blend);
-    #ifndef COMPACT_DISK
-      n = 0.71*n + 0.29*mix(texture2D(uNoise,g0*1.43).b,texture2D(uNoise,g1*1.43).b,blend);
-    #endif
-    float lum = dot(rgb,vec3(0.2126,0.7152,0.0722));
-    rgb += vec3(0.68,0.80,0.96) * (n-0.42) * 0.085 * smoothstep(0.035,0.37,lum);
     float nucleus = exp(-r*r*130.0);
-    rgb += rgb * vec3(1.0,0.95,0.87) * nucleus * 0.04 * sin(tau*uDiskFrame.x/${DISK.pulsePeriod.toFixed(1)});
-    gl_FragColor = vec4(rgb * uDiskFrame.w, envelope * mix(0.78,1.0,nucleus));
+    float moving = envelope * mix(0.78,1.0,nucleus);
+    // Match the SVG underlay's radial feather and the original contribution
+    // of the moving disk, without compositing a second, stationary star image.
+    float feather = clamp((1.0-edge)/(1.0-${DISK.featherStart}),0.0,1.0);
+    float coverage = mix(feather,1.0,moving);
+    float angle = mix(b,a,weight) * moving / max(coverage, 0.001);
+    vec3 photo = texture2D(uPhoto, diskUV(turn(disk,angle))).rgb;
+    float lum = dot(photo,vec3(0.2126,0.7152,0.0722));
+    vec3 gas = vec3(0.68,0.80,0.96) * (vGas-0.42) * 0.085 * smoothstep(0.035,0.37,lum);
+    vec3 pulse = photo * vec3(1.0,0.95,0.87) * nucleus * 0.04 * sin(tau*uDiskFrame.x/${DISK.pulsePeriod.toFixed(1)});
+    gl_FragColor = vec4((photo * coverage + (gas + pulse) * moving) * uDiskFrame.w, 1.0);
   }
 `;
 
@@ -147,9 +155,9 @@ const orbitFragment = `
   }
 `;
 
-export function GalaxyDisk({ size, compact, active, travel, motion, dim, noise, reduced }: {
+export function GalaxyDisk({ size, compact, grainCount, active, travel, motion, dim, noise, reduced }: {
   size: ArchiveSize; compact: boolean; active?: GalaxyCluster; travel: RefObject<number>; motion: ArchiveMotion;
-  dim: boolean; noise: Texture; reduced: boolean;
+  dim: boolean; noise: Texture; reduced: boolean; grainCount: number;
 }) {
   const photo = usePhotograph();
   const geometry = useMemo(() => galaxyPhotoSize(size), [size]);
@@ -159,11 +167,11 @@ export function GalaxyDisk({ size, compact, active, travel, motion, dim, noise, 
     uImageSize: { value: new Vector2(geometry.width, geometry.height) }, uHasPhoto: { value: Number(!!photo) }, uDpr: { value: 1 } }),
   [photo, noise, frame, geometry]);
   const orbit = useMemo(() => {
-    const particles = galaxyOrbits(compact ? 580 : 1650);
+    const particles = galaxyOrbits(grainCount);
     return { positions: Float32Array.from(particles.flatMap(p => [p.radius,p.phase,p.rate])),
       grains: Float32Array.from(particles.flatMap(p => [p.height,p.diameter,p.tint,p.seed])),
       brightness: Float32Array.from(particles,p => p.brightness) };
-  }, [compact]);
+  }, [grainCount]);
   useFrame(({ gl }, dt) => {
     if (!group.current) return;
     const t = travel.current, pan = Math.max(0, Math.min(1, (t-0.15)/0.65));
@@ -178,12 +186,12 @@ export function GalaxyDisk({ size, compact, active, travel, motion, dim, noise, 
   });
   return <group ref={group} rotation={[0,0,geometry.rotation]} scale={1/MAP_ZOOM}>
     {photo && <mesh renderOrder={-6} frustumCulled={false}>
-      <planeGeometry args={[geometry.width,geometry.height]} />
+      <planeGeometry args={[geometry.width,geometry.height,compact ? 48 : 96,compact ? 28 : 54]} />
       <shaderMaterial key={compact ? 'compact' : 'full'} defines={compact ? { COMPACT_DISK: 1 } : {}}
-        uniforms={uniforms} vertexShader={photoVertex} fragmentShader={photoFragment} transparent depthWrite={false} />
+        uniforms={uniforms} vertexShader={photoVertex} fragmentShader={photoFragment} depthWrite={false} />
     </mesh>}
     <points renderOrder={-4} frustumCulled={false}>
-      <bufferGeometry><bufferAttribute attach="attributes-position" args={[orbit.positions,3]} />
+      <bufferGeometry key={grainCount}><bufferAttribute attach="attributes-position" args={[orbit.positions,3]} />
         <bufferAttribute attach="attributes-aGrain" args={[orbit.grains,4]} />
         <bufferAttribute attach="attributes-aBrightness" args={[orbit.brightness,1]} /></bufferGeometry>
       <shaderMaterial ref={points} uniforms={uniforms} vertexShader={orbitVertex} fragmentShader={orbitFragment} transparent depthWrite={false} />

@@ -1,9 +1,10 @@
-import { Component, memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { Component, memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Platform } from 'react-native';
-import { Canvas, useFrame, useThree } from '@react-three/fiber/native';
+import { useFrame, useThree } from '@react-three/fiber/native';
 import { DataTexture, LinearFilter, RepeatWrapping, Vector2, Vector3, type Group, type Mesh, type ShaderMaterial } from 'three';
 
 import { GalaxyDisk } from '@/components/archive-galaxy-disk';
+import { ArchiveCanvas } from '@/components/archive-galaxy-platform';
 import { ArchivePlanetLight, MAP_ZOOM } from '@/components/archive-planet-light';
 import { SceneReady } from '@/components/universe-scene';
 import type { ArchiveMotion } from '@/hooks/use-archive-motion';
@@ -157,12 +158,34 @@ const ClusterModels = memo(function ClusterModels({ cluster, size, highlighted, 
   </group>;
 });
 
-function MotionTick({ motion, hover, reduced, active, paused }: {
+function MotionTick({ motion, hover, reduced, active, paused, travel, economy, setEconomy }: {
   motion: ArchiveMotion; hover: number | null; reduced: boolean; active?: GalaxyCluster; paused: boolean;
+  travel: RefObject<number>; economy: boolean; setEconomy: (enabled: boolean) => void;
 }) {
   const invalidate = useThree(s => s.invalidate);
+  const sample = useRef({ frames: 0, seconds: 0 });
   useEffect(() => { if (reduced && !paused) invalidate(); }, [hover, active, reduced, paused, invalidate]);
-  useFrame((_, dt) => motion.step(dt), -2);
+  useEffect(() => { sample.current = { frames: 0, seconds: 0 }; }, [paused, reduced]);
+  useFrame((_, dt) => {
+    motion.step(dt);
+    const stats = sample.current;
+    if (paused || reduced || travel.current !== 0 || dt <= 0) {
+      stats.frames = 0;
+      stats.seconds = 0;
+      return;
+    }
+    stats.frames++;
+    stats.seconds += Math.min(dt, 0.25);
+    // Reduce only atmospheric detail after sustained load. Require a longer
+    // recovery before restoring it, so one hover, upload or tab change cannot toggle quality.
+    if (stats.seconds >= (economy ? 8 : 2)) {
+      const fps = stats.frames / stats.seconds;
+      if (!economy && fps < 48) setEconomy(true);
+      if (economy && fps > 57) setEconomy(false);
+      stats.frames = 0;
+      stats.seconds = 0;
+    }
+  }, -2);
   return null;
 }
 
@@ -197,6 +220,9 @@ export function GalaxyModels({ clusters, size, hover, active, travel, paused, re
   paused: boolean; reduced: boolean; onReady: () => void; motion: ArchiveMotion;
 }) {
   const compact = Platform.OS !== 'web' || size.width < 700 || (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+  const [economy, setEconomy] = useState(false);
+  const compactEffects = compact || economy;
+  const grainCount = economy && compact ? 280 : compactEffects ? 580 : 1650;
   // Four independent noise channels in one 16 KiB texture shared by the arms.
   const noise = useMemo(() => {
     const bytes = Uint8Array.from(seededRandoms('archive-nebula', 64 * 64 * 4), n => n * 256);
@@ -207,18 +233,18 @@ export function GalaxyModels({ clusters, size, hover, active, travel, paused, re
     return texture;
   }, []);
   useEffect(() => () => noise.dispose(), [noise]);
-  return <Canvas style={canvasStyle} orthographic camera={camera} frameloop={paused ? 'never' : reduced ? 'demand' : 'always'}>
-    <MotionTick motion={motion} hover={hover} reduced={reduced} active={active} paused={paused} />
-    <GalaxyDisk size={size} compact={compact} active={active} travel={travel} motion={motion} dim={hover !== null && !active} noise={noise} reduced={reduced} />
-    <Stardust clusters={clusters} size={size} compact={compact} motion={motion} travel={travel} />
+  return <ArchiveCanvas style={canvasStyle} orthographic camera={camera} frameloop={paused ? 'never' : reduced ? 'demand' : 'always'}>
+    <MotionTick motion={motion} hover={hover} reduced={reduced} active={active} paused={paused} travel={travel} economy={economy} setEconomy={setEconomy} />
+    <GalaxyDisk size={size} compact={compactEffects} grainCount={grainCount} active={active} travel={travel} motion={motion} dim={hover !== null && !active} noise={noise} reduced={reduced} />
+    <Stardust clusters={clusters} size={size} compact={compactEffects} motion={motion} travel={travel} />
     {!reduced && <CornerMeteor size={size} motion={motion} travel={travel} />}
-    {clusters.map(cluster => <Nebula key={cluster.group.id} cluster={cluster} size={size} noise={noise} reduced={reduced} travel={travel} motion={motion} compact={compact}
+    {clusters.map(cluster => <Nebula key={cluster.group.id} cluster={cluster} size={size} noise={noise} reduced={reduced} travel={travel} motion={motion} compact={compactEffects}
       dim={hover !== null && hover !== cluster.group.quarter} />)}
     {clusters.map(cluster => <ClusterModels key={cluster.group.id} cluster={cluster} size={size} reduced={reduced}
       highlighted={hover === cluster.group.quarter} dim={hover !== null && hover !== cluster.group.quarter}
       selected={cluster === active} travel={travel} motion={motion} />)}
     <SceneReady onReady={onReady} />
-  </Canvas>;
+  </ArchiveCanvas>;
 }
 
 // Morph each real 3D planet from its own map position into its saved universe position.
