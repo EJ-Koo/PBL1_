@@ -16,32 +16,65 @@ const astronautSwimArt = {
   astronaut_pink: require('../../public/cursors/astronaut-pink-swim.png'),
 };
 
+function createFlightPath() {
+  const points = [restingPosition, ...Array.from({ length: 7 }, (_, i) => ({
+    x: (i % 2 === 0 ? 0.62 : 0.14) + Math.random() * 0.24,
+    y: 0.23 + Math.random() * 0.49,
+  })), restingPosition];
+  const times = [0];
+  for (let i = 1; i < points.length; i++) {
+    times.push(times[i - 1] + 4500 + Math.random() * 2600);
+  }
+  const duration = times[times.length - 1];
+  const facingProgress = [0];
+  const facingDirections = [-1];
+  // Turn around the endpoint, even across the wrap back to the first leg.
+  const halfTurn = 25 / duration;
+  for (let i = 1; i < times.length; i++) {
+    const endpoint = times[i] / duration;
+    const nextDirection = i % 2 === 0 ? -1 : 1;
+    facingProgress.push(endpoint - halfTurn, Math.min(1, endpoint + halfTurn));
+    facingDirections.push(-nextDirection, nextDirection);
+  }
+  return { points, progress: times.map(time => time / duration), duration, facingProgress, facingDirections };
+}
+
 export function SpaceFriendLayer({ effect, top, bottom }: { effect: CursorEffect; top: number; bottom: number }) {
   const reducedMotion = useContext(MotionPreference);
-  const [position] = useState(() => new Animated.ValueXY(restingPosition));
+  const [progress] = useState(() => new Animated.Value(0));
   const [bob] = useState(() => new Animated.Value(0));
-  const [heading, setHeading] = useState<'left' | 'right' | null>(null);
+  const [flightPath] = useState(createFlightPath);
   const [bounds, setBounds] = useState({ width: 0, height: 0 });
   const canDraw = bounds.width > 0 && bounds.height > 0;
   const size = Math.min(48, bounds.width * 0.13, bounds.height * 0.28);
   const { style, color } = effect;
   const isAstronaut = style === 'astronaut_blue' || style === 'astronaut_pink';
-  const swimming = heading !== null && !reducedMotion;
+  const swimming = canDraw && !reducedMotion;
 
   const transform = useMemo(() => {
     const travelHeight = Math.max(0, bounds.height - size);
     const bobAmplitude = Math.min(3, travelHeight * 0.2);
     return [
-      { translateX: Animated.multiply(position.x, bounds.width - size) },
-      { translateY: Animated.add(Animated.multiply(position.y, travelHeight),
-        bob.interpolate({ inputRange: bobProgress, outputRange: bobOffsets.map(offset => offset * bobAmplitude) })) },
+      { translateX: progress.interpolate({ inputRange: flightPath.progress, outputRange: flightPath.points.map(point => point.x * (bounds.width - size)) }) },
+      { translateY: Animated.add(
+        progress.interpolate({ inputRange: flightPath.progress, outputRange: flightPath.points.map(point => point.y * travelHeight) }),
+        bob.interpolate({ inputRange: bobProgress, outputRange: bobOffsets.map(offset => offset * bobAmplitude) }),
+      ) },
+      ...(swimming && isAstronaut ? [{ scaleX: progress.interpolate({
+        inputRange: flightPath.facingProgress, outputRange: flightPath.facingDirections,
+      }) }] : []),
     ];
-  }, [bob, bounds.width, bounds.height, position, size]);
+  }, [bob, bounds.width, bounds.height, flightPath, isAstronaut, progress, size, swimming]);
 
   useEffect(() => {
     if (!canDraw || reducedMotion) return;
-    position.setValue(restingPosition);
-    bob.setValue(0);
+    const flight = Animated.loop(Animated.timing(progress, {
+      toValue: 1,
+      duration: flightPath.duration,
+      easing: Easing.linear,
+      useNativeDriver: true,
+      isInteraction: false,
+    }));
     const float = Animated.loop(Animated.timing(bob, {
       toValue: 1,
       duration: 3400,
@@ -49,39 +82,15 @@ export function SpaceFriendLayer({ effect, top, bottom }: { effect: CursorEffect
       useNativeDriver: true,
       isInteraction: false,
     }));
+    flight.start();
     float.start();
-
-    let current = restingPosition;
-    let active = true;
-    let flight: Animated.CompositeAnimation | undefined;
-    const travel = () => {
-      const right = current.x < 0.5;
-      const next = { x: (right ? 0.62 : 0.14) + Math.random() * 0.24, y: 0.23 + Math.random() * 0.49 };
-      setHeading(right ? 'right' : 'left');
-      flight = Animated.timing(position, {
-        toValue: next,
-        duration: 4500 + Math.random() * 2600,
-        easing: Easing.inOut(Easing.sin),
-        useNativeDriver: true,
-        isInteraction: false,
-      });
-      flight.start(({ finished }) => {
-        if (!active || !finished) return;
-        current = next;
-        setHeading(null);
-        rest = setTimeout(travel, 950 + Math.random() * 1600);
-      });
-    };
-    let rest = setTimeout(travel, 800);
     return () => {
-      active = false;
-      clearTimeout(rest);
-      flight?.stop();
+      flight.stop();
       float.stop();
+      progress.setValue(0);
       bob.setValue(0);
-      setHeading(null);
     };
-  }, [bob, canDraw, position, reducedMotion]);
+  }, [bob, canDraw, flightPath.duration, progress, reducedMotion]);
 
   let art;
   if (style === 'ufo_mint') {
@@ -89,7 +98,7 @@ export function SpaceFriendLayer({ effect, top, bottom }: { effect: CursorEffect
   } else if (isAstronaut) {
     art = swimming ? (
       <Image source={astronautSwimArt[style]} contentFit="contain" accessible={false}
-        style={{ width: size, height: size, transform: [{ scaleX: heading === 'right' ? -1 : 1 }] }} />
+        style={{ width: size, height: size }} />
     ) : (
       <ShopArt art={style} size={size} />
     );
