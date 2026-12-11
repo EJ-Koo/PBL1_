@@ -18,8 +18,14 @@ const statHints = {
 };
 type HintKind = keyof typeof statHints;
 
-// Seven Orbitron digits and two separators at the largest in-app text setting.
-const COIN_COUNT_WIDTH = 124;
+const coinUnits = [[1e12, 't'], [1e9, 'b'], [1e6, 'm'], [1e3, 'k']] as const;
+
+function formatCoinCount(amount: number) {
+  const unit = coinUnits.find(([threshold]) => Math.abs(amount) >= threshold);
+  if (!unit) return amount.toLocaleString();
+  const [threshold, suffix] = unit;
+  return `${Math.trunc(amount / (threshold / 10)) / 10}${suffix}`;
+}
 
 export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount, onStats, onQuest, menuVisible, onToggleMenu, onCloseMenu, menuProps, highlight }: Props) {
   const { t } = useLanguage();
@@ -36,21 +42,17 @@ export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount,
     return () => window.removeEventListener('keydown', dismiss);
   }, [hint]);
   const showLabels = wide && chromeWidth >= 700 * scale;
-  const textOffset = wide ? 28 : 25;
-  const coinX = wide ? 92 : 67;
-  const coinWidth = textOffset + COIN_COUNT_WIDTH;
-  const checkX = coinX + coinWidth + (wide ? 18 : 8);
-  const checkCountWidth = wide ? 40 : 33;
-  const statsWidth = checkX + textOffset + checkCountWidth;
+  const statWidth = wide ? 110 : 94;
+  const statsWidth = statWidth * 3;
   const statsLeft = (chromeWidth - statsWidth * scale) / 2;
   const stats = [
-    { kind: 'star' as const, value: starCount, x: 0, width: wide ? 48 : 37 },
-    { kind: 'coin' as const, value: coinCount, x: coinX, width: COIN_COUNT_WIDTH },
-    { kind: 'check' as const, value: checkCount, x: checkX, width: checkCountWidth },
-  ];
-  const activeStat = stats.find(stat => stat.kind === hint);
+    { kind: 'star', value: starCount },
+    { kind: 'coin', value: coinCount },
+    { kind: 'check', value: checkCount },
+  ] as const;
   const hintWidth = Math.min(264, chromeWidth);
-  const anchorX = statsLeft + ((activeStat?.x ?? 0) + 12) * scale;
+  const anchorX = statsLeft + (hint === 'check' ? 2.5 : 0.5) * statWidth * scale;
+  const statStyle = [styles.stat, { width: statWidth * scale, gap: 4 * scale }];
   return (
     <>
       <View
@@ -67,37 +69,39 @@ export function HomeHud({ scale: contentScale, starCount, coinCount, checkCount,
           style={[styles.brand, { left: 88 * scale, top: 16 * scale,
             width: Math.max(0, statsLeft - 104 * scale),
             fontSize: 20 * scale, lineHeight: 30 * scale, letterSpacing: 2 * scale }]}>STAR2DAY</Text>}
-        <View
-          style={[styles.button, { left: statsLeft, top: 16 * scale, width: statsWidth * scale, height: 27 * scale }]}>
-          {stats.map(({ kind, value, x, width }) => (
-            <View key={kind} style={[styles.button, { left: x * scale, width: (textOffset + width) * scale, height: '100%' }]}
-              pointerEvents={kind === 'coin' ? 'none' : 'box-only'}
-              {...(kind !== 'coin' && {
-                testID: `home-stat-${kind}`,
-                tabIndex: 0,
-                accessible: true,
-                accessibilityLabel: `${value?.toLocaleString() ?? '…'}. ${t(statHints[kind])}`,
-                onPointerEnter: (event) => { if (event.nativeEvent.pointerType === 'mouse') setHovered(kind); },
-                onPointerLeave: () => setHovered(previous => previous === kind ? null : previous),
-                onFocus: () => {
-                  if (Platform.OS !== 'web' || document.activeElement?.matches(':focus-visible')) setFocused(kind);
-                },
-                onBlur: () => setFocused(previous => previous === kind ? null : previous),
-              })}
-            >
-              <View style={[styles.button, { left: 0, top: scale }]}>
+        <View pointerEvents="box-none"
+          style={[styles.stats, { left: statsLeft, top: 16 * scale, width: statsWidth * scale, height: 27 * scale }]}>
+          {stats.map(({ kind, value }) => {
+            const fullCount = value?.toLocaleString() ?? '…';
+            const content = (
+              <>
                 <HudIcon kind={kind} scale={scale} />
+                <Text numberOfLines={1} adjustsFontSizeToFit
+                  style={[styles.count, { maxWidth: (statWidth - 28) * scale, fontSize: 16 * scale, lineHeight: 22 * scale }]}>
+                  {kind === 'coin' && value !== null ? formatCoinCount(value) : fullCount}
+                </Text>
+              </>
+            );
+            if (kind === 'coin') return (
+              <TouchableOpacity key={kind} style={statStyle} accessibilityRole="button"
+                accessibilityLabel={value === null ? t('상점') : t('상점 · 코인 {count}개', { count: fullCount })}
+                testID="home-shop-coin" onPress={onStats} hitSlop={{ top: 8, bottom: 8 }}>
+                {content}
+              </TouchableOpacity>
+            );
+            return (
+              <View key={kind} style={statStyle} pointerEvents="box-only" testID={`home-stat-${kind}`}
+                tabIndex={0} accessible accessibilityLabel={`${fullCount}. ${t(statHints[kind])}`}
+                onPointerEnter={event => { if (event.nativeEvent.pointerType === 'mouse') setHovered(kind); }}
+                onPointerLeave={() => setHovered(previous => previous === kind ? null : previous)}
+                onFocus={() => {
+                  if (Platform.OS !== 'web' || document.activeElement?.matches(':focus-visible')) setFocused(kind);
+                }}
+                onBlur={() => setFocused(previous => previous === kind ? null : previous)}>
+                {content}
               </View>
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                style={[styles.count, { left: textOffset * scale, top: 3 * scale, width: width * scale, fontSize: 16 * scale, lineHeight: 22 * scale }]}>
-                {value?.toLocaleString() ?? '…'}
-              </Text>
-            </View>
-          ))}
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('상점')} testID="home-shop-coin" onPress={onStats}
-            hitSlop={{top:8,bottom:8}} style={[styles.button, { left: coinX * scale, top: 0, width: coinWidth * scale, height: 30 * scale }]} />
+            );
+          })}
         </View>
         <TouchableOpacity
           accessibilityLabel={t("퀘스트")}
@@ -132,10 +136,12 @@ const styles = StyleSheet.create({
   menuLayer: { ...StyleSheet.absoluteFill, zIndex: 5 },
   container: { position: 'absolute', zIndex: 10 },
   button: { position: 'absolute' },
+  stats: { position: 'absolute', flexDirection: 'row' },
+  stat: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
   hintAnchor: { position: 'absolute', alignItems: 'center' },
   hintBubble: { maxWidth: '100%', borderRadius: 5, borderWidth: 1, borderColor: '#505563', backgroundColor: '#14171e', paddingHorizontal: 10, paddingVertical: 5 },
   hintText: { color: DesignPaint.ink, fontSize: 12, lineHeight: 18, textAlign: 'center' },
-  count: { position: 'absolute', color: DesignPaint.ink, fontFamily: DesignFonts.regular, includeFontPadding: false },
+  count: { color: DesignPaint.ink, fontFamily: DesignFonts.regular, includeFontPadding: false },
   brand: { position: 'absolute', color: DesignPaint.ink, fontFamily: DesignFonts.bold, includeFontPadding: false },
   quest: { position: 'absolute', color: DesignPaint.ink, fontFamily: DesignFonts.bold, textAlign: 'center', includeFontPadding: false },
 });

@@ -39,6 +39,7 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "튜토리얼 다시 하기": "Replay tutorial",
   "메뉴": "Menu",
   "상점": "Shop",
+  "상점 · 코인 {count}개": "Shop · Coin balance {count}",
   "현재까지 작성한 일기 수입니다.": "Your total number of diary entries.",
   "현재 연속 일기 작성 일수입니다.": "Your current diary-writing streak in days.",
   "상점 상품 목록": "Shop products",
