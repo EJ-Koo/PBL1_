@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.jwo916.starex926app",
-      "runtimeVersion": "android-1",
+      "runtimeVersion": "android-2",
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/images/star2day-icon-foreground.png",
