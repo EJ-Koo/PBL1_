@@ -29,6 +29,7 @@ export function GroupChatDock({ groupId, bottom, left, width, unread, onRead, in
   const [loading,setLoading]=useState(false);
   const [more,setMore]=useState(false);
   const [keyboard,setKeyboard]=useState(0);
+  const [inputFocused,setInputFocused]=useState(false);
   const [hasNew,setHasNew]=useState(false);
   const alive=useRef(true),lock=useRef(false),nearBottom=useRef(true),pollLock=useRef(false);
   const retry=useRef<{body:string;id:string}|null>(null);
@@ -51,7 +52,7 @@ export function GroupChatDock({ groupId, bottom, left, width, unread, onRead, in
     const resize=()=>setKeyboard(input.current?.isFocused()
       ? Math.max(0,window.innerHeight-(viewport?.height??window.innerHeight)-(viewport?.offsetTop??0)) : 0);
     viewport?.addEventListener('resize',resize);
-    return()=>{show.remove();hide.remove();viewport?.removeEventListener('resize',resize);setKeyboard(0);};
+    return()=>{show.remove();hide.remove();viewport?.removeEventListener('resize',resize);setKeyboard(0);setInputFocused(false);};
   },[visible]);
   const load=useCallback(async(before?:string)=>{
     if(!presentation.current.visible || !accessToken || pollLock.current) return;
@@ -90,7 +91,7 @@ export function GroupChatDock({ groupId, bottom, left, width, unread, onRead, in
     finally{lock.current=false;if(alive.current)setBusy(false);}
   };
   if(!visible) return null;
-  return <GroupChatFrame left={left} width={width} bottom={Math.max(bottom,keyboard?keyboard+12:0)} scale={scale}
+  return <GroupChatFrame left={left} width={width} bottom={Math.max(bottom,keyboard?keyboard+12:0)} scale={scale} inputFocused={inputFocused}
     expanded={expanded} unread={unread} onToggle={()=>{changeExpanded(!expanded);if(expanded)Keyboard.dismiss();}} history={<>
       <ScrollView ref={scroll} maintainVisibleContentPosition={{minIndexForVisible:0}} style={{height:Math.max(72,Math.min(176*scale,height*.24))}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[styles.messages,{padding:12*scale,gap:16*scale}]}
         onScroll={event=>{const {layoutMeasurement,contentOffset,contentSize}=event.nativeEvent;nearBottom.current=layoutMeasurement.height+contentOffset.y>=contentSize.height-30;
@@ -103,7 +104,9 @@ export function GroupChatDock({ groupId, bottom, left, width, unread, onRead, in
       </ScrollView>
       {hasNew && <UIThemePressable onPress={()=>{nearBottom.current=true;scroll.current?.scrollToEnd({animated:true});if(messages.length)void read(messages.at(-1)!.id).catch(()=>{});setHasNew(false);}}><Text style={styles.hint}>{t("새 메시지 ↓")}</Text></UIThemePressable>}
     </>} error={error&&<UIThemePressable accessibilityRole="button" onPress={()=>void load()} style={styles.errorPanel}><Text style={styles.error}>{error} · {t('다시 시도')}</Text></UIThemePressable>}>
-      <TextInput ref={input} onBlur={()=>setKeyboard(0)} accessibilityLabel={t("그룹 채팅 메시지")} style={[styles.input,{paddingHorizontal:24*scale,fontSize:13*scale}]} placeholder={t("입력하세요")} placeholderTextColor="#fff" value={body} onChangeText={setBody} maxLength={2000}
+      <TextInput ref={input} onFocus={Platform.OS==='web'?()=>setInputFocused(true):undefined}
+        onBlur={()=>{setKeyboard(0);setInputFocused(false);}} accessibilityLabel={t("그룹 채팅 메시지")}
+        style={[styles.input,Platform.OS==='web'&&styles.webInput,{paddingHorizontal:24*scale,fontSize:13*scale}]} placeholder={t("입력하세요")} placeholderTextColor="#fff" value={body} onChangeText={setBody} maxLength={2000}
         underlineColorAndroid="transparent" editable={!busy} returnKeyType="send" onSubmitEditing={()=>void send()}/>
       <DictationButton value={body} onChangeText={setBody} maxLength={2000} disabled={busy} />
       <UIThemePressable accessibilityRole="button" accessibilityLabel={t("메시지 보내기")} accessibilityState={{disabled:busy||!body.trim(),busy}} disabled={busy||!body.trim()} onPress={()=>void send()} style={[styles.send,{width:48*scale}]}>
@@ -115,5 +118,6 @@ const styles=StyleSheet.create({
  messages:{padding:14,gap:16},message:{flexDirection:'row',gap:18,alignItems:'center',minHeight:40},body:{flex:1,minWidth:0,color:'#fff',fontSize:13,lineHeight:21,paddingRight:10},
  hint:{color:'#dddde8',fontSize:11,padding:10,textAlign:'center'},error:{color:'#ffd3d8',fontSize:11,padding:10},
  errorPanel:{backgroundColor:'rgba(0,0,0,0.8)'},
- input:{flex:1,minWidth:0,minHeight:44,paddingVertical:16,color:'#fff'},send:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},
+ input:{flex:1,minWidth:0,minHeight:44,paddingVertical:16,color:'#fff'},webInput:{outlineStyle:'solid',outlineWidth:0,borderWidth:0},
+ send:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},
 });

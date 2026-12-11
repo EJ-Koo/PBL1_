@@ -65,9 +65,9 @@ const styles = StyleSheet.create({
 });
 
 /** Only presentation; callers supply server or in-memory history and controls. */
-export function GroupChatFrame({left,bottom,width,scale,expanded,unread,onToggle,history,error,children}: {
+export function GroupChatFrame({left,bottom,width,scale,expanded,unread,onToggle,history,error,children,inputFocused=false}: {
   left:number;bottom:number;width:number;scale:number;expanded:boolean;unread:number;onToggle:()=>void;
-  history:ReactNode;error?:ReactNode;children:ReactNode;
+  history:ReactNode;error?:ReactNode;children:ReactNode;inputFocused?:boolean;
 }) {
   const {t}=useLanguage();
   return <View style={{position:'absolute',left,width,bottom}} testID="group-chat">
@@ -80,6 +80,6 @@ export function GroupChatFrame({left,bottom,width,scale,expanded,unread,onToggle
       {unread>0&&!expanded&&<View style={{position:'absolute',right:3,top:3,width:5,height:5,borderRadius:3,backgroundColor:'#fff'}}/>}
     </Pressable>
     {error}
-    <View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#eee',backgroundColor:'rgba(0,0,0,0.12)',minHeight:Math.max(44,56*scale)}}>{children}</View>
+    <View testID="group-chat-composer" style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:inputFocused?'#b2c9ff':'#eee',backgroundColor:'rgba(0,0,0,0.12)',minHeight:Math.max(44,56*scale)}}>{children}</View>
   </View>;
 }

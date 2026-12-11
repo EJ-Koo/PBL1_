@@ -10,7 +10,7 @@ import Svg from 'react-native-svg';
 
 import { DesignFonts } from '@/constants/ui-design';
 import { Text } from '@/components/app-text';
-import { getStarPopupLayout, starPopupWidth, type StarPopupAnchor } from '@/lib/star-popup-layout';
+import { getStarPopupLayout, starPopupMinimumHeight, starPopupWidth, type StarPopupAnchor } from '@/lib/star-popup-layout';
 import type { DiaryEntry } from '@/store/diary-context';
 
 type ReplyLayout = (discussion: ReactNode, composer: ReactNode) => ReactNode;
@@ -134,23 +134,35 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
     return () => subscription.remove();
   }, [onClose]);
 
+  const web = Platform.OS === 'web';
+  const variant = groupId ? 'group' : 'personal';
   const narrow = viewport.width < 600;
-  const compactHeader = !!author && narrow && !commentsOpen;
-  const headerHeight = (compactHeader ? Math.max(52, 34 * fontScale) : 0) + Math.max(52, 34 * fontScale);
+  const nativeCompactHeader = !!author && narrow && !commentsOpen;
+  const nativeHeaderHeight = (nativeCompactHeader ? Math.max(52, 34 * fontScale) : 0) + Math.max(52, 34 * fontScale);
   const actionsHeight = !commentsOpen && (owned || groupId) ? (narrow && owned ? 80 : 44) : 0;
-  const minBodyHeight = Math.ceil(headerHeight + actionsHeight + 60 * fontScale + 16);
-  const layout = diaryPopupLayout(anchor, viewport, {
-    group: !!groupId, commentsOpen, keyboardTop: commentsOpen ? keyboardTop : null, minBodyHeight,
-  });
+  const layout = web
+    ? anchor.visible && getStarPopupLayout(anchor, {
+        ...viewport,
+        minBodyHeight: starPopupMinimumHeight(starPopupWidth(viewport.width, variant), !!author, !!(owned || groupId), fontScale),
+      }, variant)
+    : diaryPopupLayout(anchor, viewport, {
+        group: !!groupId, commentsOpen, keyboardTop: commentsOpen ? keyboardTop : null,
+        minBodyHeight: Math.ceil(nativeHeaderHeight + actionsHeight + 60 * fontScale + 16),
+      });
   if (!layout) return null;
   const { left, top, width, bodyHeight, tailHeight, tailX, tailBaseX, above } = layout;
   const height = bodyHeight + tailHeight;
   const bodyTop = above ? 1 : tailHeight;
   const bodyBottom = above && tailHeight ? bodyHeight : height - 1;
-  const avatarSize = commentsOpen ? 48 : Math.min(88, width * 0.3);
+  const compactHeader = web ? !!author && width < 480 : nativeCompactHeader;
+  const avatarSize = web ? Math.min(112, width * 0.28) : commentsOpen ? 48 : Math.min(88, width * 0.3);
+  const headerHeight = web
+    ? (compactHeader ? Math.max(64, avatarSize * 0.65) + 44 * fontScale : Math.max(76, 44 * fontScale))
+    : nativeHeaderHeight;
   const headerFont = Math.min(26,Math.max(18,(width-68)/10));
   const headerText = {fontSize:headerFont,lineHeight:Math.ceil(headerFont*1.3)};
-  const corner = groupId && author ? (commentsOpen ? 32 : 88 * 0.7) : 0;
+  const compactReply = commentsOpen && !web;
+  const corner = groupId && author ? (compactReply ? 32 : 88 * 0.7) : 0;
   const bubbleTailBase = Math.max(corner + 28, Math.min(width - 40, tailBaseX));
   const tailHalf = groupId ? 16 : 26;
   const tail = tailHeight && above
@@ -176,7 +188,7 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
           </Pressable>
         </View>
       ) : (
-        <Text style={[styles.text, groupId && !compactHeader && !commentsOpen && { marginLeft: Math.max(0, avatarSize - 32) }]} selectable>
+        <Text style={[styles.text, groupId && !compactHeader && !compactReply && { marginLeft: Math.max(0, avatarSize - 32) }]} selectable>
           {entry.text}
         </Text>
       )}
@@ -212,13 +224,13 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
         <Path d={outline} fill="#5E5E69" fillOpacity={0.9} stroke={groupId ? '#fff' : '#D9D9D9'} strokeWidth={groupId ? 1.5 : 2} />
       </Svg>
       {author && (
-        <View pointerEvents="none" style={{ position: 'absolute', zIndex: 1, left: groupId ? (commentsOpen ? -16 : -32) : -10, top: (above ? 0 : tailHeight) + (groupId ? 0 : 12) }}>
+        <View pointerEvents="none" style={{ position: 'absolute', zIndex: 1, left: groupId ? (compactReply ? -16 : -32) : -10, top: (above ? 0 : tailHeight) + (groupId ? 0 : 12) }}>
           <AuthorAvatar key={entry.authorId} author={author} size={avatarSize} />
         </View>
       )}
       <View style={[styles.body, groupId && styles.groupBody, { top: above ? 0 : tailHeight, height: bodyHeight }]}>
-        <View style={[styles.header, compactHeader && styles.compactHeader]}>
-          {author && <View style={[styles.headingName,{paddingLeft:Math.max(24,avatarSize-24)},compactHeader&&{width:'100%',flexGrow:0,minHeight:52}]}>
+        <View style={[styles.header, web && styles.webHeader, compactHeader && styles.compactHeader]}>
+          {author && <View style={[styles.headingName,{paddingLeft:Math.max(24,avatarSize-24)},compactHeader&&{width:'100%',flexGrow:0,minHeight:web?Math.max(64,avatarSize*.65):52}]}>
             <Text style={[styles.nickname,headerText]} numberOfLines={1} ellipsizeMode="tail" accessibilityRole="header" testID="star-diary-author">{author.nickname}</Text>
           </View>}
           <View style={[styles.dateControls,(compactHeader||!groupId)&&styles.fullDateControls,!groupId&&{flex:1,marginLeft:0}]}>
@@ -250,6 +262,7 @@ const styles = StyleSheet.create({
   popup: { position: 'absolute' },
   body: { position: 'absolute', left: 1, right: 1, paddingHorizontal: 18 },
   header: { flexShrink:0,flexDirection:'row',alignItems:'center',gap:8,borderBottomWidth:1,borderBottomColor:'#D9D9D9',minHeight:52 },
+  webHeader: { minHeight:76 },
   compactHeader: {flexDirection:'column',alignItems:'stretch',gap:0},
   headingName: {flex:1,minWidth:0,justifyContent:'center'},
   dateControls: {flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:8,marginLeft:'auto',maxWidth:'65%'},

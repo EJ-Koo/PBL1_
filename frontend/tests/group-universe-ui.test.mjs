@@ -63,6 +63,10 @@ test('shared chat preserves collapsed input-only design and invokes only the sup
   all.find(node=>node.props.accessibilityRole==='button').props.onPress();assert.equal(toggles,1);
   const open=nodes(GroupChatFrame({...props,expanded:true}));
   assert.equal(open.some(node=>node.type==='Messages'),true);
+  const composer=all.find(node=>node.props.testID==='group-chat-composer');
+  const focused=nodes(GroupChatFrame({...props,inputFocused:true})).find(node=>node.props.testID==='group-chat-composer');
+  assert.equal(focused.props.style.borderWidth,composer.props.style.borderWidth);
+  assert.notEqual(focused.props.style.borderColor,composer.props.style.borderColor);
 });
 
 test('an open group diary hides the chat composer and gives the diary more space',()=>{
@@ -184,24 +188,37 @@ test('practice diary popup overrides API heart while normal group popup retains 
   const home=nodes(StarDiaryPopup({...props,groupId:undefined,author:undefined}));assert.equal(font(home.find(node=>node.props.testID==='star-diary-date')),22);
 });
 
-test('the diary bubble is smaller by default and keeps phone text centered and readable',()=>{
+test('the diary bubble keeps its original web size and uses the smaller layout in the app',()=>{
   const popupLayout=compile('../src/lib/star-popup-layout.ts',pureRequire);
+  const platform={OS:'android'};
   const {StarDiaryPopup}=compile('../src/components/ui/star-diary-popup.tsx',name=>{
     if(name==='@/lib/star-popup-layout')return popupLayout;
     if(name==='@/components/diary-heart')return {DiaryHeart:'ApiDiaryHeart'};
     if(name==='react-native-svg')return {__esModule:true,default:'Svg'};
+    if(name==='react-native')return {...uiRequire(name),Platform:platform};
     return uiRequire(name);
   });
   for(const groupId of [undefined,'group'])for(const width of [320,393,1440]){
     const anchor={id:'entry',x:width*.23,y:490,radius:24,visible:true};
     const viewport={width,height:852,topInset:138,bottomInset:48};
-    const oldLayout=popupLayout.getStarPopupLayout(anchor,viewport,groupId?'group':'personal');
-    const popup=StarDiaryPopup({groupId,anchor,viewport,author:groupId?{nickname:'친구'}:undefined,
-      entry:{id:'entry',text:'일기 내용',createdAt:0,photos:[]},onClose(){},onEdit(){},onDecorate(){}});
+    const variant=groupId?'group':'personal';
+    const originalWidth=popupLayout.starPopupWidth(width,variant);
+    const minBodyHeight=popupLayout.starPopupMinimumHeight(originalWidth,!!groupId,!!groupId);
+    const original=popupLayout.getStarPopupLayout(anchor,{...viewport,minBodyHeight},variant);
+    const props={groupId,anchor,viewport,author:groupId?{nickname:'친구'}:undefined,
+      entry:{id:'entry',text:'일기 내용',createdAt:0,photos:[]},onClose(){},onEdit(){},onDecorate(){}};
+    platform.OS='web';
+    const webFrame=Object.assign({},...StarDiaryPopup(props).props.style);
+    assert.equal(webFrame.width,original.width);
+    assert.equal(webFrame.height,original.bodyHeight+original.tailHeight);
+    assert.equal(webFrame.left,original.left);
+    assert.equal(webFrame.top,original.top);
+    platform.OS='android';
+    const popup=StarDiaryPopup(props);
     const frame=Object.assign({},...popup.props.style);
     const diary=nodes(popup).find(node=>node.props.children==='일기 내용');
-    assert.ok(frame.width<oldLayout.width);
-    assert.ok(frame.height<oldLayout.bodyHeight+oldLayout.tailHeight);
+    assert.ok(frame.width<webFrame.width);
+    assert.ok(frame.height<webFrame.height);
     assert.equal(Object.assign({},...diary.props.style).fontSize,20);
     if(width<600)assert.equal(frame.left+frame.width/2,width/2);
     assert.equal(frame.left+popup.props.dataSet.tailX,anchor.x);
