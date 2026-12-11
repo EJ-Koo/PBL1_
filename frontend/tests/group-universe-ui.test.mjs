@@ -186,6 +186,14 @@ test('practice diary popup overrides API heart while normal group popup retains 
   const content=inline.find(node=>node.props.testID==='star-diary-content');
   assert.ok(nodes(content).some(node=>node.type==='InlineReplies'));
   const home=nodes(StarDiaryPopup({...props,groupId:undefined,author:undefined}));assert.equal(font(home.find(node=>node.props.testID==='star-diary-date')),22);
+
+  const inset=node=>Object.assign({},...node.props.style).marginLeft;
+  const body=nodes(StarDiaryPopup(props)).find(node=>node.props.children===props.entry.text);
+  const loading=nodes(StarDiaryPopup({...props,loading:true})).find(node=>node.props.children==='일기를 불러오는 중…');
+  const errorContent=nodes(StarDiaryPopup({...props,error:'연결을 확인해주세요.'})).find(node=>Array.isArray(node.props.children)&&node.props.children[0]?.props?.children==='연결을 확인해주세요.');
+  assert.ok(inset(body)>0);
+  assert.equal(inset(loading),inset(body));
+  assert.equal(inset(errorContent),inset(body));
 });
 
 test('the diary bubble keeps its original web size and uses the smaller layout in the app',()=>{

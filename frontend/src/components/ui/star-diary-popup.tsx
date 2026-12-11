@@ -174,21 +174,22 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
   const outline = `M 1 ${bodyTop + corner} L ${1 + corner} ${bodyTop} ${topTail} L ${width - 1} ${bodyTop} L ${width - 1} ${bodyBottom} ${tail} L 1 ${bodyBottom} Z`;
   const date = new Date(entry.createdAt);
   const dateLabel = `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}.${WEEKDAYS[date.getDay()]}`;
+  const avatarInset = groupId && author && !compactHeader && !compactReply && { marginLeft: Math.max(0, avatarSize - 32) };
 
   const renderContent = (discussion?: ReactNode) => (
     <ScrollView automaticallyAdjustKeyboardInsets={false} keyboardShouldPersistTaps="handled" style={styles.scroll}
       contentContainerStyle={[styles.content, groupId && styles.groupContent]} nestedScrollEnabled testID="star-diary-content">
       {loading ? (
-        <Text style={styles.text}>{t("일기를 불러오는 중…")}</Text>
+        <Text style={[styles.text, avatarInset]}>{t("일기를 불러오는 중…")}</Text>
       ) : error ? (
-        <View style={{ gap: 8 }}>
+        <View style={[{ gap: 8 }, avatarInset]}>
           <Text style={styles.text}>{error}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="일기 다시 불러오기" onPress={onRetry}>
             <Text style={styles.actionText}>{t("다시 불러오기")}</Text>
           </Pressable>
         </View>
       ) : (
-        <Text style={[styles.text, groupId && !compactHeader && !compactReply && { marginLeft: Math.max(0, avatarSize - 32) }]} selectable>
+        <Text style={[styles.text, avatarInset]} selectable>
           {entry.text}
         </Text>
       )}
