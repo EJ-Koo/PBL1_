@@ -26,6 +26,7 @@ import {
   DoubleSide,
   Euler,
   LinearFilter,
+  MathUtils,
   Matrix4,
   OneFactor,
   RGBAFormat,
@@ -97,21 +98,25 @@ import {
 import { EFFECT_DETAIL, EFFECT_TIERS, LIGHT_DIR_GLSL, SpecialEffect, type SharedUniforms } from './planet-effects';
 import { SettledSmashFragments, type SettledSmashPlanet } from './settled-smash-fragments';
 
-// pointsMaterial은 텍스처가 없으면 각 점을 네모로 그린다. 중심은 불투명, 가장자리는
-// 투명한 작은 원형 텍스처를 입혀서 동그란 별점으로 보이게 한다.
-function createDotTexture() {
-  const size = 16;
+// Keep the core, glow, and rays in one texture so the starfield needs one sample per pixel.
+function createStarfieldTexture() {
+  const size = 32;
   const center = size / 2;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      const dist = Math.hypot(x - center + 0.5, y - center + 0.5) / center;
-      const alpha = Math.max(0, 1 - dist);
-      data[i] = 255;
-      data[i + 1] = 255;
-      data[i + 2] = 255;
-      data[i + 3] = Math.round(Math.pow(alpha, 1.5) * 255);
+      const dx = Math.abs((x + 0.5) / center - 1);
+      const dy = Math.abs((y + 0.5) / center - 1);
+      const distance = Math.hypot(dx, dy);
+      const core = 1 - MathUtils.smoothstep(distance, 0.12, 0.47);
+      const glow = (1 - MathUtils.smoothstep(distance, 0.12, 0.87)) ** 2;
+      const rayWidth = 1 - MathUtils.smoothstep(Math.min(dx, dy), 0, 0.16);
+      const rayLength = 1 - MathUtils.smoothstep(Math.max(dx, dy), 0.13, 0.98);
+      const index = (y * size + x) * 4;
+      data[index] = Math.round(core * 255);
+      data[index + 1] = Math.round(glow * 255);
+      data[index + 2] = Math.round(rayWidth * rayLength * 255);
+      data[index + 3] = 255;
     }
   }
   const texture = new DataTexture(data, size, size, RGBAFormat);
@@ -123,7 +128,7 @@ function createDotTexture() {
   return texture;
 }
 
-const DOT_TEXTURE = createDotTexture();
+const STARFIELD_TEXTURE = createStarfieldTexture();
 
 // A soft radial glow and a narrow luminous ring, shared by the single new-star marker.
 function createNewStarHaloTexture() {
@@ -197,13 +202,18 @@ const STARFIELD_FRAGMENT_SHADER = `
   varying float vBright;
   varying float vTint;
   void main() {
-    vec4 tex = texture2D(map, gl_PointCoord);
-    if (tex.a < 0.3) discard;
+    vec3 masks = texture2D(map, gl_PointCoord).rgb;
+    float glint = smoothstep(0.88, 0.98, vBright);
+    float core = masks.r * vBright;
+    float glow = masks.g * mix(0.05, 0.24, glint);
+    float rays = masks.b * glint * 0.72;
+    float alpha = max(core, max(glow, rays));
+    if (alpha < 0.03) discard;
     vec3 tint = mix(vec3(0.82, 0.88, 1.0), vec3(1.0, 0.94, 0.84), vTint);
-    gl_FragColor = vec4(tint, tex.a * vBright);
+    gl_FragColor = vec4(mix(tint, vec3(1.0), masks.r * 0.7), alpha);
   }
 `;
-const STARFIELD_UNIFORMS = { map: { value: DOT_TEXTURE } };
+const STARFIELD_UNIFORMS = { map: { value: STARFIELD_TEXTURE } };
 
 /**
  * 별이 드물게 흩뿌려진 배경 하늘. 우주 그룹에 같이 속해서 드래그하면 별들과 함께 돈다.
