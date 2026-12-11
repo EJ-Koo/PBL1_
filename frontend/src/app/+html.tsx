@@ -45,6 +45,9 @@ export default function RootHtml({ children }: PropsWithChildren) {
         <script type="module" src="/stardust-cursor-trail.js" />
         <ScrollViewStyleReset />
         <style>{`
+          /* Keep translated screens and modal layers inside the web viewport. */
+          html { overflow: hidden; }
+          #root, div[aria-modal="true"] { overflow: hidden; overflow: clip; }
           [data-app-scroll-axis="vertical"] { scrollbar-gutter: stable; }
           [data-app-scroll-axis] { scrollbar-color: #aeb4c4 transparent; }
           [data-app-scroll-axis]::-webkit-scrollbar { width: 10px; height: 10px; }
