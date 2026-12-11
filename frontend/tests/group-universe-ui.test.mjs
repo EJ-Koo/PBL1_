@@ -70,10 +70,11 @@ test('shared chat preserves collapsed input-only design and invokes only the sup
   assert.notEqual(focused.props.style.borderColor,composer.props.style.borderColor);
 });
 
-function groupExperienceFixture(OS='web', clipboard) {
+function groupExperienceFixture(OS='web', clipboard, inviteCode='ABCD2345') {
   const layout=getResponsiveLayout(393,360,{top:24,left:0,right:0,bottom:0});
   const state=[], shared=[], notices=[];
   let cursor=0;
+  let refreshes=0;
   const {GroupExperience}=compile('../src/components/group-experience.tsx',name=>{
     const specific={
       react:{...uiRequire('react'),useMemo:fn=>fn(),useLayoutEffect(){},useState(initial){
@@ -92,13 +93,13 @@ function groupExperienceFixture(OS='web', clipboard) {
       '@/lib/group-topic-health':{groupTopicHealth:()=>({classified:1})},
       '@/lib/auth-session':{authSession:{getRevision:()=>1,getSnapshot:()=>({})}},
       '@/lib/notice':{showNotice:(...args)=>notices.push(args)},
-      '@/store/diary-context':{useDiary:()=>({})},
+      '@/store/diary-context':{useDiary:()=>({refreshGroups:async()=>{refreshes++;}})},
     };
     if(specific[name])return specific[name];
     try{return uiRequire(name);}catch{return new Proxy({},{get:(_,key)=>key});}
   },{navigator:{clipboard}});
-  const props={group:{id:'group',name:'Group',invite_code:'ABCD2345',members:[]},entries:[{id:'diary'}],loading:false};
-  return {shared,notices,screen(selected){cursor=0;return nodes(GroupExperience({...props,selection:{id:selected,onChange(){}}}));}};
+  const props={group:{id:'group',name:'Group',invite_code:inviteCode,members:[]},entries:[{id:'diary'}],loading:false};
+  return {shared,notices,get refreshes(){return refreshes;},screen(selected){cursor=0;return nodes(GroupExperience({...props,selection:{id:selected,onChange(){}}}));}};
 }
 
 test('an open group diary hides the chat composer and gives the diary more space',()=>{
@@ -135,6 +136,26 @@ test('group invites copy on web, fall back to the address, and use native sharin
   const ios=groupExperienceFixture('ios');
   await pressInvite(ios);
   assert.equal(ios.shared[0].url,url);
+});
+
+test('the group invite action remains available with a longer or temporarily missing code',async()=>{
+  const copied=[];
+  const clipboard={async writeText(value){copied.push(value);}};
+  const showMembers=fixture=>{
+    fixture.screen(null).find(node=>node.type==='GroupUniverseHeader').props.onMembers();
+    return fixture.screen(null).find(node=>node.type==='GroupMembersPanel').props;
+  };
+  const longerCode='LEGACY123456';
+  const longer=groupExperienceFixture('web',clipboard,longerCode);
+  await showMembers(longer).onShareInvite();
+  assert.deepEqual(copied,[groupInvite.groupInviteUrl(longerCode)]);
+  const missing=groupExperienceFixture('web',clipboard,null);
+  const props=showMembers(missing);
+  assert.equal(props.code,'—');
+  await props.onShareInvite();
+  assert.equal(missing.refreshes,1);
+  assert.match(missing.notices[0][1],/초대 코드를 불러오지 못했어요/);
+  assert.equal(copied.length,1);
 });
 
 test('the group quest drawer leaves room at the bottom of compact and wide screens',()=>{
@@ -175,6 +196,8 @@ test('an invitation routes through login and returns to the group tab with the s
   assert.equal(code,'ABCD2345');
   assert.equal(groupInvite.groupInviteCode(['ABCD2345','EFGH6789']),null);
   assert.equal(groupInvite.groupInviteCode('ABCD<script>'),null);
+  assert.equal(groupInvite.groupInviteCode('a'.repeat(32)),'A'.repeat(32));
+  assert.equal(groupInvite.groupInviteCode('a'.repeat(33)),null);
   const routes=[];
   let page=[], authenticated=false;
   const {SessionGuard}=compile('../src/components/session-guard.tsx',name=>{

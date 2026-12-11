@@ -1,6 +1,7 @@
 import { MotionModal, MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View, UIThemePath as Path } from '@/components/ui-themed';
 import { useLanguage } from '@/lib/language';
+import { GROUP_INVITE_CODE_MAX_LENGTH } from '@/lib/group-invite';
 import { ScrollView } from '@/components/app-scroll-view';
 import { KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg from 'react-native-svg';
@@ -29,7 +30,7 @@ export function JoinGroupDialog({ visible, code, joining, onChangeCode, onClose,
               <Path d="M14 1H486L499 14V44L486 57H14L1 44V14Z M5 18V14L17 5 M479 53H486L495 44" fill="#14161d" stroke="#d6d9e2" strokeWidth={1} />
             </Svg></View>
             <TextInput testID="join-code" accessibilityLabel={t("그룹 참여 코드")} value={code} onChangeText={text => onChangeCode(text.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-              placeholder={t("방 ID 입력")} placeholderTextColor="#858b99" maxLength={8} autoCapitalize="characters" autoCorrect={false} editable={!joining}
+              placeholder={t("방 ID 입력")} placeholderTextColor="#858b99" maxLength={GROUP_INVITE_CODE_MAX_LENGTH} autoCapitalize="characters" autoCorrect={false} editable={!joining}
               onSubmitEditing={onJoin} returnKeyType="go" style={{ position: 'relative', zIndex: 1, width: '100%', minWidth: 0, backgroundColor: 'transparent', color: '#fff', fontSize: 22, letterSpacing: 3, padding: 0, height: '100%' }} />
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>

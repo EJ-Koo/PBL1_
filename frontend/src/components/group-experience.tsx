@@ -49,9 +49,15 @@ type Props = {
 
 export function GroupExperience({ group, entries, loading, error, onReload, onBack, onLeave, leaving, selection, initialChat = false }: Props) {
   const { t } = useLanguage();
+  const { accessToken, refreshGroups } = useDiary();
   const inviteCode = groupInviteCode(group.invite_code);
-  const shareInvite = async (code: string) => {
-    const url = groupInviteUrl(code);
+  const shareInvite = async () => {
+    if (!inviteCode) {
+      void refreshGroups();
+      showNotice(t('그룹 초대'), t('초대 코드를 불러오지 못했어요. 잠시 후 다시 눌러주세요.'));
+      return;
+    }
+    const url = groupInviteUrl(inviteCode);
     if (Platform.OS === 'web') {
       try {
         await navigator.clipboard.writeText(url);
@@ -68,7 +74,6 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       showNotice(t('초대 링크 보내기'), t('공유 화면을 열지 못했어요. 다시 시도해주세요.'));
     }
   };
-  const { accessToken } = useDiary();
   const revision = authSession.getRevision();
   const pushUser = authSession.getSnapshot().session?.user_id;
   const { width, height } = useWindowDimensions();
@@ -324,8 +329,8 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
     {panel === 'members' && <>
       <Pressable style={styles.backdrop} accessibilityRole="button" accessibilityLabel={t('그룹 패널 닫기')} onPress={() => setPanel(null)} />
       <GroupMembersPanel left={layout.chromeLeft+layout.chromeWidth-panelWidth-10*s} top={panelTop}
-        width={panelWidth} height={panelHeight} scale={s} code={group.invite_code} members={members} error={socialError} onRetry={()=>{refresh();onReload();}}
-        onShareInvite={inviteCode ? () => shareInvite(inviteCode) : undefined}
+        width={panelWidth} height={panelHeight} scale={s} code={inviteCode ?? '—'} members={members} error={socialError} onRetry={()=>{refresh();onReload();}}
+        onShareInvite={shareInvite}
         onReadMember={changeMember} recordsUnavailable={authorInfoMissing} currentUserId={pushUser} onPokeMember={member=>{void poke(member);}} pokeBusy={poking!==null}>
             <View style={styles.panelActions}>
               <SpaceButton label={t(pushBusy ? '연결 중…' : pushEnabled ? '그룹 알림 끄기' : '그룹 알림 받기')}

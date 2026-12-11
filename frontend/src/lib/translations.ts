@@ -175,6 +175,8 @@ export const ENGLISH: Readonly<Record<string, string>> = {
   "코드: {code}": "Code: {code}",
   "초대 링크 복사": "Copy invite link",
   "초대 링크 보내기": "Share invite link",
+  "그룹 초대": "Group invite",
+  "초대 코드를 불러오지 못했어요. 잠시 후 다시 눌러주세요.": "Could not load the invite code. Try again shortly.",
   "초대 링크를 복사했어요.": "Invite link copied.",
   "아래 링크를 직접 복사해주세요.": "Copy the link below.",
   "오늘의 별일에서 {name} 그룹에 초대했어요.": "You're invited to the {name} group on Star2day.",
