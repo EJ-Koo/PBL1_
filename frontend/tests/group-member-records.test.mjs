@@ -6,6 +6,7 @@ import ts from 'typescript';
 import {groupStarAuthor,groupMemberEntries,memberUnreadIds} from '../src/lib/group-member-records.ts';
 import {allTopicStatus,groupTopicStatuses,selectMembers} from '../src/lib/constellation.ts';
 import {groupTopicHealth} from '../src/lib/group-topic-health.ts';
+import * as groupInvite from '../src/lib/group-invite.ts';
 
 const jsx=(type,props)=>({type,props:props??{}});
 function compile(path,require){const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require});return exports;}
@@ -51,6 +52,7 @@ function fixture(width=1440,oldServer=false,missingTopic=false){
     if(name==='@/lib/group-member-records')return {groupMemberEntries,memberUnreadIds};
     if(name==='@/lib/group-topic-health')return {groupTopicHealth};
     if(name==='@/lib/group-universe-layout')return {groupUniverseLayout};
+    if(name==='@/lib/group-invite')return groupInvite;
     if(name==='@/lib/constellation')return {TOPIC_CONCEPTS:{travel:{color:'#fff'}}};
     if(name==='@/hooks/use-group-social')return {useGroupSocial:()=>({data:{members,unread_diary_ids:entries.map(e=>e.id),diary_ids:entries.map(e=>e.id)},refresh(){},forgetUnread(){}})};
     if(name==='@/hooks/use-font-scale')return {useFontScale:()=>1};

@@ -3,13 +3,14 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import * as groupInvite from '../src/lib/group-invite.ts';
 
 const jsx=(type,props)=>({type,props:props??{}});
-function compile(path,require){
+function compile(path,require,globals={}){
   const exports={};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{
     compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX},
-  }).outputText,{exports,require});return exports;
+  }).outputText,{exports,require,...globals});return exports;
 }
 const pureRequire=name=>{throw Error(`Unexpected runtime service: ${name}`);};
 const {getResponsiveLayout}=compile('../src/lib/responsive-layout.ts',pureRequire);
@@ -69,26 +70,39 @@ test('shared chat preserves collapsed input-only design and invokes only the sup
   assert.notEqual(focused.props.style.borderColor,composer.props.style.borderColor);
 });
 
-test('an open group diary hides the chat composer and gives the diary more space',()=>{
+function groupExperienceFixture(OS='web', clipboard) {
   const layout=getResponsiveLayout(393,360,{top:24,left:0,right:0,bottom:0});
+  const state=[], shared=[], notices=[];
+  let cursor=0;
   const {GroupExperience}=compile('../src/components/group-experience.tsx',name=>{
     const specific={
-      react:{...uiRequire('react'),useMemo:fn=>fn(),useLayoutEffect(){}},
-      'react-native':{...uiRequire('react-native'),useWindowDimensions:()=>({width:393,height:360})},
+      react:{...uiRequire('react'),useMemo:fn=>fn(),useLayoutEffect(){},useState(initial){
+        const index=cursor++;
+        if (!(index in state)) state[index]=initial;
+        return [state[index], next=>{state[index]=typeof next==='function' ? next(state[index]) : next;}];
+      }},
+      'react-native':{...uiRequire('react-native'),Platform:{OS},useWindowDimensions:()=>({width:393,height:360}),
+        Share:{share:async content=>shared.push(content)}},
       '@/hooks/use-responsive-layout':{useResponsiveLayout:()=>layout},
       '@/hooks/use-group-social':{useGroupSocial:()=>({})},
-      '@/hooks/use-group-constellation':{useGroupConstellation:()=>({enabled:false})},
+      '@/hooks/use-group-constellation':{useGroupConstellation:()=>({enabled:false,setEnabled(){}})},
       '@/lib/group-member-records':{groupMemberEntries:entries=>entries,memberUnreadIds:()=>[]},
       '@/lib/group-universe-layout':{groupUniverseLayout},
+      '@/lib/group-invite':groupInvite,
       '@/lib/group-topic-health':{groupTopicHealth:()=>({classified:1})},
       '@/lib/auth-session':{authSession:{getRevision:()=>1,getSnapshot:()=>({})}},
+      '@/lib/notice':{showNotice:(...args)=>notices.push(args)},
       '@/store/diary-context':{useDiary:()=>({})},
     };
     if(specific[name])return specific[name];
     try{return uiRequire(name);}catch{return new Proxy({},{get:(_,key)=>key});}
-  });
-  const props={group:{id:'group',name:'Group',members:[]},entries:[{id:'diary'}],loading:false};
-  const screen=selected=>nodes(GroupExperience({...props,selection:{id:selected,onChange(){}}}));
+  },{navigator:{clipboard}});
+  const props={group:{id:'group',name:'Group',invite_code:'ABCD2345',members:[]},entries:[{id:'diary'}],loading:false};
+  return {shared,notices,screen(selected){cursor=0;return nodes(GroupExperience({...props,selection:{id:selected,onChange(){}}}));}};
+}
+
+test('an open group diary hides the chat composer and gives the diary more space',()=>{
+  const {screen}=groupExperienceFixture();
   const browse=screen(null),read=screen('diary');
   const chat=tree=>tree.find(node=>node.type==='GroupChatDock');
   const popupBottom=tree=>tree.find(node=>node.type==='DiaryUniverse').props.popupInsets.bottom;
@@ -99,6 +113,28 @@ test('an open group diary hides the chat composer and gives the diary more space
   assert.ok(browse.some(node=>node.type==='ConstellationModeToggle'));
   assert.ok(!read.some(node=>node.type==='ConstellationModeToggle'));
   assert.equal(chat(screen(null)).props.visible,true);
+});
+
+test('group invites copy on web, fall back to the address, and use native sharing on phones',async()=>{
+  const url='https://star2day.com/?invite=ABCD2345';
+  const pressInvite=async fixture=>{
+    fixture.screen(null).find(node=>node.type==='GroupUniverseHeader').props.onMembers();
+    await fixture.screen(null).find(node=>node.type==='GroupMembersPanel').props.onShareInvite();
+  };
+  const copied=[];
+  const web=groupExperienceFixture('web',{async writeText(value){copied.push(value);}});
+  await pressInvite(web);
+  assert.deepEqual(copied,[url]);
+  assert.equal(web.shared.length,0);
+  const denied=groupExperienceFixture('web',{async writeText(){throw new Error('permission denied');}});
+  await pressInvite(denied);
+  assert.ok(denied.notices[0][1].endsWith(url));
+  const android=groupExperienceFixture('android');
+  await pressInvite(android);
+  assert.ok(android.shared[0].message.endsWith(url));
+  const ios=groupExperienceFixture('ios');
+  await pressInvite(ios);
+  assert.equal(ios.shared[0].url,url);
 });
 
 test('the group quest drawer leaves room at the bottom of compact and wide screens',()=>{
@@ -117,6 +153,44 @@ test('members use the same panel frame, code, avatars and geometry without any s
   const all=nodes(tree);assert.ok(all.some(node=>node.type==='GroupPanelFrame'));
   assert.ok(all.some(node=>node.type==='Avatar'));
   assert.ok(all.some(node=>node.props.children==='코드: TUTORIAL'));
+  assert.ok(!all.some(node=>node.props.testID==='group-invite-share'));
+});
+
+test('the members panel labels the invite action for the current platform',()=>{
+  for(const [OS, label] of [['web','초대 링크 복사'],['android','초대 링크 보내기'],['ios','초대 링크 보내기']]) {
+    const {GroupMembersPanel:Panel}=compile('../src/components/ui/group-universe-panels.tsx',name=>name==='react-native' ? {...uiRequire(name),Platform:{OS}} : uiRequire(name));
+    let shared=0;
+    const tree=Panel({left:0,top:0,width:236,height:440,scale:1,code:'ABCD2345',members:[],onShareInvite:()=>shared++});
+    const button=nodes(tree).find(node=>node.props.testID==='group-invite-share');
+    assert.equal(button.props.children.props.children,label);
+    button.props.onPress();
+    assert.equal(shared,1);
+  }
+});
+
+test('an invitation routes through login and returns to the group tab with the same code',()=>{
+  const url=new URL(groupInvite.groupInviteUrl('ABCD2345'));
+  assert.equal(url.origin,'https://star2day.com');
+  const code=groupInvite.groupInviteCode(url.searchParams.get('invite'));
+  assert.equal(code,'ABCD2345');
+  assert.equal(groupInvite.groupInviteCode(['ABCD2345','EFGH6789']),null);
+  assert.equal(groupInvite.groupInviteCode('ABCD<script>'),null);
+  const routes=[];
+  let page=[], authenticated=false;
+  const {SessionGuard}=compile('../src/components/session-guard.tsx',name=>{
+    if(name==='expo-router')return {router:{replace:href=>routes.push(href)},useSegments:()=>page,
+      useGlobalSearchParams:()=>({invite:'abcd2345'}),useRootNavigationState:()=>({key:'root'})};
+    if(name==='react')return {useEffect:effect=>effect()};
+    if(name==='@/lib/group-invite')return groupInvite;
+    if(name==='@/store/diary-context')return {useDiary:()=>({isLoggedIn:authenticated})};
+    return uiRequire(name);
+  });
+  SessionGuard();
+  assert.equal(routes[0].pathname,'/login');
+  assert.equal(routes[0].params.invite,code);
+  page=['login']; authenticated=true;
+  SessionGuard();
+  assert.deepEqual(routes[1],{pathname:'/',params:{tab:'group',invite:code}});
 });
 
 test('each member record action carries the stable user id and old-server failures disable it',()=>{

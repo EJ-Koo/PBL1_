@@ -1,7 +1,7 @@
 import { MotionLayer, MotionSurface } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import type {ReactNode} from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import {ScrollView} from '@/components/app-scroll-view';
 import {Text} from '@/components/app-text';
 import {DesignFonts} from '@/constants/ui-design';
@@ -9,19 +9,23 @@ import {useLanguage} from '@/lib/language';
 import {Avatar} from './group-profile-control';
 import {GroupChatChevron,GroupPanelFrame} from './group-universe-decoration';
 
-export function GroupMembersPanel({left,top,width,height,scale:s,code,members,error,onRetry,children,onReadMember,recordsUnavailable=false,onPokeMember,currentUserId,pokeBusy=false}: {
+export function GroupMembersPanel({left,top,width,height,scale:s,code,members,error,onRetry,children,onReadMember,recordsUnavailable=false,onPokeMember,currentUserId,pokeBusy=false,onShareInvite}: {
   left:number;top:number;width:number;height:number;scale:number;code:string;
   members:{user_id:string;nickname:string;bio:string;avatar_url:string|null}[];
   error?:string|null;onRetry?:()=>void;children?:ReactNode;
   pokeBusy?:boolean;currentUserId?:string;onPokeMember?:(member:{user_id:string;nickname:string})=>void;
   onReadMember?:(member:{user_id:string;nickname:string})=>void;recordsUnavailable?:boolean;
+  onShareInvite?:()=>void;
 }) {
   const {t}=useLanguage();
   return <MotionSurface motion="right" accessibilityViewIsModal testID="group-members-panel" style={{position:'absolute',zIndex:6,left,top,width,height}}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}><GroupPanelFrame/></View>
     <View style={{flex:1,paddingHorizontal:20*s,paddingTop:18*s,paddingBottom:12*s}}>
-      <View style={{alignItems:'center',borderBottomWidth:1,borderColor:'#ffffff60',paddingBottom:13*s}}>
+      <View style={{alignItems:'center',borderBottomWidth:1,borderColor:'#ffffff60',paddingBottom:13*s,gap:8}}>
         <Text selectable accessibilityLabel={t('방 코드')} style={{color:'#fff',fontFamily:DesignFonts.regular,textAlign:'center',fontSize:15*s}}>{t('코드: {code}',{code})}</Text>
+        {onShareInvite && <Pressable testID="group-invite-share" accessibilityRole="button" onPress={onShareInvite} style={styles.inviteButton}>
+          <Text style={styles.memberRecordsText}>{t(Platform.OS === 'web' ? '초대 링크 복사' : '초대 링크 보내기')}</Text>
+        </Pressable>}
       </View>
       <ScrollView testID="group-members-scroll" keyboardShouldPersistTaps="handled" style={{flex:1,minHeight:0}}
         contentContainerStyle={{paddingBottom:12*s}}>
@@ -53,6 +57,10 @@ export function GroupMembersPanel({left,top,width,height,scale:s,code,members,er
 }
 
 const styles = StyleSheet.create({
+  inviteButton: {
+    alignSelf: 'stretch', minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 6,
+    borderWidth: 1, borderColor: '#ffffff80', borderRadius: 6,
+  },
   memberRecords: {
     flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 5,
     borderWidth: 1, borderColor: '#ffffff80', borderRadius: 6,

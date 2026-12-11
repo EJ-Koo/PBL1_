@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import * as otp from '../src/lib/signup-otp.ts';
+import * as groupInvite from '../src/lib/group-invite.ts';
 const jsx=(type,props)=>({type,props});
 function load(file,require,extra={}) {
   const exports={};vm.runInNewContext(ts.transpileModule(readFileSync(new URL(file,import.meta.url),'utf8'),{
@@ -66,14 +67,14 @@ test('OTP network errors, validation failures and upstream rate limits use Korea
   await assert.rejects(invalid.api.apiResendSignup('test@example.com'),/6자리/);
 });
 
-function signupFixture(signupResult={ok:true,emailConfirmationRequired:true}) {
+function signupFixture(signupResult={ok:true,emailConfirmationRequired:true}, params={}) {
   const slots=[], notices=[], sent=[], routes=[];
   let cursor=0, otpState={...initial,code:'',phase:'email',email:''};
   const react={useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return [slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value;}];},useRef(initial){const i=cursor++;return slots[i]??(slots[i]={current:initial});}};
   const {default:Signup}=load('../src/app/signup.tsx',name=>{
     if(name==='react')return react;
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx};
-    if(name==='expo-router')return {router:{replace:route=>routes.push(route),setParams(){}},useLocalSearchParams:()=>({})};
+    if(name==='expo-router')return {router:{replace:route=>routes.push(route),setParams(){}},useLocalSearchParams:()=>params};
     if(name==='react-native')return {Image:'Image',KeyboardAvoidingView:'KeyboardAvoidingView',Platform:{OS:'web'},StyleSheet:{create:x=>x,absoluteFill:{}}};
     if(name==='react-native-safe-area-context')return {useSafeAreaInsets:()=>({top:0,bottom:0})};
     if(name==='react-native-svg')return {__esModule:true,default:'Svg',Path:'Path'};
@@ -89,6 +90,7 @@ function signupFixture(signupResult={ok:true,emailConfirmationRequired:true}) {
     if(name==='@/components/signup-otp-form')return {SignupOtpForm:'SignupOtpForm'};
     if(name==='@/hooks/use-signup-otp')return {useSignupOtp:()=>({state:otpState,controller:{async sent(email){sent.push(email);otpState={...otpState,email,phase:'code'};}}})};
     if(name==='@/lib/notice')return {showNotice:(...args)=>notices.push(args)};
+    if(name==='@/lib/group-invite')return groupInvite;
     if(name==='@/store/diary-context')return {useDiary:()=>({signup:async()=>signupResult})};
     if(name.endsWith('login-space-v1.png'))return {};
     throw Error(name);
@@ -107,5 +109,13 @@ test('signup with immediate session keeps existing automatic-login path',async()
   const f=signupFixture({ok:true,emailConfirmationRequired:false});let nodes=f.render();
   for(const [id,value] of [['signup-email','test@example.com'],['signup-password','example-pass'],['signup-confirm','example-pass']])nodes.find(n=>n.props?.testID===id).props.onChangeText(value);
   await f.render().find(n=>n.props?.accessibilityLabel==='회원가입').props.onPress();assert.deepEqual(f.routes,['/']);assert.deepEqual(f.sent,[]);
+});
+
+test('signup preserves the group invite when it opens a session',async()=>{
+  const f=signupFixture({ok:true,emailConfirmationRequired:false},{invite:'ABCD2345'});
+  const nodes=f.render();
+  for(const [id,value] of [['signup-email','test@example.com'],['signup-password','example-pass'],['signup-confirm','example-pass']])nodes.find(n=>n.props?.testID===id).props.onChangeText(value);
+  await f.render().find(n=>n.props?.accessibilityLabel==='회원가입').props.onPress();
+  assert.deepEqual(f.routes,[{pathname:'/',params:{tab:'group',invite:'ABCD2345'}}]);
 });
 

@@ -12,13 +12,16 @@ import Svg, { Path } from 'react-native-svg';
 import { AuthIcon } from '@/components/ui/auth-decoration';
 import { LoginFocusReset } from '@/components/ui/login-focus-reset';
 import { SpaceDialogFrame } from '@/components/ui/space-dialog';
+import { groupInviteCode, groupInviteHome } from '@/lib/group-invite';
 import { showNotice } from '@/lib/notice';
 import { useDiary } from '@/store/diary-context';
 
 export default function SignupScreen() {
   const { signup } = useDiary();
-  const { verify } = useLocalSearchParams<{ verify?: string }>();
+  const { verify, invite } = useLocalSearchParams<{ verify?: string; invite?: string }>();
+  const routeInviteCode = groupInviteCode(invite);
   const { state: otp, controller } = useSignupOtp();
+  const inviteCode = routeInviteCode ?? groupInviteCode(otp.inviteCode);
   const otpMode = verify === '1' || otp.phase === 'code';
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
@@ -35,6 +38,11 @@ export default function SignupScreen() {
     void controller.changeEmail();
     setEmail(otp.email);
     router.setParams({ verify: undefined });
+  };
+  const verifySignup = async () => {
+    // The session guard can redirect as soon as verification establishes a session.
+    if (inviteCode && !routeInviteCode) router.setParams({ invite: inviteCode });
+    if (await controller.verify()) router.replace(groupInviteHome(inviteCode));
   };
   const handleSignup = async () => {
     if (lock.current) return;
@@ -53,8 +61,8 @@ export default function SignupScreen() {
       if (!result.ok) { showNotice('회원가입 실패', result.error); return; }
       if (result.emailConfirmationRequired) {
         setPassword(''); setConfirmPassword('');
-        await controller.sent(email.trim());
-      } else router.replace('/');
+        await controller.sent(email.trim(), routeInviteCode ?? undefined);
+      } else router.replace(groupInviteHome(routeInviteCode));
     } catch { showNotice('회원가입 실패', '잠시 후 다시 시도해주세요.'); }
     finally { lock.current = false; setIsSubmitting(false); }
   };
@@ -82,8 +90,9 @@ export default function SignupScreen() {
             <SpaceDialogFrame footer ornament={!otpMode} />
             {otp.restoring ? <Text style={{ color: '#d1d3de' }}>인증 정보 확인 중…</Text> : otpMode ? <SignupOtpForm
               state={otp} onCode={controller.setCode} onEmail={controller.setEmail}
-              onResume={controller.resume} onResend={() => void controller.resend()}
-              onVerify={() => { void controller.verify().then(ok => { if (ok) router.replace('/'); }); }}
+              onResume={() => controller.resume(routeInviteCode ?? undefined)}
+              onResend={() => void controller.resend(inviteCode ?? undefined)}
+              onVerify={() => void verifySignup()}
             /> : <>
             <UIThemeView style={styles.field}><AuthIcon kind="email" />
               <TextInput testID="signup-email" accessibilityLabel="가입 이메일" placeholder="이메일" placeholderTextColor="#9095a4" style={styles.input}
@@ -112,7 +121,7 @@ export default function SignupScreen() {
             </>}
             <LegalLinks />
             <UIThemeView style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, flexWrap: 'wrap', marginTop: 10 }}>
-              <Text style={{ color: '#b7bdcb', fontSize: 12 }}>이미 계정이 있으신가요?</Text><UIThemePressable accessibilityRole="link" accessibilityLabel="로그인으로 이동" hitSlop={8} onPress={() => router.replace('/login')}><Text style={{ color: '#f2f3f8', fontSize: 12, textDecorationLine: 'underline' }}>로그인</Text></UIThemePressable>
+              <Text style={{ color: '#b7bdcb', fontSize: 12 }}>이미 계정이 있으신가요?</Text><UIThemePressable accessibilityRole="link" accessibilityLabel="로그인으로 이동" hitSlop={8} onPress={() => router.replace(inviteCode ? { pathname: '/login', params: { invite: inviteCode } } : '/login')}><Text style={{ color: '#f2f3f8', fontSize: 12, textDecorationLine: 'underline' }}>로그인</Text></UIThemePressable>
             </UIThemeView>
           </UIThemeView>
         </UIThemeView>

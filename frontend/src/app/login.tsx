@@ -3,18 +3,21 @@ import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
 import { useRef, useState } from 'react';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Image, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LoginFocusReset } from '@/components/ui/login-focus-reset';
 import { GoogleAuthButton } from '@/components/google-auth-button';
 import { AuthFieldFrame, AuthIcon, AuthLogoFrame, AuthPanelFrame, AuthScreenChrome } from '@/components/ui/auth-decoration';
 import { DesignFonts } from '@/constants/ui-design';
+import { groupInviteCode, groupInviteHome } from '@/lib/group-invite';
 import { showNotice } from '@/lib/notice';
 import { useDiary } from '@/store/diary-context';
 
 export default function LoginScreen() {
   const { login } = useDiary();
+  const { invite } = useLocalSearchParams<{ invite?: string }>();
+  const inviteCode = groupInviteCode(invite);
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,6 +25,15 @@ export default function LoginScreen() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const passwordRef = useRef<TextInput>(null);
   const loginLock = useRef(false);
+  const openSignup = (verify?: '1') => {
+    if (inviteCode) {
+      router.replace({ pathname: '/signup', params: { invite: inviteCode, ...(verify ? { verify } : {}) } });
+    } else if (verify) {
+      router.push({ pathname: '/signup', params: { verify } });
+    } else {
+      router.push('/signup');
+    }
+  };
   const handleLogin = async () => {
     if (loginLock.current) return;
     if (!email.trim() || !password) {
@@ -32,7 +44,7 @@ export default function LoginScreen() {
     setIsLoggingIn(true);
     try {
       const result = await login(email.trim(), password);
-      if (result.ok) router.replace('/');
+      if (result.ok) router.replace(groupInviteHome(inviteCode));
       else showNotice('로그인 실패', result.error);
     } catch {
       showNotice('로그인 실패', '잠시 후 다시 시도해주세요.');
@@ -82,15 +94,15 @@ export default function LoginScreen() {
               <Text style={styles.loginButtonText}>{isLoggingIn ? '로그인 중…' : '로그인'}</Text>
               <Text style={styles.loginArrow}>»</Text>
             </UIThemePressable>
-            <GoogleAuthButton variant="space" />
+            <GoogleAuthButton variant="space" inviteCode={inviteCode} />
           </UIThemeView>
-          <UIThemePressable accessibilityRole="link" disabled={isLoggingIn} onPress={() => router.push({ pathname: '/signup', params: { verify: '1' } })} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <UIThemePressable accessibilityRole="link" disabled={isLoggingIn} onPress={() => openSignup('1')} style={{ minHeight: 44, justifyContent: 'center' }}>
             <Text style={styles.signupLink}>이메일 인증 계속하기</Text>
           </UIThemePressable>
           <LegalLinks />
           <UIThemeView style={styles.signupRow}>
             <Text style={styles.signupPrompt}>계정이 없으신가요?</Text>
-            <UIThemePressable accessibilityRole="link" onPress={() => router.push('/signup')} hitSlop={8}>
+            <UIThemePressable accessibilityRole="link" onPress={() => openSignup()} hitSlop={8}>
               <Text style={styles.signupLink}>회원가입</Text>
             </UIThemePressable>
           </UIThemeView>

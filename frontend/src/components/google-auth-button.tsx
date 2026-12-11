@@ -8,6 +8,7 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { AuthFieldFrame } from '@/components/ui/auth-decoration';
 
+import { groupInviteHome } from '@/lib/group-invite';
 import { showNotice } from '@/lib/notice';
 import { useDiary } from '@/store/diary-context';
 
@@ -27,9 +28,9 @@ const PLATFORM_CLIENT_ID = Platform.select({
   android: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
 });
 
-type Props = { variant?: 'default' | 'space' | 'rounded' };
+type Props = { variant?: 'default' | 'space' | 'rounded'; inviteCode?: string | null };
 
-export function GoogleAuthButton({ variant = 'default' }: Props) {
+export function GoogleAuthButton({ variant = 'default', inviteCode }: Props) {
   if (!PLATFORM_CLIENT_ID) {
     return (
       <UIThemePressable style={[styles.button, variant !== 'default' && styles.spaceButton, variant === 'rounded' && styles.roundedButton, styles.disabled]} disabled accessibilityState={{ disabled: true }}>
@@ -38,10 +39,10 @@ export function GoogleAuthButton({ variant = 'default' }: Props) {
       </UIThemePressable>
     );
   }
-  return <GoogleAuthButtonInner variant={variant} />;
+  return <GoogleAuthButtonInner variant={variant} inviteCode={inviteCode} />;
 }
 
-function GoogleAuthButtonInner({ variant }: Props) {
+function GoogleAuthButtonInner({ variant, inviteCode = null }: Props) {
   const { loginWithGoogle } = useDiary();
   const [busy, setBusy] = useState(false);
   const [request, , promptAsync] = Google.useIdTokenAuthRequest({
@@ -61,7 +62,7 @@ function GoogleAuthButtonInner({ variant }: Props) {
         return;
       }
       const result = await loginWithGoogle(idToken);
-      if (result.ok) router.replace('/');
+      if (result.ok) router.replace(groupInviteHome(inviteCode));
       else showNotice('Google 로그인 실패', result.error);
     } finally {
       setBusy(false);

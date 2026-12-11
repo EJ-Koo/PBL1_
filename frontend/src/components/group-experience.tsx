@@ -1,7 +1,7 @@
 import { MotionLayer } from '@/components/ui/motion';
 import { UIThemePressable as Pressable, UIThemeView as View } from '@/components/ui-themed';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Platform, StyleSheet, useWindowDimensions } from 'react-native';
+import { BackHandler, Platform, Share, StyleSheet, useWindowDimensions } from 'react-native';
 
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text } from '@/components/app-text';
@@ -13,6 +13,7 @@ import { GroupMemberRecordsPanel } from '@/components/ui/group-member-records-pa
 import { groupMemberEntries, memberUnreadIds } from '@/lib/group-member-records';
 import { GroupUniverseHeader } from '@/components/ui/group-universe-header';
 import { groupUniverseLayout } from '@/lib/group-universe-layout';
+import { groupInviteCode, groupInviteUrl } from '@/lib/group-invite';
 import { SpaceButton } from '@/components/ui/space-ui';
 import { useGroupSocial } from '@/hooks/use-group-social';
 import { useGroupConstellation } from '@/hooks/use-group-constellation';
@@ -48,6 +49,25 @@ type Props = {
 
 export function GroupExperience({ group, entries, loading, error, onReload, onBack, onLeave, leaving, selection, initialChat = false }: Props) {
   const { t } = useLanguage();
+  const inviteCode = groupInviteCode(group.invite_code);
+  const shareInvite = async (code: string) => {
+    const url = groupInviteUrl(code);
+    if (Platform.OS === 'web') {
+      try {
+        await navigator.clipboard.writeText(url);
+        showNotice(t('초대 링크 복사'), t('초대 링크를 복사했어요.'));
+      } catch {
+        showNotice(t('초대 링크 복사'), `${t('아래 링크를 직접 복사해주세요.')}\n${url}`);
+      }
+      return;
+    }
+    try {
+      const message = t('오늘의 별일에서 {name} 그룹에 초대했어요.', { name: group.name });
+      await Share.share(Platform.OS === 'ios' ? { message, url } : { message: `${message}\n${url}` });
+    } catch {
+      showNotice(t('초대 링크 보내기'), t('공유 화면을 열지 못했어요. 다시 시도해주세요.'));
+    }
+  };
   const { accessToken } = useDiary();
   const revision = authSession.getRevision();
   const pushUser = authSession.getSnapshot().session?.user_id;
@@ -305,6 +325,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       <Pressable style={styles.backdrop} accessibilityRole="button" accessibilityLabel={t('그룹 패널 닫기')} onPress={() => setPanel(null)} />
       <GroupMembersPanel left={layout.chromeLeft+layout.chromeWidth-panelWidth-10*s} top={panelTop}
         width={panelWidth} height={panelHeight} scale={s} code={group.invite_code} members={members} error={socialError} onRetry={()=>{refresh();onReload();}}
+        onShareInvite={inviteCode ? () => shareInvite(inviteCode) : undefined}
         onReadMember={changeMember} recordsUnavailable={authorInfoMissing} currentUserId={pushUser} onPokeMember={member=>{void poke(member);}} pokeBusy={poking!==null}>
             <View style={styles.panelActions}>
               <SpaceButton label={t(pushBusy ? '연결 중…' : pushEnabled ? '그룹 알림 끄기' : '그룹 알림 받기')}

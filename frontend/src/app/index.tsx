@@ -71,6 +71,7 @@ import {
 import { reduceHomeOverlay } from '@/lib/home-overlay';
 import { equippedCursor } from '@/lib/cursor-items';
 import { homeTabFromParams, homeTabHref } from '@/lib/home-route';
+import { groupInviteCode } from '@/lib/group-invite';
 import type { DiaryTopic } from '@/lib/special-planet';
 import { getRotateSensitivity, loadSettings, setRotateSensitivity } from '@/lib/settings';
 import { useDiary } from '@/store/diary-context';
@@ -101,8 +102,8 @@ export default function HomeScreen() {
   const constellationToggleBottom = responsive.navBottom + responsive.navHeight + 12 * rScale;
   const constellationPanelBottom = constellationToggleBottom + constellationToggleHeight + 10 * rScale;
 
-  const { tab: routeTab, groupId: routeGroupId, diaryId: routeDiaryId, chat: routeChat, groupListEntry } = useLocalSearchParams<{
-    tab?: string; groupId?: string; diaryId?: string; chat?: string; groupListEntry?: string;
+  const { tab: routeTab, groupId: routeGroupId, diaryId: routeDiaryId, chat: routeChat, groupListEntry, invite: routeInvite } = useLocalSearchParams<{
+    tab?: string; groupId?: string; diaryId?: string; chat?: string; groupListEntry?: string; invite?: string;
   }>();
   const [screen, setScreen] = useState<Screen>(homeTabFromParams({tab:routeTab,groupId:routeGroupId}));
   const groupPreviews = useGroupPreviews(groups, screen === 'group' && isLoggedIn);
@@ -362,6 +363,17 @@ export default function HomeScreen() {
       setSharedDiaryId(null);
     }
   }, [routeGroupId,routeDiaryId,routeTab]));
+
+  useFocusEffect(useCallback(() => {
+    const code = groupInviteCode(routeInvite);
+    if (!code || !isLoggedIn || isRestoring || dataLoading) return;
+    setScreen('group');
+    setActiveGroupId(null);
+    setSharedDiaryId(null);
+    setJoinCode(code);
+    setJoinVisible(true);
+    navigation.dispatch(CommonActions.replaceParams({ tab: 'group' }));
+  }, [routeInvite, isLoggedIn, isRestoring, dataLoading, navigation]));
 
   useEffect(() => {
     const pending = pendingHomeHighlight;

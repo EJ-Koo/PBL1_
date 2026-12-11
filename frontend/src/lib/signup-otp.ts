@@ -1,9 +1,9 @@
-// Only email and deadlines are persisted. Never persist passwords or OTP values.
+// Store only the email, deadlines and any group invitation. Passwords and OTP values stay out of storage.
 export const SIGNUP_OTP_KEY = 'star2day.signup-pending.v1';
 export const OTP_SECONDS = 600;
 export const RESEND_SECONDS = 60;
 export type SignupTokens = { access_token: string; refresh_token: string; user_id: string };
-export type PendingSignup = { email: string; expiresAt: number; resendAt: number };
+export type PendingSignup = { email: string; expiresAt: number; resendAt: number; inviteCode?: string };
 export type OtpState = PendingSignup & {
   code: string; phase: 'email' | 'code'; restoring: boolean;
   busy: 'verify' | 'resend' | null; error: string; notice: string; now: number;
@@ -39,9 +39,9 @@ export function createSignupOtp(deps: Dependencies) {
     catch { if (active) patch({ notice: '인증 진행 정보를 기기에 저장하지 못했어요. 화면을 닫았다면 로그인 화면의 ‘이메일 인증 계속하기’를 이용해주세요.' }); }
   };
   const current = (ticket: number) => active && ticket === generation;
-  const issue = async (email: string) => {
+  const issue = async (email: string, inviteCode?: string) => {
     const time = now();
-    const value = { email: email.trim(), expiresAt: time + OTP_SECONDS * 1000, resendAt: time + RESEND_SECONDS * 1000 };
+    const value = { email: email.trim(), expiresAt: time + OTP_SECONDS * 1000, resendAt: time + RESEND_SECONDS * 1000, inviteCode };
     patch({ ...value, phase: 'code', code: '', now: time, error: '', notice: '가입 신청이 가능한 주소라면 인증 메일이 발송돼요. 이미 인증한 계정은 로그인해주세요.' });
     await persist(value);
   };
@@ -60,7 +60,8 @@ export function createSignupOtp(deps: Dependencies) {
         if (validEmail(value.email ?? '') && Number.isFinite(value.expiresAt) && Number.isFinite(value.resendAt)
           && value.expiresAt > 0 && value.resendAt >= 0
           && value.expiresAt <= time + OTP_SECONDS * 1000 && value.resendAt <= time + RESEND_SECONDS * 1000) {
-          patch({ email: value.email, expiresAt: value.expiresAt, resendAt: value.resendAt, phase: 'code', code: '', now: time });
+          const inviteCode = typeof value.inviteCode === 'string' ? value.inviteCode : undefined;
+          patch({ email: value.email, expiresAt: value.expiresAt, resendAt: value.resendAt, inviteCode, phase: 'code', code: '', now: time });
         }
       } catch { if (current(ticket)) patch({ notice: '이전 인증 정보를 불러오지 못했어요. 이메일을 입력해 인증을 계속할 수 있어요.' }); }
       finally { if (current(ticket)) patch({ restoring: false }); }
@@ -69,16 +70,16 @@ export function createSignupOtp(deps: Dependencies) {
     tick() { patch({ now: now() }); },
     setCode(value: string) { if (!state.busy) patch({ code: otpInput(value), error: '' }); },
     setEmail(value: string) { if (!state.busy) patch({ email: value, error: '' }); },
-    async sent(email: string) { generation++; await issue(email); },
-    resume() {
+    async sent(email: string, inviteCode?: string) { generation++; await issue(email, inviteCode); },
+    resume(inviteCode?: string) {
       if (state.busy || state.restoring) return;
       if (!validEmail(state.email)) { patch({ error: '이메일 형식을 확인해주세요.' }); return; }
-      patch({ email: state.email.trim(), phase: 'code', code: '', error: '', now: now() });
+      patch({ email: state.email.trim(), inviteCode, phase: 'code', code: '', error: '', now: now() });
     },
     async changeEmail() {
       if (state.busy) return;
       generation++;
-      patch({ phase: 'email', code: '', expiresAt: 0, resendAt: 0, error: '', notice: '' });
+      patch({ phase: 'email', code: '', expiresAt: 0, resendAt: 0, inviteCode: undefined, error: '', notice: '' });
       await persist(null);
     },
     async verify(): Promise<boolean> {
@@ -101,7 +102,7 @@ export function createSignupOtp(deps: Dependencies) {
         return false;
       } finally { if (current(ticket)) patch({ busy: null }); }
     },
-    async resend(): Promise<boolean> {
+    async resend(inviteCode = state.inviteCode): Promise<boolean> {
       if (state.busy || state.restoring || state.phase !== 'code') return false;
       const remaining = secondsLeft(state.resendAt, now());
       if (remaining) { patch({ error: `${remaining}초 후에 다시 발송할 수 있어요.`, now: now() }); return false; }
@@ -110,14 +111,14 @@ export function createSignupOtp(deps: Dependencies) {
       try {
         await deps.resend(email);
         if (!current(ticket)) return false;
-        await issue(email);
+        await issue(email, inviteCode);
         return true;
       } catch (error) {
         if (current(ticket)) {
           const retry = Number((error as { retryAfter?: number })?.retryAfter);
           patch({ error: error instanceof Error ? error.message : '재발송하지 못했어요. 연결을 확인해주세요.' });
           if (Number.isFinite(retry) && retry > 0) {
-            const value = { email: state.email, expiresAt: state.expiresAt, resendAt: now() + Math.max(RESEND_SECONDS, retry) * 1000 };
+            const value = { email: state.email, expiresAt: state.expiresAt, resendAt: now() + Math.max(RESEND_SECONDS, retry) * 1000, inviteCode };
             patch(value); await persist(value);
           }
         }

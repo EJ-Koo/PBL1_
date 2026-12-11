@@ -28,6 +28,20 @@ test('signup starts 10 minute expiry and 60 second resend; persistence contains 
   const s=f.c.getSnapshot();assert.equal(secondsLeft(s.expiresAt,s.now),600);assert.equal(secondsLeft(s.resendAt,s.now),60);
   assert.deepEqual(Object.keys(JSON.parse(f.memory.get(SIGNUP_OTP_KEY))).sort(),['email','expiresAt','resendAt']);
 });
+test('a signup invitation survives OTP restoration and resend',async()=>{
+  const f=fixture();
+  await f.c.restore();
+  await f.c.sent(email,'ABCD2345');
+  f.advance(60000);
+  const restored=createSignupOtp(f.deps);
+  await restored.restore();
+  assert.equal(restored.getSnapshot().inviteCode,'ABCD2345');
+  assert.equal(await restored.resend(),true);
+  assert.equal(JSON.parse(f.memory.get(SIGNUP_OTP_KEY)).inviteCode,'ABCD2345');
+  await restored.changeEmail();
+  assert.equal(restored.getSnapshot().inviteCode,undefined);
+  assert.equal(f.memory.has(SIGNUP_OTP_KEY),false);
+});
 test('incomplete OTP and expired OTP never call verification',async()=>{
   const f=fixture();await f.c.restore();await f.c.sent(email);f.c.setCode('12345');assert.equal(await f.c.verify(),false);
   f.c.setCode('123456');f.advance(600000);assert.equal(await f.c.verify(),false);assert.equal(f.calls.length,0);

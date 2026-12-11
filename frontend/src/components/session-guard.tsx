@@ -1,7 +1,8 @@
 import { UIThemeView } from '@/components/ui-themed';
 import { useEffect } from 'react';
-import { router, useRootNavigationState, useSegments } from 'expo-router';
+import { router, useGlobalSearchParams, useRootNavigationState, useSegments } from 'expo-router';
 import { ActivityIndicator, StyleSheet } from 'react-native';
+import { groupInviteCode, groupInviteHome } from '@/lib/group-invite';
 import { useDiary } from '@/store/diary-context';
 
 export function SessionGuard() {
@@ -9,6 +10,9 @@ export function SessionGuard() {
   const segments = useSegments();
   const navigation = useRootNavigationState();
   const page = segments[0] as string | undefined;
+  const { invite } = useGlobalSearchParams<{ invite?: string }>();
+  const code = groupInviteCode(invite);
+  const homePage = page === undefined || page === 'index';
   const admin = page === 'admin';
   const authForm = page === 'login' || page === 'signup';
   const authCallback = page === 'apple-callback';
@@ -16,9 +20,10 @@ export function SessionGuard() {
   const publicPage = authForm || authCallback || utilityPage;
   useEffect(() => {
     if (!navigation?.key || isRestoring || admin) return;
-    if (!isLoggedIn && !publicPage) router.replace('/login');
-    else if (isLoggedIn && authForm) router.replace('/');
-  }, [navigation?.key, isRestoring, isLoggedIn, admin, publicPage, authForm]);
+    if (!isLoggedIn && !publicPage) {
+      router.replace(homePage && code ? { pathname: '/login', params: { invite: code } } : '/login');
+    } else if (isLoggedIn && authForm) router.replace(groupInviteHome(code));
+  }, [navigation?.key, isRestoring, isLoggedIn, admin, publicPage, authForm, homePage, code]);
   if (admin || utilityPage || authCallback || (!isRestoring && (!isLoggedIn || !dataLoading))) return null;
   return <UIThemeView accessibilityLabel={isRestoring ? '로그인 복원 중' : '기록 불러오는 중'} style={styles.cover}><ActivityIndicator color="#d4d6e0" /></UIThemeView>;
 }
