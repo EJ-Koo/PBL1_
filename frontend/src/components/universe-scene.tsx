@@ -229,7 +229,7 @@ function Starfield({ count, sizeScale = 1 }: { count: number; sizeScale?: number
       pos[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
       pos[i * 3 + 2] = radius * Math.cos(phi);
       // Enlarge the background stars while keeping the largest glints sparse.
-      siz[i] = (0.88 + 1.8 * d ** 3) * (f > 0.65 ? 1.18 : 1) * sizeScale * 2.2;
+      siz[i] = (0.88 + 1.8 * d ** 3) * (f > 0.65 ? 1.18 : 1) * sizeScale * 2;
       bri[i] = 0.46 + 0.54 * e ** 2;
       tin[i] = f;
     }
