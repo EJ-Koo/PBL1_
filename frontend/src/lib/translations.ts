@@ -1,6 +1,17 @@
 export type Language = 'ko' | 'en';
 
 export const ENGLISH: Readonly<Record<string, string>> = {
+  "음성 입력": "Voice input",
+  "음성으로 입력": "Dictate text",
+  "음성 입력 시작": "Start dictation",
+  "음성 입력 중지": "Stop dictation",
+  "기기나 브라우저에 따라 말한 내용이 음성 인식 서비스 제공자에게 전송될 수 있어요.": "Your device or browser may send audio to its speech recognition provider.",
+  "음성을 입력하지 못했어요. 다시 시도해주세요.": "Could not enter speech. Try again.",
+  "인식한 음성이 없어요. 다시 말해주세요.": "No speech was detected. Try speaking again.",
+  "음성을 입력하려면 마이크와 음성 인식 권한을 허용해주세요.": "Allow microphone and speech recognition access to dictate text.",
+  "이 기기에서 현재 언어의 음성 입력을 지원하지 않아요.": "Dictation in this language is unavailable on this device.",
+  "음성 인식에 연결하지 못했어요. 네트워크를 확인해주세요.": "Could not connect to speech recognition. Check your network.",
+  "다른 입력창의 음성 입력이 끝난 뒤 다시 시도해주세요.": "Wait for the other dictation to finish, then try again.",
   "답글 달기": "Add a comment",
   "일기 답글": "Diary comments",
   "답글 닫기": "Close comments",

@@ -6,6 +6,7 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, StyleSheet, V
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg from 'react-native-svg';
 import { Text, TextInput } from '@/components/app-text';
+import { DictationButton } from '@/components/dictation-button';
 import { apiGetProfile, type ApiProfile, type ProfileDraft } from '@/lib/profile-api';
 import { pickPhotos } from '@/lib/photos';
 import { useDiary, type SaveResult } from '@/store/diary-context';
@@ -120,9 +121,15 @@ function ProfilePanel({ anchor, token, initial, onSave, onClose, requestClose }:
                   <Avatar uri={photo} size={96} /><Text style={styles.text}>{photo ? '사진 변경' : '사진 업로드'}</Text>
                 </Pressable>
                 <Text style={styles.label}>닉네임</Text>
-                <TextInput accessibilityLabel="닉네임" value={nickname} onChangeText={setNickname} maxLength={8} editable={!busy} style={styles.input} placeholder="닉네임 (최대 8자)" placeholderTextColor="#a3a6b2" />
+                <View style={styles.inputRow}>
+                  <TextInput accessibilityLabel="닉네임" value={nickname} onChangeText={setNickname} maxLength={8} editable={!busy} style={styles.input} placeholder="닉네임 (최대 8자)" placeholderTextColor="#a3a6b2" />
+                  <DictationButton value={nickname} onChangeText={setNickname} maxLength={8} disabled={busy} />
+                </View>
                 <Text style={styles.label}>한 줄 소개</Text>
-                <TextInput accessibilityLabel="한 줄 소개" value={bio} onChangeText={setBio} maxLength={20} editable={!busy} style={styles.input} placeholder="나를 소개해주세요 (최대 20자)" placeholderTextColor="#a3a6b2" />
+                <View style={styles.inputRow}>
+                  <TextInput accessibilityLabel="한 줄 소개" value={bio} onChangeText={setBio} maxLength={20} editable={!busy} style={styles.input} placeholder="나를 소개해주세요 (최대 20자)" placeholderTextColor="#a3a6b2" />
+                  <DictationButton value={bio} onChangeText={setBio} maxLength={20} disabled={busy} />
+                </View>
               </>}
               {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
               {!loaded ? <Pressable style={styles.save} onPress={() => { setError(null); setLoading(true); setRetry(value => value + 1); }}><Text style={styles.saveText}>다시 불러오기</Text></Pressable>
@@ -142,7 +149,9 @@ const styles = StyleSheet.create({
   title: { color: '#f1f2f6', fontSize: 20, fontWeight: '700' }, text: { color: '#eff0f6', fontSize: 14 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   photo: { alignSelf: 'center', alignItems: 'center', gap: 8, marginBottom: 10 },
-  label: { color: '#eeeef5', fontSize: 14 }, input: { minHeight: 44, backgroundColor: '#22252d', borderWidth: 1, borderColor: '#8c929f', padding: 10, color: '#fff', fontSize: 15 },
+  label: { color: '#eeeef5', fontSize: 14 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#22252d', borderWidth: 1, borderColor: '#8c929f' },
+  input: { flex: 1, minWidth: 0, minHeight: 44, padding: 10, color: '#fff', fontSize: 15 },
   error: { color: '#ffd0cb', fontSize: 13, lineHeight: 20 },
   save: { backgroundColor: '#e0e2e9', padding: 12, alignItems: 'center', marginTop: 16 }, saveText: { color: '#171a23', fontSize: 15, fontWeight: '700' },
 });

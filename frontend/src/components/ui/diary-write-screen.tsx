@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
+import { DictationButton } from '@/components/dictation-button';
 import { DesignFonts, DesignPaint } from '@/constants/ui-design';
 import { useResponsiveLayout } from '@/hooks/use-responsive-layout';
 import { MAX_PHOTOS, type Photo } from '@/lib/journal';
@@ -114,10 +115,11 @@ export function DiaryWriteScreen({
               <DiaryInputFrame scale={scale} wide={wide} highlighted={highlight==='text'} />
               <TextInput accessibilityLabel="일기 내용" multiline
                 style={[StyleSheet.absoluteFill, styles.text, styles.input, type(wide ? 17 : 16, 24),
-                  { paddingHorizontal: (wide ? 28 : 18) * scale, paddingVertical: (wide ? 26 : 32) * scale }]}
+                  { paddingHorizontal: (wide ? 28 : 18) * scale, paddingTop: (wide ? 26 : 32) * scale, paddingBottom: 54 }]}
                 placeholder="글을 입력해주세요." placeholderTextColor={wide ? '#bbb' : DesignPaint.ink}
                 selectionColor={DesignPaint.ink} cursorColor={DesignPaint.ink} underlineColorAndroid={DesignPaint.clear}
                 value={diaryText} editable={!saving} onChangeText={onChangeText} />
+              <DictationButton value={diaryText} onChangeText={onChangeText} disabled={saving} style={styles.dictation} />
             </View>
 
             <View style={{ width: sideWidth }}>
@@ -197,6 +199,7 @@ const styles = StyleSheet.create({
   rule: { flex: 1, height: 1, backgroundColor: '#666' },
   mobileRule: { backgroundColor: '#ccc' },
   input: { padding: 0, textAlignVertical: 'top' },
+  dictation: { position: 'absolute', right: 8, bottom: 6, backgroundColor: '#171923' },
   photoCaption: { position: 'absolute', bottom: '15%', width: '100%', textAlign: 'center' },
   photo: { flex: 1, borderWidth: 1, borderColor: '#bbb' },
   removePhoto: { position: 'absolute', right: 2, top: 2, width: 36, height: 36, borderRadius: 18, backgroundColor: '#000b', alignItems: 'center', justifyContent: 'center' },

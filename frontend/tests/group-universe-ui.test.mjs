@@ -176,11 +176,88 @@ test('practice diary popup overrides API heart while normal group popup retains 
   const practice=nodes(StarDiaryPopup({...props,reaction:jsx('PracticeHeart',{})}));
   assert.ok(practice.some(node=>node.type==='PracticeHeart'));
   assert.ok(!practice.some(node=>node.type==='ApiDiaryHeart'));
-  const inline=nodes(StarDiaryPopup({...props,renderComments:()=>jsx('InlineReplies',{})}));
+  const inline=nodes(StarDiaryPopup({...props,renderComments:layout=>layout(jsx('InlineReplies',{}),jsx('ReplyComposer',{}))}));
   const date=inline.find(node=>node.props.testID==='star-diary-date'),name=inline.find(node=>node.props.testID==='star-diary-author');
   const font=node=>Object.assign({},...[node.props.style].flat()).fontSize;assert.equal(font(date),22);assert.equal(font(name),26);
-  const content=inline.find(node=>node.props.testID==='star-diary-content');const host=nodes(content).find(node=>typeof node.type==='function'&&node.props.render);assert.ok(nodes(host.type(host.props)).some(node=>node.type==='InlineReplies'));
+  const content=inline.find(node=>node.props.testID==='star-diary-content');
+  assert.ok(nodes(content).some(node=>node.type==='InlineReplies'));
   const home=nodes(StarDiaryPopup({...props,groupId:undefined,author:undefined}));assert.equal(font(home.find(node=>node.props.testID==='star-diary-date')),22);
+});
+
+test('the diary bubble is smaller by default and keeps phone text centered and readable',()=>{
+  const popupLayout=compile('../src/lib/star-popup-layout.ts',pureRequire);
+  const {StarDiaryPopup}=compile('../src/components/ui/star-diary-popup.tsx',name=>{
+    if(name==='@/lib/star-popup-layout')return popupLayout;
+    if(name==='@/components/diary-heart')return {DiaryHeart:'ApiDiaryHeart'};
+    if(name==='react-native-svg')return {__esModule:true,default:'Svg'};
+    return uiRequire(name);
+  });
+  for(const groupId of [undefined,'group'])for(const width of [320,393,1440]){
+    const anchor={id:'entry',x:width*.23,y:490,radius:24,visible:true};
+    const viewport={width,height:852,topInset:138,bottomInset:48};
+    const oldLayout=popupLayout.getStarPopupLayout(anchor,viewport,groupId?'group':'personal');
+    const popup=StarDiaryPopup({groupId,anchor,viewport,author:groupId?{nickname:'친구'}:undefined,
+      entry:{id:'entry',text:'일기 내용',createdAt:0,photos:[]},onClose(){},onEdit(){},onDecorate(){}});
+    const frame=Object.assign({},...popup.props.style);
+    const diary=nodes(popup).find(node=>node.props.children==='일기 내용');
+    assert.ok(frame.width<oldLayout.width);
+    assert.ok(frame.height<oldLayout.bodyHeight+oldLayout.tailHeight);
+    assert.equal(Object.assign({},...diary.props.style).fontSize,20);
+    if(width<600)assert.equal(frame.left+frame.width/2,width/2);
+    assert.equal(frame.left+popup.props.dataSet.tailX,anchor.x);
+  }
+});
+
+test('Android reply layout keeps the reading area and composer separate through keyboard overlay and resize',()=>{
+  const popupLayout=compile('../src/lib/star-popup-layout.ts',pureRequire);
+  const keyboardEvents=new Map();
+  const effects=[];
+  let keyboardTop=null,closed=0;
+  const {StarDiaryPopup}=compile('../src/components/ui/star-diary-popup.tsx',name=>{
+    if(name==='@/lib/star-popup-layout')return popupLayout;
+    if(name==='@/components/diary-heart')return {DiaryHeart:'ApiDiaryHeart'};
+    if(name==='react-native-svg')return {__esModule:true,default:'Svg'};
+    if(name==='react')return {...uiRequire(name),useState:()=>[keyboardTop,value=>{keyboardTop=value;}],useEffect:fn=>effects.push(fn)};
+    if(name==='react-native')return {...uiRequire(name),Platform:{OS:'android'},StatusBar:{currentHeight:24},
+      BackHandler:{addEventListener:()=>({remove(){}})},Keyboard:{addListener:(event,fn)=>{
+        keyboardEvents.set(event,fn);return {remove:()=>keyboardEvents.delete(event)};
+      }}};
+    return uiRequire(name);
+  });
+  const draft=jsx('ReplyInput',{value:'작성 중'});
+  const discussion=jsx('Discussion',{});
+  const props={groupId:'group',author:{nickname:'친구'},
+    entry:{id:'entry',text:'긴 일기'.repeat(300),createdAt:0,photos:[{id:'photo',uri:'test.png'}]},
+    anchor:{id:'entry',x:120,y:650,radius:24,visible:false},viewport:{width:393,height:820,topInset:145,bottomInset:24},
+    onClose(){closed++;},onEdit(){},onDecorate(){},renderComments:layout=>layout(discussion,draft)};
+  const frame=popup=>Object.assign({},...popup.props.style);
+  const initial=StarDiaryPopup(props);
+  const cleanups=effects.splice(0).map(fn=>fn());
+  keyboardEvents.get('keyboardDidShow')({endCoordinates:{screenY:369}});
+  const overlay=StarDiaryPopup(props);
+  assert.ok(frame(overlay).height<frame(initial).height);
+  assert.equal(frame(overlay).top+frame(overlay).height,337);
+  const resized=StarDiaryPopup({...props,viewport:{...props.viewport,height:345}});
+  assert.deepEqual(frame(resized),frame(overlay));
+  const all=nodes(resized);
+  const content=all.find(node=>node.props.testID==='star-diary-content');
+  const composer=all.find(node=>node.props.testID==='star-diary-reply-composer');
+  assert.ok(nodes(content).includes(discussion));
+  assert.ok(nodes(content).some(node=>node.props.children===props.entry.text));
+  assert.ok(nodes(content).some(node=>node.props.accessibilityLabel==='일기 사진 1'));
+  assert.ok(!nodes(content).includes(draft));
+  assert.ok(nodes(composer).includes(draft));
+  assert.equal(content.props.onLayout,undefined);
+  assert.equal(content.props.onContentSizeChange,undefined);
+  assert.equal(composer.props.automaticallyAdjustKeyboardInsets,false);
+  assert.ok(frame(resized).height-52-Object.assign({},...composer.props.style).maxHeight>=40);
+  all.find(node=>node.props.accessibilityLabel==='일기 팝업 닫기').props.onPress();
+  assert.equal(closed,1);
+  keyboardEvents.get('keyboardDidHide')();
+  assert.deepEqual(frame(StarDiaryPopup({...props,viewport:{...props.viewport,height:345}})),frame(resized));
+  assert.deepEqual(frame(StarDiaryPopup(props)),frame(initial));
+  for(const cleanup of cleanups)cleanup?.();
+  assert.equal(keyboardEvents.size,0);
 });
 
 

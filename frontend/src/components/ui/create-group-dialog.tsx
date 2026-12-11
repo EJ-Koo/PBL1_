@@ -3,6 +3,7 @@ import { UIThemePressable as Pressable, UIThemeView as View } from '@/components
 import { useLanguage } from '@/lib/language';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
+import { DictationButton } from '@/components/dictation-button';
 import { KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,9 +35,12 @@ export function CreateGroupDialog({ visible, scale, name, defaultName, saving, o
             <Text style={[styles.title, { fontSize: 23 * scale, lineHeight: 32 * scale }]}>{t("우리의 우주 만들기")}</Text>
             <Text style={[styles.muted, { fontSize: 13 * scale, lineHeight: 21 * scale, marginTop: 10 * scale, marginBottom: 24 * scale }]}>{t('함께 쓴 하루가 모여 하나의 우주가 돼요.')} {'\n'}{t('만든 그룹은 일기의 공유 목록에 바로 나타나요.')}</Text>
             <Text style={[styles.text, { fontSize: 13 * scale, marginBottom: 9 * scale }]}>{t("우주의 이름")}</Text>
-            <TextInput accessibilityLabel={t("새 그룹 이름")} value={name} onChangeText={onChangeName} maxLength={8}
-              editable={!saving} placeholder={defaultName} placeholderTextColor="#78818d" returnKeyType="done"
-              onSubmitEditing={onCreate} style={[styles.input, { fontSize: 16 * scale, padding: 13 * scale }]} />
+            <View style={styles.inputRow}>
+              <TextInput accessibilityLabel={t("새 그룹 이름")} value={name} onChangeText={onChangeName} maxLength={8}
+                editable={!saving} placeholder={defaultName} placeholderTextColor="#78818d" returnKeyType="done"
+                onSubmitEditing={onCreate} style={[styles.input, { fontSize: 16 * scale, padding: 13 * scale }]} />
+              <DictationButton value={name} onChangeText={onChangeName} maxLength={8} disabled={saving} />
+            </View>
             <Text style={[styles.muted, { fontSize: 11 * scale, textAlign: 'right', marginTop: 7 * scale }]}>{name.length}/8</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * scale, marginVertical: 22 * scale }}>
               <SpaceIcon kind="star" size={14 * scale} color="#a39bff" />
@@ -59,5 +63,6 @@ const styles = StyleSheet.create({
   title: { color: '#fff', fontFamily: DesignFonts.bold },
   text: { color: '#fff', fontFamily: DesignFonts.regular },
   muted: { color: '#aeb7c4', fontFamily: DesignFonts.regular },
-  input: { color: '#fff', fontFamily: DesignFonts.regular, borderWidth: 1, borderColor: '#ffffff66', backgroundColor: '#ffffff08', borderRadius: 4 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#ffffff66', backgroundColor: '#ffffff08', borderRadius: 4 },
+  input: { flex: 1, minWidth: 0, color: '#fff', fontFamily: DesignFonts.regular },
 });

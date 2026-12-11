@@ -1,5 +1,6 @@
 import { UIThemePressable as Pressable, UIThemeView as View, UIThemeCircle as Circle, UIThemePath as Path } from '@/components/ui-themed';
 import { Text, TextInput } from '@/components/app-text';
+import { DictationButton } from '@/components/dictation-button';
 // Shared by the diary-search popup and the /search route.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Keyboard, StyleSheet, type ViewToken } from 'react-native';
@@ -95,6 +96,7 @@ export function SearchScreen({ onBack, onOpenEntry, initialCalendarOpen = false,
             <SearchSymbol />
             <TextInput accessibilityLabel="일기 본문, 감정, AI 키워드 검색" style={styles.input} placeholder="본문 · 감정 · AI 키워드 검색" placeholderTextColor="#8b94a3"
               value={keyword} onChangeText={setKeyword} onSubmitEditing={() => { void saveSearch(); }} returnKeyType="search" />
+            <DictationButton value={keyword} onChangeText={setKeyword} />
             {!!keyword && <Pressable accessibilityLabel="검색어 지우기" onPress={() => setKeyword('')} hitSlop={8}><Text style={styles.clearText}>×</Text></Pressable>}
           </View>
           <View style={styles.box}>

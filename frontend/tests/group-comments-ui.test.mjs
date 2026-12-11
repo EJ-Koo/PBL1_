@@ -14,6 +14,7 @@ function fixture({initial=Promise.resolve({items:[],has_more:false})}={}){
   if(name==='expo-crypto')return {randomUUID:()=>`request-${++uuid}`};
   if(name==='@/components/ui-themed')return {UIThemeView:'View',UIThemePressable:'Pressable'};
   if(name==='@/components/app-text')return {Text:'Text',TextInput:'TextInput'};
+  if(name==='@/components/dictation-button')return {DictationButton:'DictationButton'};
   if(name==='@/components/ui/group-profile-control')return {Avatar:'Avatar'};
   if(name==='@/store/diary-context')return {useDiary:()=>({accessToken:'test',profile:{avatar_url:'my-photo'}})};
   if(name==='@/lib/auth-session')return {authSession:{getRevision:()=>auth.revision,getSnapshot:()=>({session:auth.session})}};

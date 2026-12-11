@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ActivityIndicator, AppState, Keyboard, Platform, StyleSheet, useWindowDimensions, type TextInput as NativeTextInput } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { Text, TextInput } from '@/components/app-text';
+import { DictationButton } from '@/components/dictation-button';
 import { GroupSendIcon } from '@/components/ui/group-universe-decoration';
 import { GroupChatFrame } from '@/components/ui/group-universe-panels';
 import { GroupChatMessage } from '@/components/ui/group-chat-message';
@@ -104,6 +105,7 @@ export function GroupChatDock({ groupId, bottom, left, width, unread, onRead, in
     </>} error={error&&<UIThemePressable accessibilityRole="button" onPress={()=>void load()} style={styles.errorPanel}><Text style={styles.error}>{error} · {t('다시 시도')}</Text></UIThemePressable>}>
       <TextInput ref={input} onBlur={()=>setKeyboard(0)} accessibilityLabel={t("그룹 채팅 메시지")} style={[styles.input,{paddingHorizontal:24*scale,fontSize:13*scale}]} placeholder={t("입력하세요")} placeholderTextColor="#fff" value={body} onChangeText={setBody} maxLength={2000}
         underlineColorAndroid="transparent" editable={!busy} returnKeyType="send" onSubmitEditing={()=>void send()}/>
+      <DictationButton value={body} onChangeText={setBody} maxLength={2000} disabled={busy} />
       <UIThemePressable accessibilityRole="button" accessibilityLabel={t("메시지 보내기")} accessibilityState={{disabled:busy||!body.trim(),busy}} disabled={busy||!body.trim()} onPress={()=>void send()} style={[styles.send,{width:48*scale}]}>
         {busy?<ActivityIndicator color="#fff" size="small"/>:<GroupSendIcon size={27*scale}/>}
       </UIThemePressable>

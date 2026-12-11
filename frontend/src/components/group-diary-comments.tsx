@@ -1,8 +1,9 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {ActivityIndicator,StyleSheet} from 'react-native';
 import * as Crypto from 'expo-crypto';
 import {UIThemeView as View,UIThemePressable as Pressable} from '@/components/ui-themed';
 import {Text,TextInput} from '@/components/app-text';
+import {DictationButton} from '@/components/dictation-button';
 import {Avatar} from '@/components/ui/group-profile-control';
 import {useDiary} from '@/store/diary-context';
 import {authSession} from '@/lib/auth-session';
@@ -11,7 +12,14 @@ import {confirmChoice} from '@/lib/notice';
 import {listDiaryComments,sendDiaryComment,deleteDiaryComment,mergeComments,type DiaryComment} from '@/lib/group-comments';
 import {chatTimestamp} from '@/lib/group-chat';
 
-export function GroupDiaryComments({groupId,diaryId,onClose,onReveal}:{groupId:string;diaryId:string;onClose:()=>void;onReveal?:()=>void}){
+export type DiaryCommentsLayout = (discussion: ReactNode, composer: ReactNode) => ReactNode;
+
+export function GroupDiaryComments({groupId,diaryId,onClose,renderLayout}: {
+ groupId: string;
+ diaryId: string;
+ onClose: () => void;
+ renderLayout?: DiaryCommentsLayout;
+}){
  const {accessToken,profile}=useDiary(),{t,language}=useLanguage();
  const revision=authSession.getRevision(),user=authSession.getSnapshot().session?.user_id;
  const [items,setItems]=useState<DiaryComment[]>([]),[more,setMore]=useState(false),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[blocked,setBlocked]=useState(false);
@@ -28,14 +36,14 @@ export function GroupDiaryComments({groupId,diaryId,onClose,onReveal}:{groupId:s
   if(!accessToken)return;
   let active=true;
   listDiaryComments(accessToken,groupId,diaryId).then(page=>{
-   if(active&&authSession.getRevision()===revision){setItems(page.items);setMore(page.has_more);setBlocked(false);setError(null);setLoading(false);onReveal?.();}
+   if(active&&authSession.getRevision()===revision){setItems(page.items);setMore(page.has_more);setBlocked(false);setError(null);setLoading(false);}
   }).catch(reason=>{
    if(!active||authSession.getRevision()!==revision)return;
    if(reason&&[401,403,404].includes(Number(reason.status))){setItems([]);setBlocked(true);setMore(false);}
    setError(reason instanceof Error?reason.message:t('답글을 불러오지 못했어요.'));setLoading(false);
   });
   return()=>{active=false;};
- },[accessToken,groupId,diaryId,revision,attempt,t,onReveal]);
+ },[accessToken,groupId,diaryId,revision,attempt,t]);
  const older=async()=>{
   if(lock.current||!accessToken||!items.length)return;lock.current=true;setBusy(true);
   try{const page=await listDiaryComments(accessToken,groupId,diaryId,items[0].id);if(current()){setItems(old=>mergeComments(old,page.items));setMore(page.has_more);setError(null);}}
@@ -46,7 +54,7 @@ export function GroupDiaryComments({groupId,diaryId,onClose,onReveal}:{groupId:s
   lock.current=true;setBusy(true);setError(null);
   if(pending.current?.body!==body)pending.current={body,client_id:Crypto.randomUUID()};
   try{const row=await sendDiaryComment(accessToken,groupId,diaryId,body,pending.current.client_id);
-   if(current()){setItems(old=>mergeComments(old,[row]));setDraft('');pending.current=null;onReveal?.();}}
+   if(current()){setItems(old=>mergeComments(old,[row]));setDraft('');pending.current=null;}}
   catch(reason){failure(reason);}finally{lock.current=false;if(current())setBusy(false);}
  };
  const remove=async(id:string)=>{
@@ -54,7 +62,7 @@ export function GroupDiaryComments({groupId,diaryId,onClose,onReveal}:{groupId:s
   try{await deleteDiaryComment(accessToken,groupId,diaryId,id);if(current()){setItems(old=>old.filter(row=>row.id!==id));setError(null);}}
   catch(reason){failure(reason);}finally{lock.current=false;if(current())setBusy(false);}
  };
- return <View testID="group-diary-comments" style={styles.section}>
+ const discussion = <View testID="group-diary-comments" style={styles.section}>
   <View style={styles.header}><Text accessibilityRole="header" style={styles.title}>{t('일기 답글')}</Text>
    <Pressable accessibilityRole="button" accessibilityLabel={t('답글 새로고침')} disabled={busy||loading} onPress={()=>{setLoading(true);setAttempt(n=>n+1);}} style={styles.button}><Text style={styles.small}>{t('새로고침')}</Text></Pressable>
    <Pressable accessibilityRole="button" accessibilityLabel={t('답글 접기')} onPress={onClose} style={styles.button}><Text style={styles.small}>{t('접기')}</Text></Pressable></View>
@@ -67,14 +75,18 @@ export function GroupDiaryComments({groupId,diaryId,onClose,onReveal}:{groupId:s
      <Text style={styles.date}>{stamp.date} {stamp.time}</Text><Text selectable style={styles.text}>{item.body}</Text></View>
    </View>;})}
   </View>}
-  {error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-  <TextInput accessibilityLabel={t('답글 입력')} placeholder={t('답글을 남겨주세요.')} placeholderTextColor="#c4c5cd" multiline maxLength={1000} value={draft} editable={!busy&&!blocked&&!loading} onChangeText={setDraft} onFocus={onReveal} style={styles.input}/>
-  <View style={styles.author}><Text style={styles.date}>{draft.length}/1000</Text><Pressable accessibilityRole="button" accessibilityLabel={t('답글 등록')} accessibilityState={{disabled:busy||blocked||loading||!draft.trim()}} disabled={busy||blocked||loading||!draft.trim()} onPress={()=>void send()} style={[styles.send,(busy||blocked||loading||!draft.trim())&&{opacity:.4}]}>
+ </View>;
+ const composer = <View style={styles.composer} testID="diary-comment-composer">
+  {error&&<Text accessibilityRole="alert" numberOfLines={2} style={styles.error}>{error}</Text>}
+  <TextInput accessibilityLabel={t('답글 입력')} placeholder={t('답글을 남겨주세요.')} placeholderTextColor="#c4c5cd" multiline maxLength={1000} value={draft} editable={!busy&&!blocked&&!loading} onChangeText={setDraft} style={styles.input}/>
+  <View style={styles.author}><DictationButton value={draft} onChangeText={setDraft} maxLength={1000} disabled={busy||blocked||loading} /><Text style={styles.date}>{draft.length}/1000</Text><Pressable accessibilityRole="button" accessibilityLabel={t('답글 등록')} accessibilityState={{disabled:busy||blocked||loading||!draft.trim()}} disabled={busy||blocked||loading||!draft.trim()} onPress={()=>void send()} style={[styles.send,(busy||blocked||loading||!draft.trim())&&{opacity:.4}]}>
    <Text style={styles.small}>{t(busy?'처리 중…':'답글 등록')}</Text></Pressable></View>
  </View>;
+ return renderLayout ? renderLayout(discussion, composer) : <View>{discussion}{composer}</View>;
 }
 const styles=StyleSheet.create({
  section:{borderTopWidth:1,borderTopColor:'#ffffff70',paddingTop:10,marginTop:8,gap:10},header:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},title:{flexGrow:1,color:'#fff',fontSize:16,lineHeight:22},
+ composer:{flexShrink:0,gap:3,paddingTop:5,paddingBottom:5},
  list:{gap:10},comment:{flexDirection:'row',alignItems:'flex-start',gap:8,paddingTop:10,borderTopWidth:1,borderTopColor:'#ffffff30'},commentBody:{flex:1,minWidth:0,gap:4},
  text:{color:'#fff',fontSize:14,lineHeight:22},small:{color:'#f0f0f5',fontSize:12,lineHeight:18},button:{minHeight:36,justifyContent:'center',paddingHorizontal:4},
  author:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},name:{color:'#fff',fontWeight:'bold',fontSize:14,lineHeight:20},date:{color:'#dedee5',fontSize:11,lineHeight:17},delete:{marginLeft:'auto',minHeight:32,justifyContent:'center',paddingHorizontal:4},

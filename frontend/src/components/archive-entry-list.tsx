@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Image, Keyboard, Platform, SectionList, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '@/components/app-text';
+import { DictationButton } from '@/components/dictation-button';
 import { SearchCalendar } from '@/components/search-calendar';
 import { MenuCalendarIcon, MenuSearchIcon } from '@/components/ui/menu-decoration';
 import { UIThemePressable as Button, UIThemeView as Panel } from '@/components/ui-themed';
@@ -35,6 +36,7 @@ export function ArchiveEntryList({ group, accessToken, onOpen }: { group: Archiv
         <MenuSearchIcon scale={0.8} />
         <TextInput accessibilityLabel="지난 기록 본문, 키워드, 감정 검색" placeholder="본문 · 키워드 · 감정 검색" placeholderTextColor="#979fa9"
           value={keyword} onChangeText={changeKeyword} onSubmitEditing={Keyboard.dismiss} returnKeyType="search" autoCapitalize="none" style={styles.input} />
+        <DictationButton value={keyword} onChangeText={changeKeyword} />
         {!!keyword && <Button accessibilityRole="button" accessibilityLabel="검색어 지우기" onPress={() => changeKeyword('')} style={styles.clear}>
           <Text style={styles.clearText}>×</Text></Button>}
       </Panel>
