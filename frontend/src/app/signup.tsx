@@ -1,4 +1,5 @@
 import { LegalLinks } from '@/components/legal-document-page';
+import { AppleAuthButton } from '@/components/apple-auth-button';
 import { UIThemePressable, UIThemeView } from '@/components/ui-themed';
 import { ScrollView } from '@/components/app-scroll-view';
 import { Text, TextInput } from '@/components/app-text';
@@ -106,6 +107,7 @@ export default function SignupScreen() {
               onPress={handleSignup} style={({ pressed }) => [styles.submit, { opacity: pressed || isSubmitting ? 0.6 : 1 }]}>
               <Text style={{ color: '#151822', fontSize: 17, fontWeight: '700' }}>{isSubmitting ? '가입 중…' : '회원가입'}</Text>
             </UIThemePressable>
+            <AppleAuthButton disabled={isSubmitting} />
             <UIThemePressable accessibilityRole="button" disabled={isSubmitting} onPress={() => { controller.setEmail(email); router.setParams({ verify: '1' }); }} style={{ minHeight: 44, justifyContent: 'center' }}>
               <Text style={{ color: '#c6c9d5', fontSize: 13, textAlign: 'center', textDecorationLine: 'underline' }}>이미 가입 신청했나요? 이메일 인증 계속하기</Text>
             </UIThemePressable>

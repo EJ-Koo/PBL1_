@@ -4,7 +4,7 @@ import { GroupCreation } from '@/lib/group-creation';
 import { GroupCache } from '@/lib/group-cache';
 import { groupStarAuthor } from '@/lib/group-member-records';
 import { publishQuest } from '@/lib/quest-events';
-import { authSession, signOut } from '@/lib/auth-session';
+import { authSession, emailFromIdToken, signOut } from '@/lib/auth-session';
 import { apiGetProfile, apiSaveProfile, apiUploadAvatar, type ApiProfile, type ProfileDraft } from '@/lib/profile-api';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
@@ -207,17 +207,6 @@ function groupStarToEntry(g: ApiGroupStar): DiaryEntry {
     topic: asDiaryTopic(g.topic),
     topicAvailable: Object.prototype.hasOwnProperty.call(g, 'topic'),
   };
-}
-
-// JWT(ID 토큰) payload에서 email 클레임만 꺼낸다. 표시용이라 실패하면 null로 둔다.
-function emailFromIdToken(idToken: string): string | null {
-  try {
-    const payload = idToken.split('.')[1];
-    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    return (JSON.parse(json).email as string) ?? null;
-  } catch {
-    return null;
-  }
 }
 
 // 로그인/구글로그인 후 공통: 일기(핵심)·별·그룹을 불러온다. 별/그룹은 보조라 실패해도

@@ -81,6 +81,7 @@ function signupFixture(signupResult={ok:true,emailConfirmationRequired:true}) {
     if(name==='@/components/app-text')return {Text:'Text',TextInput:'Input'};
     if(name==='@/components/app-scroll-view')return {ScrollView:'ScrollView'};
     if(name==='@/components/legal-document-page')return {LegalLinks:'LegalLinks'};
+    if(name==='@/components/apple-auth-button')return {AppleAuthButton:'AppleAuthButton'};
     if(name==='@/components/google-auth-button')return {GoogleAuthButton:'GoogleAuthButton'};
     if(name==='@/components/ui/auth-decoration')return {AuthIcon:'AuthIcon'};
     if(name==='@/components/ui/login-focus-reset')return {LoginFocusReset:'LoginFocusReset'};
@@ -94,12 +95,13 @@ function signupFixture(signupResult={ok:true,emailConfirmationRequired:true}) {
   });
   return {slots,notices,sent,routes,render(){cursor=0;const nodes=[];function walk(n){if(!n||typeof n!=='object')return;if(Array.isArray(n)){n.forEach(walk);return;}nodes.push(n);walk(n.props?.children);}walk(Signup());return nodes;}};
 }
-test('normal signup click immediately opens OTP form, clears passwords and omits Google button',async()=>{
+test('the Apple option is available on signup and disappears during email verification',async()=>{
   const f=signupFixture();let nodes=f.render();
+  assert.ok(nodes.some(n=>n.type==='AppleAuthButton'));
   for(const [id,value] of [['signup-email','test@example.com'],['signup-password','example-pass'],['signup-confirm','example-pass']])nodes.find(n=>n.props?.testID===id).props.onChangeText(value);
   nodes=f.render();await nodes.find(n=>n.props?.accessibilityLabel==='회원가입').props.onPress();nodes=f.render();
   assert.deepEqual(f.sent,['test@example.com']);assert.equal(nodes.find(n=>n.type==='SignupOtpForm').props.state.phase,'code');
-  assert.ok(!nodes.some(n=>n.type==='GoogleAuthButton'));assert.ok(!f.slots.includes('example-pass'));assert.deepEqual(f.routes,[]);
+  assert.ok(!nodes.some(n=>n.type==='AppleAuthButton'||n.type==='GoogleAuthButton'));assert.ok(!f.slots.includes('example-pass'));assert.deepEqual(f.routes,[]);
 });
 test('signup with immediate session keeps existing automatic-login path',async()=>{
   const f=signupFixture({ok:true,emailConfirmationRequired:false});let nodes=f.render();

@@ -44,6 +44,7 @@ export default function RootLayout() {
           <Stack initialRouteName="login" screenOptions={{ ...pageTransition, animation: reducedMotion ? 'none' : pageTransition.animation, headerShown: false, title: '오늘의 별일' }}>
             <Stack.Screen name="login" />
             <Stack.Screen name="signup" />
+            <Stack.Screen name="apple-callback" />
             <Stack.Screen name="index" />
             <Stack.Screen name="search" />
             <Stack.Screen name="archive" />

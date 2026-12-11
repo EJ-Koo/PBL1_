@@ -1,4 +1,6 @@
-from pydantic import BaseModel, EmailStr, Field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class SignUpRequest(BaseModel):
@@ -29,6 +31,37 @@ class LoginRequest(BaseModel):
 class GoogleAuthRequest(BaseModel):
     # 프론트(expo-auth-session)가 구글에서 받은 ID 토큰. 회원가입·로그인 공용.
     id_token: str
+
+
+class _AppleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+
+class AppleAuthRequest(_AppleRequest):
+    id_token: str = Field(
+        max_length=8192, pattern=r"^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$", repr=False
+    )
+    nonce: str = Field(min_length=1, max_length=256, pattern=r"^[!-~]+$", repr=False)
+
+
+class AppleStartRequest(_AppleRequest):
+    platform: Literal["web", "android"]
+    state: str = Field(min_length=1, max_length=256, pattern=r"^[A-Za-z0-9._~-]+$", repr=False)
+    code_challenge: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
+
+
+class AppleStartResponse(BaseModel):
+    authorization_url: str
+    redirect_uri: str
+
+
+class AppleExchangeRequest(_AppleRequest):
+    code: str = Field(min_length=1, max_length=512, pattern=r"^[A-Za-z0-9._~-]+$", repr=False)
+    code_verifier: str = Field(pattern=r"^[A-Za-z0-9._~-]{43,128}$", repr=False)
+
+
+class AppleValidationError(BaseModel):
+    detail: str
 
 
 class TokenResponse(BaseModel):

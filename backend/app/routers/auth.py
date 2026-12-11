@@ -1,9 +1,19 @@
-from fastapi import APIRouter, Depends, Header, HTTPException
+from urllib.parse import urlencode
 
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+
+from app.config import settings
 from app.db import new_auth_client, supabase
 from app import ai_client
 from app.dependencies import get_current_user_id
 from app.schemas.auth import (
+    AppleAuthRequest,
+    AppleExchangeRequest,
+    AppleStartRequest,
+    AppleStartResponse,
+    AppleValidationError,
     GoogleAuthRequest, DeleteAccountRequest,
     VerifySignupRequest, ResendSignupRequest, ResendSignupResponse,
     LoginRequest,
@@ -14,6 +24,52 @@ from app.schemas.auth import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+class _AppleRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def handle(request: Request):
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                # FastAPI's default 422 response includes the rejected input.
+                raise HTTPException(422, "Apple 로그인 요청이 올바르지 않습니다.") from None
+
+        return handle
+
+
+_apple_router = APIRouter(
+    prefix="/apple",
+    route_class=_AppleRoute,
+    responses={422: {"model": AppleValidationError}},
+)
+_APPLE_CALLBACKS = {
+    "web": "https://star2day.com/apple-callback",
+    "android": "starex926app://apple-callback",
+}
+_APPLE_AUTH_FAILED = "Apple 로그인에 실패했습니다."
+
+
+def _apple_auth_error(error: Exception) -> HTTPException:
+    status = str(getattr(error, "status", ""))
+    if status in {"400", "401", "403", "422"}:
+        return HTTPException(401, _APPLE_AUTH_FAILED)
+    if status == "429":
+        return HTTPException(429, "로그인 요청이 너무 많아요. 잠시 후 다시 시도해주세요.")
+    return HTTPException(503, "로그인 서버에 연결하지 못했어요. 잠시 후 다시 시도해주세요.")
+
+
+def _apple_token_response(result) -> TokenResponse:
+    session, user = result.session, result.user
+    if not (session and user and session.access_token and session.refresh_token and user.id):
+        raise HTTPException(401, _APPLE_AUTH_FAILED)
+    return TokenResponse(
+        access_token=session.access_token,
+        refresh_token=session.refresh_token,
+        user_id=user.id,
+    )
 
 
 def _signup_auth_error(error: Exception, *, verification: bool = False) -> HTTPException:
@@ -119,6 +175,47 @@ def google(payload: GoogleAuthRequest):
         refresh_token=result.session.refresh_token,
         user_id=result.user.id,
     )
+
+
+@_apple_router.post("", response_model=TokenResponse)
+def apple(payload: AppleAuthRequest) -> TokenResponse:
+    try:
+        result = new_auth_client().auth.sign_in_with_id_token(
+            {"provider": "apple", "token": payload.id_token, "nonce": payload.nonce}
+        )
+    except Exception as error:
+        raise _apple_auth_error(error) from None
+    return _apple_token_response(result)
+
+
+@_apple_router.post("/start", response_model=AppleStartResponse)
+def apple_start(payload: AppleStartRequest) -> AppleStartResponse:
+    callback_query = urlencode({"state": payload.state})
+    redirect_uri = f"{_APPLE_CALLBACKS[payload.platform]}?{callback_query}"
+    authorize_query = urlencode({
+        "provider": "apple",
+        "redirect_to": redirect_uri,
+        "code_challenge": payload.code_challenge,
+        "code_challenge_method": "s256",
+    })
+    return AppleStartResponse(
+        authorization_url=f"{settings.supabase_url.rstrip('/')}/auth/v1/authorize?{authorize_query}",
+        redirect_uri=redirect_uri,
+    )
+
+
+@_apple_router.post("/exchange", response_model=TokenResponse)
+def apple_exchange(payload: AppleExchangeRequest) -> TokenResponse:
+    try:
+        result = new_auth_client().auth.exchange_code_for_session(
+            {"auth_code": payload.code, "code_verifier": payload.code_verifier}
+        )
+    except Exception as error:
+        raise _apple_auth_error(error) from None
+    return _apple_token_response(result)
+
+
+router.include_router(_apple_router)
 
 
 @router.post("/logout")

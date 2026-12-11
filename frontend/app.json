@@ -12,7 +12,8 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/images/star2day-icon.png",
-      "bundleIdentifier": "com.jwo916.starex-926-app"
+      "bundleIdentifier": "com.jwo916.starex-926-app",
+      "usesAppleSignIn": true
     },
     "android": {
       "package": "com.jwo916.starex926app",
@@ -55,6 +56,7 @@
         }
       ],
       "expo-notifications",
+      "expo-apple-authentication",
       "expo-secure-store"
     ],
     "experiments": {

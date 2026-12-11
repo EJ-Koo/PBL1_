@@ -1,7 +1,7 @@
 import { readFetch } from './request-deadline';
 import { API_BASE_URL } from './api-config';
 import { AuthError, createSessionManager, type UserSession } from './session-core';
-import { sessionStorage } from './session-storage';
+import { appleOAuthStorage, sessionStorage } from './session-storage';
 
 async function authFetch(url: string, init: RequestInit) {
   const controller = new AbortController();
@@ -11,7 +11,14 @@ async function authFetch(url: string, init: RequestInit) {
 }
 
 export const authSession = createSessionManager({
-  storage: sessionStorage,
+  storage: {
+    ...sessionStorage,
+    async setItem(value) {
+      // A new session supersedes any Apple flow left open in a browser.
+      await appleOAuthStorage.removeItem().catch(() => {});
+      await sessionStorage.setItem(value);
+    },
+  },
   async refresh(refreshToken) {
     const response = await authFetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refreshToken }),
@@ -47,5 +54,16 @@ export function apiFetch(url: string, init: RequestInit = {}) {
 export function signOut() {
   const token = authSession.getSnapshot().session?.access_token;
   authSession.clear();
+  void appleOAuthStorage.removeItem().catch(() => {});
   if (token) void fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+}
+
+export function emailFromIdToken(idToken: string): string | null {
+  try {
+    const payload = idToken.split('.')[1];
+    const { email } = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof email === 'string' ? email : null;
+  } catch {
+    return null;
+  }
 }
