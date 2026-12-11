@@ -8,7 +8,6 @@ import { Image, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LoginFocusReset } from '@/components/ui/login-focus-reset';
 import { GoogleAuthButton } from '@/components/google-auth-button';
-import { AppleAuthButton } from '@/components/apple-auth-button';
 import { AuthFieldFrame, AuthIcon, AuthLogoFrame, AuthPanelFrame, AuthScreenChrome } from '@/components/ui/auth-decoration';
 import { DesignFonts } from '@/constants/ui-design';
 import { showNotice } from '@/lib/notice';
@@ -84,7 +83,6 @@ export default function LoginScreen() {
               <Text style={styles.loginArrow}>»</Text>
             </UIThemePressable>
             <GoogleAuthButton variant="space" />
-            <AppleAuthButton disabled={isLoggingIn} />
           </UIThemeView>
           <UIThemePressable accessibilityRole="link" disabled={isLoggingIn} onPress={() => router.push({ pathname: '/signup', params: { verify: '1' } })} style={{ minHeight: 44, justifyContent: 'center' }}>
             <Text style={styles.signupLink}>이메일 인증 계속하기</Text>

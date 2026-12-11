@@ -95,9 +95,9 @@ function signupFixture(signupResult={ok:true,emailConfirmationRequired:true}) {
   });
   return {slots,notices,sent,routes,render(){cursor=0;const nodes=[];function walk(n){if(!n||typeof n!=='object')return;if(Array.isArray(n)){n.forEach(walk);return;}nodes.push(n);walk(n.props?.children);}walk(Signup());return nodes;}};
 }
-test('the Apple option is available on signup and disappears during email verification',async()=>{
+test('email signup hides the Apple option, opens verification and clears passwords',async()=>{
   const f=signupFixture();let nodes=f.render();
-  assert.ok(nodes.some(n=>n.type==='AppleAuthButton'));
+  assert.ok(!nodes.some(n=>n.type==='AppleAuthButton'));
   for(const [id,value] of [['signup-email','test@example.com'],['signup-password','example-pass'],['signup-confirm','example-pass']])nodes.find(n=>n.props?.testID===id).props.onChangeText(value);
   nodes=f.render();await nodes.find(n=>n.props?.accessibilityLabel==='회원가입').props.onPress();nodes=f.render();
   assert.deepEqual(f.sent,['test@example.com']);assert.equal(nodes.find(n=>n.type==='SignupOtpForm').props.state.phase,'code');
