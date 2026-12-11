@@ -5,7 +5,7 @@ import { useLanguage } from '@/lib/language';
 import { ScrollView, type ScrollViewHandle } from '@/components/app-scroll-view';
 import { DiaryHeart } from '@/components/diary-heart';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, Image, Platform, StyleSheet } from 'react-native';
+import { BackHandler, Image, Keyboard, Platform, StyleSheet } from 'react-native';
 import Svg from 'react-native-svg';
 
 import { DesignFonts } from '@/constants/ui-design';
@@ -62,6 +62,17 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
   const fontScale = useFontScale();
   const scroll = useRef<ScrollViewHandle>(null), pendingReveal = useRef(false);
   const revealComments = useCallback(() => { pendingReveal.current = true; requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true })); }, []);
+  const commentsOpen = !!renderComments;
+  useEffect(() => {
+    if (!commentsOpen || Platform.OS === 'web') return;
+    const subscription = Keyboard.addListener('keyboardDidShow', revealComments);
+    return () => subscription.remove();
+  }, [commentsOpen, revealComments]);
+  const revealPendingComments = () => {
+    if (!pendingReveal.current) return;
+    pendingReveal.current = false;
+    scroll.current?.scrollToEnd({ animated: true });
+  };
   useEffect(() => {
     if (Platform.OS === 'web') {
       const onKeyDown = (event: KeyboardEvent) => {
@@ -132,7 +143,9 @@ export function StarDiaryPopup({ entry, anchor, viewport, editable, owned, loadi
             </Pressable>
           </View>
         </View>
-        <ScrollView ref={scroll} onContentSizeChange={() => {if(pendingReveal.current){pendingReveal.current=false;scroll.current?.scrollToEnd({animated:true});}}} keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={[styles.content, groupId && styles.groupContent]} nestedScrollEnabled testID="star-diary-content">
+        <ScrollView ref={scroll} onContentSizeChange={revealPendingComments} onLayout={revealPendingComments}
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios' && commentsOpen}
+          keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={[styles.content, groupId && styles.groupContent]} nestedScrollEnabled testID="star-diary-content">
           {loading ? <Text style={[styles.text, groupId && styles.groupText]}>{t("일기를 불러오는 중…")}</Text> : error ? <View style={{ gap: 8 }}><Text style={[styles.text, groupId && styles.groupText]}>{error}</Text><Pressable accessibilityRole="button" accessibilityLabel="일기 다시 불러오기" onPress={onRetry}><Text style={styles.actionText}>{t("다시 불러오기")}</Text></Pressable></View> : <Text style={[styles.text, groupId && styles.groupText, groupId&&!compactHeader&&{marginLeft:Math.max(0,avatarSize-32)}]} selectable>{entry.text}</Text>}
           {!loading && !error && entry.photos.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.photos} nestedScrollEnabled>

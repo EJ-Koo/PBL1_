@@ -62,7 +62,9 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   const authorInfoMissing=entries.some(entry=>entry.authorAvailable===false);
   const [chatExpanded, setChatExpanded] = useState(initialChat);
   const hideGroupControls = !!memberFilter || constellation.enabled;
-  const chatOpen=chatExpanded&&!selection.id&&!hideGroupControls;
+  const hideChat = hideGroupControls || selection.id !== null;
+  const chatOpen = chatExpanded && !hideChat;
+  const hideModeToggle = selection.id !== null && layout.compact;
   const [poking,setPoking]=useState<string|null>(null);
   const pokeLock=useRef(false),pokeAttempt=useRef<{key:string;id:string}|null>(null);
   const [checkingPush,setCheckingPush]=useState(false);
@@ -197,7 +199,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
   };
   const members = data?.members ?? group.members.map(item => ({ user_id: item.user_id, nickname: item.nickname ?? t('멤버'), bio: '', avatar_url: null }));
   const fontScale = useFontScale();
-  const geometry = groupUniverseLayout(layout,fontScale,height,chatOpen,hideGroupControls);
+  const geometry = groupUniverseLayout(layout,fontScale,height,chatOpen,hideChat);
   const {panelTop,panelWidth,chatWidth,chatLeft,chatBottom,panelHeight,questPanelWidth,toggleBottom,infoBottom,infoWidth,infoLeft}=geometry;
   const constellationScale=layout.wide?s:s*.82;
   const constellationWidth=layout.wide?infoWidth:infoWidth-16;
@@ -240,7 +242,8 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       selection={{id:selection.id,onChange:selectDiary}} unreadIds={unreadIds} onDiaryRead={read}
       constellation={constellationRequest} frontViewRequest={constellation.frontViewRequest}
       topicFilter={constellation.enabled && topicHealth.classified > 0 ? constellation.topic : null}
-      popupInsets={{ top: recordsTop + 4 * s, bottom: constellation.enabled ? infoBottom + constellation.panelHeight + 12 : geometry.popupBottom }} />
+      popupInsets={{ top: recordsTop + 4 * s, bottom: hideModeToggle ? layout.navBottom + 12
+        : constellation.enabled ? infoBottom + constellation.panelHeight + 12 : geometry.popupBottom }} />
     {(loading || error || (!memberFilter&&entries.length === 0)) && <View pointerEvents={error ? 'auto' : 'none'} style={styles.empty}>
       <Text style={styles.text}>{error ?? t(loading ? '그룹의 별을 불러오는 중…' : '아직 이 그룹에 공유된 별이 없어요.')}</Text>
       {error && <SpaceButton label={t('다시 불러오기')} onPress={onReload} />}
@@ -257,10 +260,10 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
       </Pressable>
     </View>}
 
-    <View pointerEvents="box-none" style={{position:'absolute',bottom:toggleBottom,left:layout.chromeLeft,width:layout.chromeWidth,alignItems:'center'}}>
+    {!hideModeToggle && <View pointerEvents="box-none" style={{position:'absolute',bottom:toggleBottom,left:layout.chromeLeft,width:layout.chromeWidth,alignItems:'center'}}>
       <ConstellationModeToggle scale={s} active={constellation.enabled} universeLabel={memberFilter?t('멤버의 별'):t('그룹 우주')}
         onChange={showConstellation} />
-    </View>
+    </View>}
     <MotionLayer visible={constellation.enabled && !panel} motion="page" style={StyleSheet.absoluteFill}>
     {constellation.enabled && !panel && <View testID="group-constellation-info"
       style={{position:'absolute',left:constellationLeft,bottom:infoBottom,width:constellationWidth,maxHeight:Math.max(64,Math.min(height*.3,246*s,height-recordsTop-infoBottom-12)),padding:4,overflow:'hidden'}}
@@ -294,7 +297,7 @@ export function GroupExperience({ group, entries, loading, error, onReload, onBa
     </MotionLayer>
 
     {readError && <Text accessibilityRole="alert" style={[styles.readError, { top: panelTop }]}>{readError}</Text>}
-    {!hideGroupControls && <GroupChatDock key={group.id} groupId={group.id} bottom={chatBottom} left={chatLeft} width={chatWidth} scale={s}
+    {!hideGroupControls && <GroupChatDock key={group.id} groupId={group.id} visible={!hideChat} bottom={chatBottom} left={chatLeft} width={chatWidth} scale={s}
       unread={data?.chat_unread_count ?? 0} onRead={refresh} initialExpanded={initialChat} expanded={chatOpen} onExpandedChange={expanded=>{if(expanded){selection.onChange(null);setPanel(null);constellation.setEnabled(false);}setChatExpanded(expanded);}} />}
 
     <MotionLayer visible={panel === 'members'} style={styles.backdrop}>

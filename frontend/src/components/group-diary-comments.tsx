@@ -68,7 +68,7 @@ export function GroupDiaryComments({groupId,diaryId,onClose,onReveal}:{groupId:s
    </View>;})}
   </View>}
   {error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-  <TextInput accessibilityLabel={t('답글 입력')} placeholder={t('답글을 남겨주세요.')} placeholderTextColor="#c4c5cd" multiline maxLength={1000} value={draft} editable={!busy&&!blocked&&!loading} onChangeText={setDraft} style={styles.input}/>
+  <TextInput accessibilityLabel={t('답글 입력')} placeholder={t('답글을 남겨주세요.')} placeholderTextColor="#c4c5cd" multiline maxLength={1000} value={draft} editable={!busy&&!blocked&&!loading} onChangeText={setDraft} onFocus={onReveal} style={styles.input}/>
   <View style={styles.author}><Text style={styles.date}>{draft.length}/1000</Text><Pressable accessibilityRole="button" accessibilityLabel={t('답글 등록')} accessibilityState={{disabled:busy||blocked||loading||!draft.trim()}} disabled={busy||blocked||loading||!draft.trim()} onPress={()=>void send()} style={[styles.send,(busy||blocked||loading||!draft.trim())&&{opacity:.4}]}>
    <Text style={styles.small}>{t(busy?'처리 중…':'답글 등록')}</Text></Pressable></View>
  </View>;

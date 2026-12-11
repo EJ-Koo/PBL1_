@@ -65,6 +65,38 @@ test('shared chat preserves collapsed input-only design and invokes only the sup
   assert.equal(open.some(node=>node.type==='Messages'),true);
 });
 
+test('an open group diary hides the chat composer and gives the diary more space',()=>{
+  const layout=getResponsiveLayout(393,360,{top:24,left:0,right:0,bottom:0});
+  const {GroupExperience}=compile('../src/components/group-experience.tsx',name=>{
+    const specific={
+      react:{...uiRequire('react'),useMemo:fn=>fn(),useLayoutEffect(){}},
+      'react-native':{...uiRequire('react-native'),useWindowDimensions:()=>({width:393,height:360})},
+      '@/hooks/use-responsive-layout':{useResponsiveLayout:()=>layout},
+      '@/hooks/use-group-social':{useGroupSocial:()=>({})},
+      '@/hooks/use-group-constellation':{useGroupConstellation:()=>({enabled:false})},
+      '@/lib/group-member-records':{groupMemberEntries:entries=>entries,memberUnreadIds:()=>[]},
+      '@/lib/group-universe-layout':{groupUniverseLayout},
+      '@/lib/group-topic-health':{groupTopicHealth:()=>({classified:1})},
+      '@/lib/auth-session':{authSession:{getRevision:()=>1,getSnapshot:()=>({})}},
+      '@/store/diary-context':{useDiary:()=>({})},
+    };
+    if(specific[name])return specific[name];
+    try{return uiRequire(name);}catch{return new Proxy({},{get:(_,key)=>key});}
+  });
+  const props={group:{id:'group',name:'Group',members:[]},entries:[{id:'diary'}],loading:false};
+  const screen=selected=>nodes(GroupExperience({...props,selection:{id:selected,onChange(){}}}));
+  const browse=screen(null),read=screen('diary');
+  const chat=tree=>tree.find(node=>node.type==='GroupChatDock');
+  const popupBottom=tree=>tree.find(node=>node.type==='DiaryUniverse').props.popupInsets.bottom;
+  assert.equal(chat(browse).props.visible,true);
+  assert.equal(chat(read).props.visible,false);
+  assert.equal(chat(read).props.expanded,false);
+  assert.ok(popupBottom(read)<popupBottom(browse));
+  assert.ok(browse.some(node=>node.type==='ConstellationModeToggle'));
+  assert.ok(!read.some(node=>node.type==='ConstellationModeToggle'));
+  assert.equal(chat(screen(null)).props.visible,true);
+});
+
 test('the group quest drawer leaves room at the bottom of compact and wide screens',()=>{
   for(const [width,height] of [[320,560],[390,780],[1440,900]]) {
     const layout=getResponsiveLayout(width,height,{top:24,left:0,right:0,bottom:24});
