@@ -1,12 +1,13 @@
 export type UfoPose = 'idle' | 'swim' | 'beam';
 
-// Align the original PNGs without changing the artwork. The craft keeps the same
-// size and position when the beam appears; transparent margins stay off canvas.
+// The front and beam PNGs share the same hull. Only the banked pose needs
+// a horizontal offset to center it in the same viewport.
 export const UFO_CANVAS = 1200;
+const frontBounds = { width: 1296, height: 1296, left: 48, top: 98 } as const;
 export const UFO_FRAMES = {
-  idle: { source: require('../../assets/images/cursors/ufo-mint-idle.png'), width: 1536, height: 1024, left: 169, top: 152 },
-  swim: { source: require('../../assets/images/cursors/ufo-mint-swim.png'), width: 1808, height: 1525, left: 331, top: 381 },
-  beam: { source: require('../../assets/images/cursors/ufo-mint-beam.png'), width: 1931, height: 1927, left: 366, top: 205 },
+  idle: { ...frontBounds, source: require('../../assets/images/cursors/ufo-mint-idle.png') },
+  swim: { ...frontBounds, left: 75, source: require('../../assets/images/cursors/ufo-mint-swim.png') },
+  beam: { ...frontBounds, source: require('../../assets/images/cursors/ufo-mint-beam.png') },
 } as const;
 
 export const UFO_ITEM_ID = 'cursor_ufo_mint';

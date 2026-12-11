@@ -20,6 +20,7 @@ export function startUfoCursor(frames: Record<UfoPose, Frame>) {
     position: 'fixed', left: '0', top: '0', width: `${SIZE}px`, height: `${SIZE}px`,
     pointerEvents: 'none', zIndex: '2147483647', display: 'none',
     userSelect: 'none', contain: 'layout style', willChange: 'transform',
+    filter: 'drop-shadow(0 0 2px rgba(162,255,235,0.4)) drop-shadow(0 0 5px rgba(112,255,224,0.32))',
   });
   const listeners = new AbortController();
   const options = { capture: true, passive: true, signal: listeners.signal };
@@ -33,7 +34,6 @@ export function startUfoCursor(frames: Record<UfoPose, Frame>) {
   Object.assign(sprite.style, {
     position: 'relative', width: '100%', height: '100%', overflow: 'hidden',
     pointerEvents: 'none', willChange: 'transform',
-    filter: 'drop-shadow(0 0 5px rgba(92,255,223,0.25))',
   });
   layer.appendChild(sprite);
   const images = {} as Record<UfoPose, HTMLImageElement>;
@@ -49,7 +49,7 @@ export function startUfoCursor(frames: Record<UfoPose, Frame>) {
     Object.assign(image.style, {
       position: 'absolute', width: `${frame.width * SIZE / 1200}px`,
       height: `${frame.height * SIZE / 1200}px`, left: `${-frame.left * SIZE / 1200}px`,
-      top: `${-frame.top * SIZE / 1200}px`, pointerEvents: 'none', imageRendering: 'pixelated',
+      top: `${-frame.top * SIZE / 1200}px`, pointerEvents: 'none', imageRendering: 'auto',
       opacity: pose === 'idle' ? '1' : '0',
       transformOrigin: `${(frame.left + 600) * SIZE / 1200}px 50%`,
     });
