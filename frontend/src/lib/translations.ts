@@ -1,6 +1,9 @@
 export type Language = 'ko' | 'en';
 
 export const ENGLISH: Readonly<Record<string, string>> = {
+  "앱 종료": "Exit app",
+  "오늘의 별일을 종료할까요?": "Do you want to exit Star2day?",
+  "종료": "Exit",
   "음성 입력": "Voice input",
   "음성으로 입력": "Dictate text",
   "음성 입력 시작": "Start dictation",

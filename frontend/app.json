@@ -52,7 +52,7 @@
         {
           "photosPermission": "일기에 첨부할 사진을 선택합니다.",
           "cameraPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "말한 내용을 글로 입력할 때 마이크를 사용합니다."
         }
       ],
       "expo-notifications",

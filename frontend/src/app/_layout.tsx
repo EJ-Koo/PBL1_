@@ -1,5 +1,6 @@
 import { loadLanguage } from '@/lib/language';
 import { GroupPushGuard } from '@/components/group-push-guard';
+import { AndroidExitGuard } from '@/components/android-exit-guard';
 import { QuestProvider } from '@/store/quest-context';
 import { SessionGuard } from '@/components/session-guard';
 import { Stack, pageTransition } from '@/components/app-stack';
@@ -41,6 +42,7 @@ export default function RootLayout() {
           {/* [ADDED 2026-11-10] 상점에서 장착한 배경음악 (모든 화면에서 이어서 재생) */}
           <ShopMusic /><UiSoundEffects />
           <StatusBar style="light" />
+          <AndroidExitGuard />
           <Stack initialRouteName="login" screenOptions={{ ...pageTransition, animation: reducedMotion ? 'none' : pageTransition.animation, headerShown: false, title: '오늘의 별일' }}>
             <Stack.Screen name="login" />
             <Stack.Screen name="signup" />
