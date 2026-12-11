@@ -38,6 +38,7 @@ import { SearchScreen } from '@/components/search-screen';
 import { PopupWindow } from '@/components/ui/popup-window';
 import { BackgroundTint, CometLayer } from '@/components/item-effects';
 import { ShopSheet } from '@/components/shop-screen';
+import { SpaceFriendLayer } from '@/components/space-friend-layer';
 import { GroupSpaceScreen } from '@/components/ui/group-space-screen';
 import { HomeHud } from '@/components/ui/home-hud';
 import { ConstellationModeToggle, ConstellationPanel } from '@/components/ui/constellation-panel';
@@ -68,6 +69,7 @@ import {
   type ApiPersonalConstellation,
 } from '@/lib/api';
 import { reduceHomeOverlay } from '@/lib/home-overlay';
+import { equippedCursor } from '@/lib/cursor-items';
 import { homeTabFromParams, homeTabHref } from '@/lib/home-route';
 import type { DiaryTopic } from '@/lib/special-planet';
 import { getRotateSensitivity, loadSettings, setRotateSensitivity } from '@/lib/settings';
@@ -84,7 +86,7 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
   const { isLoggedIn, isRestoring, dataLoading, loadError, retryLoad, accessToken, entries, groups, createGroup, joinGroup, leaveGroup, logout, refreshGroups } = useDiary();
-  const { coins, activeEffects, refresh: refreshShop, error: shopError } = useShop();
+  const { coins, items, activeEffects, refresh: refreshShop, error: shopError } = useShop();
   const sceneEntries = useMemo(() => entries.filter(entry => !entry.planetUnavailable), [entries]);
   const balanceUnavailable = coins === null && !!shopError;
   const { frameWidth } = useDesignFrame();
@@ -390,6 +392,8 @@ export default function HomeScreen() {
 
   const groupEntries = (diaryIds: string[]) => entries.filter((e) => diaryIds.includes(e.id));
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? null;
+  const spaceFriend = Platform.OS !== 'web' && isFocused && screen === 'home' && !homeOverlay
+    && !activeGroupId && !tutorialVisible && !rewardEvent ? equippedCursor(items) : null;
 
   const navigateTab = (next: Screen) => {
     setScreen(next);
@@ -498,6 +502,10 @@ export default function HomeScreen() {
                 onHit={meteor => { playUiEffect(); void requestMeteors({ day: meteorQuest.day, cycle: meteorQuest.cycle, meteor }); }} />
               : undefined}
           />}
+
+          {spaceFriend && <SpaceFriendLayer effect={spaceFriend}
+            top={headerTop + responsive.hudHeight + 12}
+            bottom={constellationToggleBottom + constellationToggleHeight + 12} />}
 
           {entries.length === 0 && (
             <View style={styles.emptyState} pointerEvents="none">

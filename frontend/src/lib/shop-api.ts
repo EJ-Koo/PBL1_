@@ -1,5 +1,6 @@
 // [ADDED 2026-11-07] 코인 · 상점 · 관리자(아이템/설정/코인) API.
 import { apiFetch } from './auth-session';
+import { withDeadline } from './request-deadline';
 import { API_BASE_URL } from '@/lib/api';
 
 export type ItemKind = 'consumable' | 'equip';
@@ -77,13 +78,16 @@ export const apiPurchaseItem = (token: string, itemId: string) =>
     '구매에 실패했습니다.'
   );
 
-export const apiSetEquipped = (token: string, itemId: string, equipped: boolean) =>
-  request<void>(
+export const apiSetEquipped = (token: string, itemId: string, equipped: boolean) => {
+  const controller = new AbortController();
+  const task = request<void>(
     `/me/items/${encodeURIComponent(itemId)}/equip`,
     token,
-    { method: 'POST', body: JSON.stringify({ equipped }) },
+    { method: 'POST', body: JSON.stringify({ equipped }), signal: controller.signal },
     '장착에 실패했습니다.'
   );
+  return withDeadline(task, 15_000, () => controller.abort());
+};
 
 // [ADDED 2026-11-12] 산 행성 효과를 내 일기 행성에 적용·변경. itemId 가 null 이면 해제(일반 행성).
 // 일기 주인·효과 보유는 서버가 확인한다(남의 행성, 사지 않은 효과는 거절).

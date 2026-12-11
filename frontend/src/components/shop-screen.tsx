@@ -27,7 +27,7 @@ import { PlanetPreview } from '@/components/universe-scene';
 import { showMessage } from '@/lib/feedback';
 import { confirmChoice } from '@/lib/notice';
 import type { ShopItem } from '@/lib/shop-api';
-import { STARTER_CURSOR_ID, cursorEffect } from '@/lib/cursor-items';
+import { STARTER_CURSOR_ID, cursorEffect, type CursorStyle } from '@/lib/cursor-items';
 import { PLANET_EFFECT_SLOT, SAMPLE_PLANET, effectOfItem, type SpecialType } from '@/lib/special-planet';
 import { PLANET_SURFACE_SLOT, surfaceOfItem, type SurfaceStyle } from '@/lib/surface-style';
 import { useDiary } from '@/store/diary-context';
@@ -36,6 +36,15 @@ import { ShopArt, shopArtForItem, type ShopArtKey } from '@/components/shop-art'
 import { ShopPurchaseDialog } from '@/components/shop-purchase-dialog';
 
 const KNOWN_SLOTS = ['effect', 'background', 'music', 'cursor', PLANET_EFFECT_SLOT, PLANET_SURFACE_SLOT];
+const isNative = Platform.OS !== 'web';
+const SPACE_FRIEND_DESCRIPTIONS: Record<CursorStyle, string> = {
+  stardust: '하얀 별가루가 우주를 떠다녀요.',
+  dots: '작은 빛점이 우주를 떠다녀요.',
+  diamond: '다이아몬드 빛이 우주를 떠다녀요.',
+  astronaut_blue: '파란 우주비행사가 나의 우주를 유영해요.',
+  astronaut_pink: '분홍 우주비행사가 나의 우주를 유영해요.',
+  ufo_mint: '민트색 UFO가 나의 우주를 유영해요.',
+};
 
 type DefaultCard = { name: string; art: ShopArtKey; description: string };
 type Section = {
@@ -77,11 +86,11 @@ const TABS: Tab[] = [
   },
   {
     id: 'cursor',
-    label: '커서',
+    label: isNative ? '우주친구' : '커서',
     sections: [{
-      title: '커서 효과',
+      title: isNative ? '우주친구' : '커서 효과',
       match: (item) => item.kind === 'equip' && item.slot === 'cursor' && cursorEffect(item.effect) !== null,
-      emptyText: '커서 상품을 불러올 수 없어요.',
+      emptyText: isNative ? '우주친구를 불러올 수 없어요.' : '커서 상품을 불러올 수 없어요.',
     }],
   },
   {
@@ -345,6 +354,7 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
             ) : null}
             {list.map((item) => {
               const owned = item.quantity > 0;
+              const friendStyle = isNative && item.slot === 'cursor' ? cursorEffect(item.effect)?.style : undefined;
               const effect = section.preview === 'effect' ? effectOfItem(item) : null;
               const surface = section.preview === 'surface' ? surfaceOfItem(item) : null;
               const perPlanet = effect ?? surface;
@@ -363,7 +373,8 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
                   width={cardWidth}
                   art={shopArtForItem(item)}
                   name={item.id === STARTER_CURSOR_ID ? t(item.name) : item.name}
-                  description={item.id === STARTER_CURSOR_ID ? t(item.description) : item.description}
+                  description={friendStyle ? t(SPACE_FRIEND_DESCRIPTIONS[friendStyle])
+                    : item.id === STARTER_CURSOR_ID ? t(item.description) : item.description}
                   priceText={item.id === STARTER_CURSOR_ID ? '기본 제공' : item.kind === 'equip' && owned ? '보유 중' : String(item.price)}
                   badge={
                     perPlanet
@@ -488,7 +499,11 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
                 onPress={() => setTabId(tabItem.id)}
                 style={styles.tab}>
                 <ShopFrame tab cut={12} fill={tabItem.id === tab.id ? '#D9D9D9' : '#55565A'} />
-                <Text style={[styles.tabText, compact && styles.tabTextCompact, tabItem.id === tab.id && styles.tabTextActive]}>{t(tabItem.label)}</Text>
+                <Text
+                  {...(isNative && tabItem.id === 'cursor' ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.62 } : {})}
+                  style={[styles.tabText, compact && styles.tabTextCompact, tabItem.id === tab.id && styles.tabTextActive]}>
+                  {t(tabItem.label)}
+                </Text>
               </UIThemeTouchableOpacity>
             ))}
           </UIThemeView>
@@ -534,7 +549,14 @@ export function ShopSheet({ visible, onClose }: { visible: boolean; width: numbe
       <ShopPurchaseDialog item={purchaseItem} onCancel={() => setPurchaseItem(null)} onConfirm={() => {
         if (!purchaseItem || busyId) return;
         setPurchaseItem(null);
-        void run(purchaseItem.id, () => purchase(purchaseItem.id));
+        void run(purchaseItem.id, async () => {
+          const result = await purchase(purchaseItem.id);
+          if (result.ok && isNative && purchaseItem.slot === 'cursor') {
+            const equipped = await setEquipped(purchaseItem.id, true);
+            if (!equipped.ok) showMessage(t('구매 완료'), t('우주친구를 구매했어요. 장착 상태는 상점에서 확인할 수 있어요.'));
+          }
+          return result;
+        });
       }} />
       {/* 적용하기 → 행성 고르기 → 미리보기 → 적용 */}
       <PlanetDecorator

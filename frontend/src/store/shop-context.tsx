@@ -49,7 +49,7 @@ type ShopContextValue = {
 };
 
 const EMPTY: ShopItem[] = [];
-const EMPTY_SHOP = { token: null, revision: -1, coins: null, items: EMPTY, resetAllowed: false, catalogLoaded: false };
+const EMPTY_SHOP = { revision: -1, coins: null as number | null, items: EMPTY, resetAllowed: false, catalogLoaded: false };
 
 const ShopContext = createContext<ShopContextValue | null>(null);
 
@@ -58,7 +58,7 @@ const message = (err: unknown, fallback: string) => (err instanceof Error ? err.
 export function ShopProvider({ children }: { children: ReactNode }) {
   const { accessToken, isRestoring, entries, setEntryEffect, setEntrySurface } = useDiary();
   // 받은 값에 "어느 로그인의 값인지"를 같이 저장해, 로그아웃·계정 변경 시 이전 계정 값이 보이지 않게 한다.
-  const [state, setState] = useState<Omit<typeof EMPTY_SHOP, 'token' | 'coins'> & { token: string | null; coins: number | null }>(EMPTY_SHOP);
+  const [state, setState] = useState(EMPTY_SHOP);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ revision: number; message: string } | null>(null);
 
@@ -68,24 +68,26 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const catalogRequest = useRef(0);
   const walletRequest = useRef(0);
   const fetchAll = useCallback((signal?: AbortSignal) => {
-    if (!accessToken || !owner || authSession.getSnapshot().session?.access_token !== accessToken) return;
+    const session = authSession.getSnapshot().session;
+    if (!accessToken || !owner || session?.user_id !== owner || authSession.getRevision() !== revision) return;
+    const token = session.access_token;
     const request = ++catalogRequest.current;
     const walletTicket = ++walletRequest.current;
     const currentSession = () => !signal?.aborted && authSession.getRevision() === revision
-      && authSession.getSnapshot().session?.access_token === accessToken;
+      && authSession.getSnapshot().session?.access_token === token;
     const currentRequest = () => currentSession() && request === catalogRequest.current;
     const currentWallet = () => currentSession() && walletTicket === walletRequest.current;
     const update = (patch: Partial<typeof state>) => {
-      setState(previous => ({ ...(previous.revision === revision ? previous : EMPTY_SHOP), token: accessToken, revision, ...patch }));
+      setState(previous => ({ ...(previous.revision === revision ? previous : EMPTY_SHOP), revision, ...patch }));
     };
     const choice = readStarterChoice(owner).catch(() => ({ owner, enabled: true, pending: false }));
     void choice.then(value => { if (currentRequest()) setStarter(value); });
-    const wallet = retryRead(() => apiGetWallet(accessToken)).then(result => {
+    const wallet = retryRead(() => apiGetWallet(token)).then(result => {
       if (currentWallet()) update({ coins: result.coins, resetAllowed: result.reset_allowed });
     });
-    const catalog = Promise.all([apiListShopItems(accessToken), choice])
+    const catalog = Promise.all([apiListShopItems(token), choice])
       .then(async ([list, saved]) => {
-        const items = await syncStarterChoice(accessToken, list, saved, currentRequest);
+        const items = await syncStarterChoice(token, list, saved, currentRequest);
         if (!currentRequest()) return;
         if (saved.pending && list.some(item => item.id === STARTER_CURSOR_ID && item.quantity > 0)) {
           setStarter({ ...saved, pending: false });
@@ -144,11 +146,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       if (!accessToken) return { ok: false, error: '로그인이 필요합니다.' };
       try {
         const result = await apiPurchaseItem(accessToken, itemId);
-        if (authSession.getSnapshot().session?.access_token === accessToken) {
-          catalogRequest.current++;
-          walletRequest.current++;
-        }
-        setState(prev => prev.token !== accessToken ? prev : {
+        if (authSession.getRevision() !== revision) return { ok: false, error: '로그인이 필요합니다.' };
+        catalogRequest.current++;
+        walletRequest.current++;
+        setState(prev => prev.revision !== revision ? prev : {
           ...prev, coins: result.coins,
           items: prev.items.map(i => i.id === itemId ? { ...i, quantity: result.quantity } : i),
         });
@@ -159,7 +160,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: message(err, '구매에 실패했습니다.') };
       }
     },
-    [accessToken, refresh]
+    [accessToken, refresh, revision]
   );
 
   const setEquipped = useCallback(
@@ -170,20 +171,23 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         if (!hasServerStarter && itemId === STARTER_CURSOR_ID) {
           const paid = items.find(i => i.slot === 'cursor' && i.id !== STARTER_CURSOR_ID && i.equipped);
           if (equipped && paid) await apiSetEquipped(accessToken, paid.id, false);
+          if (authSession.getRevision() !== revision) return { ok: false, error: '로그인이 필요합니다.' };
           await saveStarterChoice(owner, equipped);
+          if (authSession.getRevision() !== revision) return { ok: false, error: '로그인이 필요합니다.' };
           setStarter({ owner, enabled: equipped, pending: true });
-          if (paid && equipped) setState(prev => prev.token !== accessToken ? prev
+          if (paid && equipped) setState(prev => prev.revision !== revision ? prev
             : { ...prev, items: withEquipment(prev.items, paid.id, false) });
         } else {
           await apiSetEquipped(accessToken, itemId, equipped);
+          if (authSession.getRevision() !== revision) return { ok: false, error: '로그인이 필요합니다.' };
           if (!hasServerStarter && item?.slot === 'cursor') {
-            await saveStarterChoice(owner, equipped ? null : false);
+            void saveStarterChoice(owner, equipped ? null : false).catch(() => {});
             setStarter({ owner, enabled: false, pending: !equipped });
           }
-          setState(prev => prev.token !== accessToken ? prev
+          setState(prev => prev.revision !== revision ? prev
             : { ...prev, items: withEquipment(prev.items, itemId, equipped) });
         }
-        if (authSession.getSnapshot().session?.access_token === accessToken) catalogRequest.current++;
+        catalogRequest.current++;
         if (!current && itemId === STARTER_CURSOR_ID) void fetchAll();
         return { ok: true };
       } catch (err) {
@@ -191,7 +195,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: message(err, '장착에 실패했습니다.') };
       }
     },
-    [accessToken, refresh, owner, items, hasServerStarter, current, fetchAll]
+    [accessToken, refresh, owner, items, hasServerStarter, current, fetchAll, revision]
   );
 
   const applyPlanetEffect = useCallback(

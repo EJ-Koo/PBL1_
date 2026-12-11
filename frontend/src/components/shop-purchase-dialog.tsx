@@ -1,4 +1,4 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { Text } from '@/components/app-text';
 import { CoinIcon } from '@/components/coin-icon';
@@ -33,6 +33,8 @@ export function ShopPurchaseDialog({ item, onCancel, onConfirm }: {
         </View>
         {(item.slot === PLANET_EFFECT_SLOT || item.slot === PLANET_SURFACE_SLOT) &&
           <Text style={styles.hint}>{t('1개로 행성 1개를 꾸밀 수 있어요.')}</Text>}
+        {Platform.OS !== 'web' && item.slot === 'cursor' &&
+          <Text style={styles.hint}>{t('구매하면 이 우주친구가 바로 장착돼요.')}</Text>}
         <View style={styles.actions}>
           <AngularButton label={t('취소')} onPress={onCancel} style={styles.button} />
           <AngularButton label={t('구매')} primary onPress={onConfirm} style={styles.button} />
